@@ -1,3 +1,5 @@
+name: atlas-waypoint
+
 # Todos los puertos se publican en 127.0.0.1: Redis y Kafka no tienen
 # autenticacion y no deben quedar al alcance de la red local.
 
