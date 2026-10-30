@@ -1,0 +1,17 @@
+package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
+
+import com.promethea.atlas.waypoint.fleet.domain.Geofence;
+import java.util.UUID;
+import org.springframework.data.repository.reactive.ReactiveCrudRepository;
+import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+@Repository
+public interface GeofenceRepository extends ReactiveCrudRepository<Geofence, UUID> {
+
+    Mono<Geofence> findByName(String name);
+
+    /** Las que el motor de reglas cachea en Redis; se relee al invalidar la caché. */
+    Flux<Geofence> findByActiveTrue();
+}
