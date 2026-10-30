@@ -2,7 +2,7 @@
 
 Torre de control de flota: posición en vivo de 50 a 200 vehículos simulados, estado de entregas y alertas operativas, con acceso por rol.
 
-Stack: Spring Boot 4 (WebFlux, Java 21) · R2DBC · Liquibase · Kafka · Redis · Postgres. El frontend (React + TypeScript) vive en [atlas-waypoint-frontend](https://github.com/MiguelParra4573/atlas-waypoint-frontend). Plan completo en `docs/Plan Torre de control de flota (portafolio).md`.
+Stack: Spring Boot 4 (WebFlux, Java 21) · R2DBC · Liquibase · Kafka · Redis · Postgres. El frontend (React + TypeScript) vive en [atlas-waypoint-frontend](https://github.com/MiguelParra4573/atlas-waypoint-frontend). Plan completo en `../docs/plan.md`, raíz del workspace (no se sube a este repo).
 
 ## Estructura
 
@@ -12,7 +12,7 @@ Sugerencia de disposición local: una carpeta `atlas-waypoint/` con este repo en
 | --- | --- |
 | `src/` | Servicio Spring Boot (API, ingesta y reglas) |
 | `simulator/` | Simulador de flota (Fase 3) |
-| `docs/` | Plan y ADRs (`docs/adr/`) |
+| *(ninguna; ver `../docs/` del workspace)* | Plan, procesos de negocio y ADRs; no se sube a este repo |
 | *(sin compose propio)* | La infra local vive en `../platform/`: Postgres, Redis, Kafka (KRaft) con sus topics, Kafka UI, Prometheus y Grafana |
 
 ## Cómo levantar el entorno
@@ -43,4 +43,4 @@ Commits convencionales (`feat:`, `fix:`, `chore:`...), validados por `.githooks/
 = una rama + un PR + un tag.
 
 Las convenciones de código y los gates que rompen el build están en [convenciones.md](convenciones.md);
-el por qué de cada elección, en `docs/adr/0004-harness-de-calidad.md`.
+el por qué de cada elección, en `../docs/adr/0004-harness-de-calidad.md` (raíz del workspace).

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guía para Claude Code en este repositorio (backend). El frontend está en el repo separado [atlas-waypoint-frontend](https://github.com/MiguelParra4573/atlas-waypoint-frontend). El plan completo y el estado por fase están en `docs/Plan Torre de control de flota (portafolio).md`; los procesos de negocio están divididos en un archivo por proceso en `docs/procesos/`, con índice, máquinas de estado y huecos de alcance en `docs/procesos.md`.
+Guía para Claude Code en este repositorio (backend). El frontend está en el repo separado [atlas-waypoint-frontend](https://github.com/MiguelParra4573/atlas-waypoint-frontend). El plan por fases, los procesos de negocio y los ADR viven centralizados en [`../docs/`](<../docs/INDICE.md>), raíz del workspace, no en este repo: ver `../docs/INDICE.md` para el mapa completo.
 
 ## Qué es
 
@@ -12,10 +12,10 @@ Torre de control de flota (proyecto de portafolio): posición en vivo de 50-200 
 | --- | --- |
 | `src/` | Un solo servicio Spring Boot 4.1 (Java 21, WebFlux). Ingesta y API separadas por paquetes, no por servicios |
 | `simulator/` | Simulador de flota (se construye en Fase 3) |
-| `docs/` | Plan, índice de procesos (`docs/procesos.md`) con un archivo por proceso en `docs/procesos/<cadena>/`, bitácora de sesiones (`docs/bitacora.md`) y ADRs (`docs/adr/`) |
+| `../docs/` | Plan, procesos de negocio, bitácora y ADRs del proyecto; centralizados en la raíz del workspace, ver `../docs/INDICE.md` |
 | *(sin compose propio)* | La infra local vive en `../platform/`: Postgres, Redis, Kafka con sus topics, Kafka UI, Prometheus y Grafana |
 
-Paquete base: `com.promethea.atlas.waypoint`, organizado por feature (`fleet`, `delivery`, `telemetry`, `alert`, `security`, `common`); ver `docs/adr/0003-paquetes-por-feature.md`.
+Paquete base: `com.promethea.atlas.waypoint`, organizado por feature (`fleet`, `delivery`, `telemetry`, `alert`, `security`, `common`); ver `../docs/adr/backend/0003-paquetes-por-feature.md`.
 
 ## Comandos
 
@@ -29,7 +29,7 @@ git config core.hooksPath .githooks        # una vez por clon: activa los hooks
 ```
 
 Las convenciones de código y los gates que rompen el build están en `convenciones.md`; el por qué de
-cada elección, en `docs/adr/0004-harness-de-calidad.md`. Dos escapes, solo para el día de un upgrade
+cada elección, en `../docs/adr/0004-harness-de-calidad.md`. Dos escapes, solo para el día de un upgrade
 y nunca en CI: `-Dcompilacion.fallarPorWarning=false` apaga `-Werror` y `-Dsin-calidad-estricta`
 apaga Error Prone y NullAway.
 
@@ -49,8 +49,8 @@ Dentro de la red de contenedores Kafka se alcanza como `kafka:19092`, no por el 
 ## Flujo de trabajo
 
 - Una fase = una rama + un PR + un tag. No se avanza sin cumplir el "Hecho cuando" de la fase.
-- Al cerrar sesión: entrada nueva en `docs/bitacora.md` con lo hecho, lo que queda abierto y por dónde retomar, y casillas `[x]` en el plan solo para lo verificable en el repo. Lo pendiente nunca se borra: queda con `[ ]`.
+- Al cerrar sesión: entrada nueva en `../docs/bitacora.md` con lo hecho, lo que queda abierto y por dónde retomar, y casillas `[x]` en `../docs/plan.md` solo para lo verificable en el repo. Lo pendiente nunca se borra: queda con `[ ]`.
 - Commits convencionales (`feat:`, `fix:`, `chore:`, `docs:`, `test:`...).
-- Decisiones de arquitectura en ADRs cortos (una página) en `docs/adr/`.
+- Decisiones de arquitectura en ADRs cortos (una página) en `../docs/adr/backend/` (si son solo de este repo) o `../docs/adr/` (si aplican a los dos repos).
 - Pruebas: los `@SpringBootTest` importan `TestcontainersConfiguration` (Postgres real con `@ServiceConnection`); repositorios con Testcontainers, servicios con `StepVerifier`.
 - `.env` no se commitea; el contrato de variables vive en `.env.example`.

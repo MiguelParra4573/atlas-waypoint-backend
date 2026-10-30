@@ -1,7 +1,7 @@
 # Convenciones de código — atlas-waypoint-backend
 
 Cómo se escribe el código de este repo y qué lo verifica. El **por qué** de cada elección está en
-`docs/adr/0004-harness-de-calidad.md`; acá está el **cómo**.
+`../docs/adr/0004-harness-de-calidad.md` (raíz del workspace); acá está el **cómo**.
 
 La arquitectura —qué depende de qué— es otro documento: `../docs/arquitectura.md` en la raíz del
 workspace, que sirve a los dos repos.
@@ -115,7 +115,7 @@ lógica. BRANCH sí va en la medición: 0,30, y es el número honesto, porque la
 transiciones de estado y están poco cubiertas.
 
 **El umbral solo sube.** Subirlo es parte del cierre de cada fase del plan: se lee el reporte y se
-redondea hacia abajo el valor nuevo. Bajarlo pide una entrada en `docs/bitacora.md` con la razón.
+redondea hacia abajo el valor nuevo. Bajarlo pide una entrada en `../docs/bitacora.md` con la razón.
 
 `BRANCH` importa más que `LINE` para reglas de negocio: una transición de estado con cuatro ramas
 cubierta en una línea de test da `LINE` alto y `BRANCH` bajo, y `BRANCH` es la verdad.
