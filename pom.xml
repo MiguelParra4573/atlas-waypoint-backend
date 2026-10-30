@@ -25,13 +25,24 @@
 		<maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
 		<spotless-maven-plugin.version>3.10.4</spotless-maven-plugin.version>
 		<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-		<!-- Umbrales de cobertura. En 0.00 mientras se mide: el codigo de dominio
-		     esta en el stash de la Fase 1 y medir con dos pruebas no dice nada.
-		     Se fijan en la medicion real redondeada hacia abajo al 0,05 cuando ese
-		     codigo vuelva. Destino declarado: 0.70 de LINE. Solo suben; bajarlos
-		     pide una entrada en docs/bitacora.md. Ver convenciones.md. -->
-		<jacoco.linea.minima>0.00</jacoco.linea.minima>
-		<jacoco.rama.minima>0.00</jacoco.rama.minima>
+		<!-- Umbrales de cobertura. Medicion del 2026-10-29 sobre las 17 clases de
+		     la Fase 1: LINE 0,9529 y BRANCH 0,3462.
+
+		     BRANCH va en la medicion redondeada hacia abajo al 0,05, que es el
+		     procedimiento escrito. LINE, en cambio, va en 0,70 -el destino
+		     declarado- y NO en el 0,95 que da la medicion, porque ese 0,95 es un
+		     artefacto: hoy el codigo son 17 records y enums de 85 lineas, y JaCoCo
+		     no filtra los accesores, asi que los cubre de rebote cualquier prueba
+		     de repositorio. Con el umbral en 0,95, la primera clase de servicio de
+		     veinte lineas sin cubrir dejaria el bundle en ~0,76 y rompe el build; y
+		     lo primero que se aprende del harness seria a bajarle el numero, que es
+		     exactamente lo que el ADR 0004 queria evitar.
+
+		     Solo suben. Subir LINE es parte del cierre de cada fase, releyendo el
+		     reporte; bajar cualquiera de los dos pide una entrada en
+		     docs/bitacora.md con la razon. Ver convenciones.md. -->
+		<jacoco.linea.minima>0.70</jacoco.linea.minima>
+		<jacoco.rama.minima>0.30</jacoco.rama.minima>
 		<archunit.version>1.5.1</archunit.version>
 		<error-prone.version>2.51.0</error-prone.version>
 		<nullaway.version>0.14.3</nullaway.version>
@@ -370,9 +381,7 @@
 							<goal>check</goal>
 						</goals>
 						<configuration>
-							<!-- En false mientras se mide. Pasa a true en la etapa 6, en un
-							     commit propio y revertible. -->
-							<haltOnFailure>false</haltOnFailure>
+							<haltOnFailure>true</haltOnFailure>
 							<rules>
 								<rule>
 									<element>BUNDLE</element>
