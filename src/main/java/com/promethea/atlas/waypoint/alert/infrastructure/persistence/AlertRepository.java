@@ -1,0 +1,34 @@
+package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
+
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.springframework.data.r2dbc.repository.Query;
+import org.springframework.data.repository.reactive.ReactiveCrudRepository;
+import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+@Repository
+public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
+
+    /** La alerta abierta de ese vehículo y tipo, si existe. Es la base de la deduplicación. */
+    @Query(
+            """
+            SELECT * FROM alert
+            WHERE vehicle_id = :vehicleId AND type = :type AND status <> 'RESOLVED'
+            """)
+    Mono<Alert> findAbierta(UUID vehicleId, AlertType type);
+
+    @Query(
+            "SELECT * FROM alert WHERE status <> 'RESOLVED' ORDER BY triggered_at DESC LIMIT :size"
+                    + " OFFSET :offset")
+    Flux<Alert> findAbiertas(int size, long offset);
+
+    Flux<Alert> findByVehicleIdOrderByTriggeredAtDesc(UUID vehicleId);
+
+    /** Alertas por minuto, una de las señales del dashboard de operación. */
+    @Query("SELECT count(*) FROM alert WHERE triggered_at >= :desde")
+    Mono<Long> contarDesde(OffsetDateTime desde);
+}
