@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.domain;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
@@ -17,14 +18,14 @@ import org.springframework.data.relational.core.mapping.Table;
  */
 @Table("geofence")
 public record Geofence(
-        @Id UUID id,
+        @Id @Nullable UUID id,
         String name,
         String polygon,
-        Integer speedLimitKmh,
+        @Nullable Integer speedLimitKmh,
         boolean active,
-        @CreatedDate OffsetDateTime createdAt) {
+        @CreatedDate @Nullable OffsetDateTime createdAt) {
 
-    public static Geofence nueva(String name, String polygon, Integer speedLimitKmh) {
+    public static Geofence nueva(String name, String polygon, @Nullable Integer speedLimitKmh) {
         return new Geofence(null, name, polygon, speedLimitKmh, true, null);
     }
 

@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.domain;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
@@ -12,7 +13,10 @@ import org.springframework.data.relational.core.mapping.Table;
  */
 @Table("driver")
 public record Driver(
-        @Id UUID id, String fullName, String document, @CreatedDate OffsetDateTime createdAt) {
+        @Id @Nullable UUID id,
+        String fullName,
+        String document,
+        @CreatedDate @Nullable OffsetDateTime createdAt) {
 
     public static Driver nuevo(String fullName, String document) {
         return new Driver(null, fullName, document, null);

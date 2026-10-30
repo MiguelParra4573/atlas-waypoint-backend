@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.telemetry.domain;
 
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -9,7 +10,7 @@ import org.springframework.data.relational.core.mapping.Table;
  * su propio origen y destino, independientes de la ruta por la que se mueve el vehículo.
  */
 @Table("route")
-public record Route(@Id UUID id, String name, boolean active) {
+public record Route(@Id @Nullable UUID id, String name, boolean active) {
 
     public static Route nueva(String name) {
         return new Route(null, name, true);

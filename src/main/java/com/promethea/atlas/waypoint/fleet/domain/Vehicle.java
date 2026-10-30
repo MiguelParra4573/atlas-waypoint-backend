@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.domain;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
@@ -21,18 +22,18 @@ import org.springframework.data.relational.core.mapping.Table;
  */
 @Table("vehicle")
 public record Vehicle(
-        @Id UUID id,
+        @Id @Nullable UUID id,
         String plate,
         String type,
-        Integer capacityKg,
+        @Nullable Integer capacityKg,
         VehicleStatus status,
-        @CreatedDate OffsetDateTime createdAt,
-        @CreatedBy UUID createdBy,
-        @LastModifiedBy UUID updatedBy,
-        @LastModifiedDate OffsetDateTime updatedAt) {
+        @CreatedDate @Nullable OffsetDateTime createdAt,
+        @CreatedBy @Nullable UUID createdBy,
+        @LastModifiedBy @Nullable UUID updatedBy,
+        @LastModifiedDate @Nullable OffsetDateTime updatedAt) {
 
     /** Vehículo nuevo: el id lo genera Postgres y las fechas y el autor los pone la auditoría. */
-    public static Vehicle nuevo(String plate, String type, Integer capacityKg) {
+    public static Vehicle nuevo(String plate, String type, @Nullable Integer capacityKg) {
         return new Vehicle(
                 null, plate, type, capacityKg, VehicleStatus.IDLE, null, null, null, null);
     }

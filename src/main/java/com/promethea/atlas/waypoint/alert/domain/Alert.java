@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.alert.domain;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedDate;
@@ -19,17 +20,17 @@ import org.springframework.data.relational.core.mapping.Table;
  */
 @Table("alert")
 public record Alert(
-        @Id UUID id,
+        @Id @Nullable UUID id,
         UUID vehicleId,
-        UUID deliveryId,
+        @Nullable UUID deliveryId,
         AlertType type,
         AlertSeverity severity,
         AlertStatus status,
-        @CreatedDate OffsetDateTime triggeredAt,
-        @LastModifiedDate OffsetDateTime lastSeenAt,
-        UUID acknowledgedBy,
-        OffsetDateTime acknowledgedAt,
-        OffsetDateTime resolvedAt) {
+        @CreatedDate @Nullable OffsetDateTime triggeredAt,
+        @LastModifiedDate @Nullable OffsetDateTime lastSeenAt,
+        @Nullable UUID acknowledgedBy,
+        @Nullable OffsetDateTime acknowledgedAt,
+        @Nullable OffsetDateTime resolvedAt) {
 
     public static Alert nueva(UUID vehicleId, AlertType type, AlertSeverity severity) {
         return new Alert(

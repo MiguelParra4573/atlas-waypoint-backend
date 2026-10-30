@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.delivery.domain;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
@@ -18,19 +19,19 @@ import org.springframework.data.relational.core.mapping.Table;
  */
 @Table("delivery")
 public record Delivery(
-        @Id UUID id,
-        UUID vehicleId,
+        @Id @Nullable UUID id,
+        @Nullable UUID vehicleId,
         UUID originLocationId,
         UUID destinationLocationId,
         OffsetDateTime plannedStart,
         OffsetDateTime plannedEnd,
         DeliveryStatus status,
-        OffsetDateTime actualDepartureAt,
-        OffsetDateTime actualArrivalAt,
-        @CreatedDate OffsetDateTime createdAt,
-        @CreatedBy UUID createdBy,
-        @LastModifiedBy UUID updatedBy,
-        @LastModifiedDate OffsetDateTime updatedAt) {
+        @Nullable OffsetDateTime actualDepartureAt,
+        @Nullable OffsetDateTime actualArrivalAt,
+        @CreatedDate @Nullable OffsetDateTime createdAt,
+        @CreatedBy @Nullable UUID createdBy,
+        @LastModifiedBy @Nullable UUID updatedBy,
+        @LastModifiedDate @Nullable OffsetDateTime updatedAt) {
 
     public static Delivery nueva(
             UUID originLocationId,

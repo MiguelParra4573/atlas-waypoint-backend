@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.domain;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
 
@@ -21,11 +22,11 @@ import org.springframework.data.relational.core.mapping.Table;
  */
 @Table("driver_assignment")
 public record DriverAssignment(
-        @Id UUID id,
+        @Id @Nullable UUID id,
         UUID driverId,
         UUID vehicleId,
         OffsetDateTime startedAt,
-        OffsetDateTime endedAt) {
+        @Nullable OffsetDateTime endedAt) {
 
     public static DriverAssignment nueva(UUID driverId, UUID vehicleId, OffsetDateTime inicio) {
         return new DriverAssignment(null, driverId, vehicleId, inicio, null);

@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.telemetry.domain;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Table;
@@ -17,22 +18,22 @@ import org.springframework.data.relational.core.mapping.Table;
  */
 @Table("position")
 public record Position(
-        @Id Long id,
+        @Id @Nullable Long id,
         UUID vehicleId,
         OffsetDateTime ts,
-        @CreatedDate OffsetDateTime ingestedAt,
+        @CreatedDate @Nullable OffsetDateTime ingestedAt,
         BigDecimal lat,
         BigDecimal lon,
-        BigDecimal speedKmh,
-        Short headingDeg) {
+        @Nullable BigDecimal speedKmh,
+        @Nullable Short headingDeg) {
 
     public static Position deTelemetria(
             UUID vehicleId,
             OffsetDateTime ts,
             BigDecimal lat,
             BigDecimal lon,
-            BigDecimal speedKmh,
-            Short headingDeg) {
+            @Nullable BigDecimal speedKmh,
+            @Nullable Short headingDeg) {
         return new Position(null, vehicleId, ts, null, lat, lon, speedKmh, headingDeg);
     }
 
