@@ -1,0 +1,131 @@
+package com.promethea.atlas.waypoint.delivery.domain;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.springframework.data.annotation.CreatedBy;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.LastModifiedBy;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.relational.core.mapping.Table;
+
+/**
+ * Entrega planificada. Puede existir sin vehículo asignado: en ese caso {@code vehicleId} es nulo y
+ * el estado sigue siendo {@code PENDING}.
+ *
+ * <p>La ventana planificada es obligatoria porque de ella dependen la regla {@code
+ * DELIVERY_DELAYED} y el KPI de entregas a tiempo.
+ */
+@Table("delivery")
+public record Delivery(
+        @Id UUID id,
+        UUID vehicleId,
+        UUID originLocationId,
+        UUID destinationLocationId,
+        OffsetDateTime plannedStart,
+        OffsetDateTime plannedEnd,
+        DeliveryStatus status,
+        OffsetDateTime actualDepartureAt,
+        OffsetDateTime actualArrivalAt,
+        @CreatedDate OffsetDateTime createdAt,
+        @CreatedBy UUID createdBy,
+        @LastModifiedBy UUID updatedBy,
+        @LastModifiedDate OffsetDateTime updatedAt) {
+
+    public static Delivery nueva(
+            UUID originLocationId,
+            UUID destinationLocationId,
+            OffsetDateTime plannedStart,
+            OffsetDateTime plannedEnd) {
+        return new Delivery(
+                null,
+                null,
+                originLocationId,
+                destinationLocationId,
+                plannedStart,
+                plannedEnd,
+                DeliveryStatus.PENDING,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    public Delivery asignadaA(UUID vehicle) {
+        return new Delivery(
+                id,
+                vehicle,
+                originLocationId,
+                destinationLocationId,
+                plannedStart,
+                plannedEnd,
+                status,
+                actualDepartureAt,
+                actualArrivalAt,
+                createdAt,
+                createdBy,
+                updatedBy,
+                updatedAt);
+    }
+
+    /** Salida real del origen: pasa a {@code IN_TRANSIT}. */
+    public Delivery enTransito(OffsetDateTime salida) {
+        return new Delivery(
+                id,
+                vehicleId,
+                originLocationId,
+                destinationLocationId,
+                plannedStart,
+                plannedEnd,
+                DeliveryStatus.IN_TRANSIT,
+                salida,
+                actualArrivalAt,
+                createdAt,
+                createdBy,
+                updatedBy,
+                updatedAt);
+    }
+
+    public Delivery entregada(OffsetDateTime llegada) {
+        return new Delivery(
+                id,
+                vehicleId,
+                originLocationId,
+                destinationLocationId,
+                plannedStart,
+                plannedEnd,
+                DeliveryStatus.DELIVERED,
+                actualDepartureAt,
+                llegada,
+                createdAt,
+                createdBy,
+                updatedBy,
+                updatedAt);
+    }
+
+    public Delivery retrasada() {
+        return new Delivery(
+                id,
+                vehicleId,
+                originLocationId,
+                destinationLocationId,
+                plannedStart,
+                plannedEnd,
+                DeliveryStatus.DELAYED,
+                actualDepartureAt,
+                actualArrivalAt,
+                createdAt,
+                createdBy,
+                updatedBy,
+                updatedAt);
+    }
+
+    /** Entregada dentro de la ventana planificada: numerador del KPI de entregas a tiempo. */
+    public boolean aTiempo() {
+        return status == DeliveryStatus.DELIVERED
+                && actualArrivalAt != null
+                && !actualArrivalAt.isAfter(plannedEnd);
+    }
+}

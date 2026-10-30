@@ -1,0 +1,66 @@
+package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
+
+import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.springframework.data.r2dbc.repository.Query;
+import org.springframework.data.repository.reactive.ReactiveCrudRepository;
+import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+@Repository
+public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUID> {
+
+    Flux<Delivery> findByVehicleId(UUID vehicleId);
+
+    Flux<Delivery> findByStatus(DeliveryStatus status);
+
+    /** La entrega en curso de un vehículo, que es la que la telemetría puede hacer avanzar. */
+    @Query(
+            """
+            SELECT * FROM delivery
+            WHERE vehicle_id = :vehicleId
+              AND status IN ('PENDING', 'IN_TRANSIT', 'DELAYED')
+            ORDER BY planned_start
+            LIMIT 1
+            """)
+    Mono<Delivery> findActivaPorVehiculo(UUID vehicleId);
+
+    /** Entregas cuya ventana ya venció y siguen sin entregar: disparan DELIVERY_DELAYED. */
+    @Query(
+            """
+            SELECT * FROM delivery
+            WHERE planned_end < :momento
+              AND status IN ('PENDING', 'IN_TRANSIT')
+            """)
+    Flux<Delivery> findVencidasSinEntregar(OffsetDateTime momento);
+
+    /** Entregas sin vehículo: la bandeja de pendientes del despachador. */
+    @Query(
+            "SELECT * FROM delivery WHERE vehicle_id IS NULL ORDER BY planned_start LIMIT :size"
+                    + " OFFSET :offset")
+    Flux<Delivery> findSinAsignar(int size, long offset);
+
+    @Query("SELECT * FROM delivery ORDER BY planned_start DESC LIMIT :size OFFSET :offset")
+    Flux<Delivery> findPagina(int size, long offset);
+
+    /** Numerador y denominador del KPI de entregas a tiempo, en una sola consulta. */
+    @Query(
+            """
+            SELECT count(*) FILTER (WHERE actual_arrival_at <= planned_end) AS a_tiempo,
+                   count(*) AS cerradas
+            FROM delivery
+            WHERE status = 'DELIVERED' AND actual_arrival_at >= :desde
+            """)
+    Mono<CumplimientoEntregas> calcularCumplimiento(OffsetDateTime desde);
+
+    /** Proyección del KPI; no es una tabla. */
+    record CumplimientoEntregas(long aTiempo, long cerradas) {
+
+        public double porcentaje() {
+            return cerradas == 0 ? 0d : (double) aTiempo * 100 / cerradas;
+        }
+    }
+}
