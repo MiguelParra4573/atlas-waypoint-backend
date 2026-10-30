@@ -13,7 +13,7 @@ Sugerencia de disposición local: una carpeta `atlas-waypoint/` con este repo en
 | `src/` | Servicio Spring Boot (API, ingesta y reglas) |
 | `simulator/` | Simulador de flota (Fase 3) |
 | `docs/` | Plan y ADRs (`docs/adr/`) |
-| `docker-compose.yml` | Postgres, Redis, Kafka (KRaft) y Kafka UI para desarrollo local |
+| *(sin compose propio)* | La infra local vive en `../platform/`: Postgres, Redis, Kafka (KRaft) con sus topics, Kafka UI, Prometheus y Grafana |
 
 ## Cómo levantar el entorno
 
@@ -21,7 +21,7 @@ Requisitos: Java 21 y Docker (también para los tests, que usan Testcontainers).
 
 ```bash
 cp .env.example .env
-docker compose up -d          # Postgres :5434, Redis :6379, Kafka :9094 (KRaft), Kafka UI :8088
+cd ..\platform ; .\scripts\up.ps1   # Postgres :15300, Redis :15320, Kafka :15310, Kafka UI :15311, Grafana :15331
 ./mvnw spring-boot:run
 curl localhost:8080/actuator/health   # {"status":"UP"}
 ```
