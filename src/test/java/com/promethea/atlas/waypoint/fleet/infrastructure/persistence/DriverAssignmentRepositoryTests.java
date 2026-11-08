@@ -6,7 +6,6 @@ import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.fleet.domain.Driver;
 import com.promethea.atlas.waypoint.fleet.domain.DriverAssignment;
-import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,16 +40,16 @@ class DriverAssignmentRepositoryTests {
 
     Driver conductor;
     Driver otroConductor;
-    Vehicle vehiculo;
-    Vehicle otroVehiculo;
+    VehicleRow vehiculo;
+    VehicleRow otroVehiculo;
 
     @BeforeEach
     void preparar() {
         limpiador.limpiar();
         conductor = conductores.save(Driver.nuevo("Ana Pérez", "CC-1")).block();
         otroConductor = conductores.save(Driver.nuevo("Luis Gómez", "CC-2")).block();
-        vehiculo = vehiculos.save(Vehicle.nuevo("ASG001", "VAN", 1000)).block();
-        otroVehiculo = vehiculos.save(Vehicle.nuevo("ASG002", "VAN", 1000)).block();
+        vehiculo = vehiculos.save(VehicleRows.nueva("ASG001", "VAN", 1000)).block();
+        otroVehiculo = vehiculos.save(VehicleRows.nueva("ASG002", "VAN", 1000)).block();
     }
 
     @Test

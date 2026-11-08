@@ -1,5 +1,6 @@
-package com.promethea.atlas.waypoint.fleet.domain;
+package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -11,17 +12,21 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * Vehículo de la flota. La placa es única y no se edita después del alta; el retiro es un cambio de
- * estado a {@link VehicleStatus#DECOMMISSIONED}, nunca un borrado físico.
+ * Fila de la tabla {@code vehicle}, tal como la lee y la escribe Spring Data R2DBC. Lleva un
+ * componente por columna porque el framework arma el objeto llamando a este constructor con la fila
+ * completa.
+ *
+ * <p>No tiene reglas de negocio: esas viven en {@code fleet.domain.Vehicle}. {@link VehicleMapper}
+ * convierte entre las dos. Separar los dos modelos es la decisión del 2026-11-08 en {@code
+ * ../docs/arquitectura.md} § Concesiones explícitas.
  *
  * @param id nulo antes de insertar: lo genera Postgres con {@code gen_random_uuid()}
- * @param plate placa, única
  * @param capacityKg capacidad de carga en kilogramos; nula si no se conoce
  * @param createdBy usuario que dio el alta; lo rellena la auditoría, sin clave foránea hasta la
  *     Fase 2
  */
 @Table("vehicle")
-public record Vehicle(
+public record VehicleRow(
         @Id @Nullable UUID id,
         String plate,
         String type,
@@ -30,17 +35,4 @@ public record Vehicle(
         @CreatedDate @Nullable OffsetDateTime createdAt,
         @CreatedBy @Nullable UUID createdBy,
         @LastModifiedBy @Nullable UUID updatedBy,
-        @LastModifiedDate @Nullable OffsetDateTime updatedAt) {
-
-    /** Vehículo nuevo: el id lo genera Postgres y las fechas y el autor los pone la auditoría. */
-    public static Vehicle nuevo(String plate, String type, @Nullable Integer capacityKg) {
-        return new Vehicle(
-                null, plate, type, capacityKg, VehicleStatus.IDLE, null, null, null, null);
-    }
-
-    /** Copia con otro estado, para las transiciones de {@link VehicleStatus}. */
-    public Vehicle conEstado(VehicleStatus nuevo) {
-        return new Vehicle(
-                id, plate, type, capacityKg, nuevo, createdAt, createdBy, updatedBy, updatedAt);
-    }
-}
+        @LastModifiedDate @Nullable OffsetDateTime updatedAt) {}

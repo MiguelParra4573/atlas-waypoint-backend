@@ -7,8 +7,9 @@ import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
-import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -32,7 +33,7 @@ class DeliveryRepositoryTests {
 
     @Autowired VehicleRepository vehiculos;
 
-    Vehicle vehiculo;
+    VehicleRow vehiculo;
     Location origen;
     Location destino;
     OffsetDateTime ahora;
@@ -40,7 +41,7 @@ class DeliveryRepositoryTests {
     @BeforeEach
     void preparar() {
         limpiador.limpiar();
-        vehiculo = vehiculos.save(Vehicle.nuevo("ENT001", "TRUCK", 5000)).block();
+        vehiculo = vehiculos.save(VehicleRows.nueva("ENT001", "TRUCK", 5000)).block();
         origen =
                 ubicaciones
                         .save(

@@ -8,8 +8,9 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
-import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -37,12 +38,12 @@ class AlertRepositoryTests {
 
     @Autowired VehicleRepository vehiculos;
 
-    Vehicle vehiculo;
+    VehicleRow vehiculo;
 
     @BeforeEach
     void preparar() {
         limpiador.limpiar();
-        vehiculo = vehiculos.save(Vehicle.nuevo("ALR001", "VAN", 1000)).block();
+        vehiculo = vehiculos.save(VehicleRows.nueva("ALR001", "VAN", 1000)).block();
     }
 
     @Test

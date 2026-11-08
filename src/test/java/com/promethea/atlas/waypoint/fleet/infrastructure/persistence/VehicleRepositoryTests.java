@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
-import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +29,7 @@ class VehicleRepositoryTests {
 
     @Test
     void insertaYRecibeElIdGeneradoPorLaBase() {
-        StepVerifier.create(repository.save(Vehicle.nuevo("ABC123", "VAN", 1200)))
+        StepVerifier.create(repository.save(VehicleRows.nueva("ABC123", "VAN", 1200)))
                 .assertNext(
                         guardado -> {
                             assertThat(guardado.id()).isNotNull();
@@ -42,16 +41,16 @@ class VehicleRepositoryTests {
 
     @Test
     void rechazaPlacaDuplicada() {
-        repository.save(Vehicle.nuevo("DUP001", "TRUCK", 8000)).block();
+        repository.save(VehicleRows.nueva("DUP001", "TRUCK", 8000)).block();
 
-        StepVerifier.create(repository.save(Vehicle.nuevo("DUP001", "VAN", 1000)))
+        StepVerifier.create(repository.save(VehicleRows.nueva("DUP001", "VAN", 1000)))
                 .expectError(DataIntegrityViolationException.class)
                 .verify();
     }
 
     @Test
     void leeElEstadoComoEnumerado() {
-        UUID id = repository.save(Vehicle.nuevo("ENU001", "VAN", null)).block().id();
+        UUID id = repository.save(VehicleRows.nueva("ENU001", "VAN", null)).block().id();
 
         StepVerifier.create(repository.findById(id))
                 .assertNext(v -> assertThat(v.status()).isEqualTo(VehicleStatus.IDLE))
@@ -60,9 +59,9 @@ class VehicleRepositoryTests {
 
     @Test
     void findOperativosExcluyeLosRetirados() {
-        Vehicle activo = repository.save(Vehicle.nuevo("OPE001", "VAN", null)).block();
-        Vehicle retirado = repository.save(Vehicle.nuevo("OPE002", "VAN", null)).block();
-        repository.save(retirado.conEstado(VehicleStatus.DECOMMISSIONED)).block();
+        VehicleRow activo = repository.save(VehicleRows.nueva("OPE001", "VAN", null)).block();
+        VehicleRow retirado = repository.save(VehicleRows.nueva("OPE002", "VAN", null)).block();
+        repository.save(VehicleRows.conEstado(retirado, VehicleStatus.DECOMMISSIONED)).block();
 
         StepVerifier.create(repository.findOperativos(10, 0))
                 .assertNext(v -> assertThat(v.id()).isEqualTo(activo.id()))

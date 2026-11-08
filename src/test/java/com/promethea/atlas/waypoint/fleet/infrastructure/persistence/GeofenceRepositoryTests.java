@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.fleet.domain.Geofence;
-import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,13 +29,13 @@ class GeofenceRepositoryTests {
 
     @Autowired VehicleRepository vehiculos;
 
-    Vehicle vehiculo;
+    VehicleRow vehiculo;
     Geofence zona;
 
     @BeforeEach
     void preparar() {
         limpiador.limpiar();
-        vehiculo = vehiculos.save(Vehicle.nuevo("GEO001", "VAN", 1000)).block();
+        vehiculo = vehiculos.save(VehicleRows.nueva("GEO001", "VAN", 1000)).block();
         zona = geocercas.save(Geofence.nueva("Centro", POLIGONO, 50)).block();
     }
 

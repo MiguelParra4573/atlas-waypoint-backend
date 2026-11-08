@@ -4,8 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
-import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -33,19 +34,19 @@ class PositionRepositoryTests {
 
     @Autowired VehicleRepository vehiculos;
 
-    Vehicle vehiculo;
-    Vehicle otroVehiculo;
+    VehicleRow vehiculo;
+    VehicleRow otroVehiculo;
     OffsetDateTime ahora;
 
     @BeforeEach
     void preparar() {
         limpiador.limpiar();
-        vehiculo = vehiculos.save(Vehicle.nuevo("POS001", "VAN", 1000)).block();
-        otroVehiculo = vehiculos.save(Vehicle.nuevo("POS002", "VAN", 1000)).block();
+        vehiculo = vehiculos.save(VehicleRows.nueva("POS001", "VAN", 1000)).block();
+        otroVehiculo = vehiculos.save(VehicleRows.nueva("POS002", "VAN", 1000)).block();
         ahora = OffsetDateTime.now(ZoneOffset.UTC);
     }
 
-    private Position lectura(Vehicle v, OffsetDateTime ts, String velocidad) {
+    private Position lectura(VehicleRow v, OffsetDateTime ts, String velocidad) {
         return Position.deTelemetria(
                 v.id(),
                 ts,
