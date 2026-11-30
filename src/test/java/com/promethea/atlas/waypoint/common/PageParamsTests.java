@@ -1,23 +1,35 @@
 package com.promethea.atlas.waypoint.common;
 
-/*
-CLASE       PageParamsTests (prueba unitaria, sin Spring)
-PARA QUÉ    Demuestra que el tope de 200 filas de G-WPT-012 no se puede saltar.
-SE USA EN   ./mvnw verify.
+import static org.assertj.core.api.Assertions.assertThat;
 
-PRUEBAS A ESCRIBIR, EN ORDEN
-  1. unSizeMayorA200SeRecortaA200: new PageParams(0, 500).size() vale 200.
-  2. unSizeMenorA1SeLlevaA1: un size de 0 o negativo da 1.
-  3. unaPaginaNegativaSeLlevaACero.
-  4. elDesplazamientoEsPaginaPorTamano: página 3 con tamaño 50 da 150.
+import org.junit.jupiter.api.Test;
 
-LISTO CUANDO
-  Las cuatro pruebas pasan.
+class PageParamsTests {
 
-PARA ENTENDER
-  Patrón    Prueba de objeto de valor: se construye y se mira, sin dobles.
-  Hilos     No aplica.
-  Funciones No aplica.
-  Evita     Probar el tope solo por HTTP: si falla, aquí se ve en milisegundos y con el motivo.
-*/
-class PageParamsTests {}
+    @Test
+    void unSizeMayorA200SeRecortaA200() {
+        PageParams pageParams = new PageParams(0, 500);
+        assertThat(pageParams.size()).isEqualTo(PageParams.TAMANO_MAXIMO);
+    }
+
+    @Test
+    void unSizeMenorA1SeLlevaA1() {
+        PageParams pageParams = new PageParams(0, 0);
+        assertThat(pageParams.size()).isEqualTo(1);
+
+        PageParams pageParams2 = new PageParams(0, -5);
+        assertThat(pageParams2.size()).isEqualTo(1);
+    }
+
+    @Test
+    void unaPaginaNegativaSeLlevaACero() {
+        PageParams pageParams = new PageParams(-1, 10);
+        assertThat(pageParams.page()).isEqualTo(0);
+    }
+
+    @Test
+    void elDesplazamientoEsPaginaPorTamano() {
+        PageParams pageParams = new PageParams(3, 50);
+        assertThat(pageParams.desplazamiento()).isEqualTo(150);
+    }
+}
