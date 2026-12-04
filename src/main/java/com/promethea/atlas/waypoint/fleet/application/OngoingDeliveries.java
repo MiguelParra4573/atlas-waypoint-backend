@@ -1,5 +1,8 @@
 package com.promethea.atlas.waypoint.fleet.application;
 
+import java.util.UUID;
+import reactor.core.publisher.Mono;
+
 /*
 CLASE       OngoingDeliveries (interface, puerto de salida, application)
 PARA QUÉ    Pregunta si un vehículo tiene entregas en tránsito, sin que fleet conozca a delivery.
@@ -28,4 +31,7 @@ PARA ENTENDER
             pero tiene nombre de negocio, así que se queda como interfaz propia.
   Evita     Hacer que fleet importe DeliveryRepository o DeliveryStatus.
 */
-public interface OngoingDeliveries {}
+public interface OngoingDeliveries {
+
+    Mono<Boolean> tieneEntregasEnTransito(UUID vehicleId);
+}

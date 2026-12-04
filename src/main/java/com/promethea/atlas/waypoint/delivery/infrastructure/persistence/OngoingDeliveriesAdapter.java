@@ -1,5 +1,11 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
+import com.promethea.atlas.waypoint.fleet.application.OngoingDeliveries;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
+
 /*
 CLASE       OngoingDeliveriesAdapter (implementación, adaptador de persistencia, infrastructure)
 PARA QUÉ    Responde a fleet si un vehículo tiene entregas en tránsito, leyendo la tabla delivery.
@@ -8,9 +14,14 @@ SE USA EN   Spring lo inyecta en fleet.application.VehicleService a través del 
 ETAPAS      Cambiar estado, Desactivar
 
 MÉTODO POR MÉTODO
+  clase
+    1. Declarar `@Component public class OngoingDeliveriesAdapter implements OngoingDeliveries`,
+       con OngoingDeliveries de fleet.application y @Component de org.springframework.stereotype.
+
   constructor
-    1. Anotar con @Component, declarar implements OngoingDeliveries (de fleet.application) y
-       recibir DeliveryRepository por constructor.
+    1. Declarar el campo `private final DeliveryRepository deliveryRepository`.
+    2. Escribir `public OngoingDeliveriesAdapter(DeliveryRepository deliveryRepository)` y asignar
+       el campo.
 
   tieneEntregasEnTransito(UUID vehicleId)
     1. Pedir repository.findByVehicleId(vehicleId): la consulta usa el índice
@@ -32,4 +43,19 @@ PARA ENTENDER
   Evita     Usar DeliveryStatus.enCurso(): también cuenta DELAYED, y la ficha P01 pide solo
             IN_TRANSIT. Evita también cambiar el estado de alguna entrega desde aquí.
 */
-public class OngoingDeliveriesAdapter {}
+@Component
+public class OngoingDeliveriesAdapter implements OngoingDeliveries {
+
+    private final DeliveryRepository deliveryRepository;
+
+    public OngoingDeliveriesAdapter(DeliveryRepository deliveryRepository) {
+        this.deliveryRepository = deliveryRepository;
+    }
+
+    @Override
+    public Mono<Boolean> tieneEntregasEnTransito(UUID vehicleId) {
+        return deliveryRepository
+                .findByVehicleId(vehicleId)
+                .any(entrega -> entrega.status() == DeliveryStatus.IN_TRANSIT);
+    }
+}

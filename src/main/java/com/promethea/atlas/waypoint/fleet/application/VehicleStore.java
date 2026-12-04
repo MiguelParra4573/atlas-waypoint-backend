@@ -1,5 +1,11 @@
 package com.promethea.atlas.waypoint.fleet.application;
 
+import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
+import java.util.UUID;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
 /*
 CLASE       VehicleStore (interface, puerto de salida, application)
 PARA QUÉ    Lo que el caso de uso necesita para guardar y leer vehículos, sin saber de R2DBC.
@@ -37,4 +43,15 @@ PARA ENTENDER
   Funciones No aplica: es una interfaz de puerto, no funcional.
   Evita     Exponer deleteById, o devolver tipos de Spring Data como Page o Pageable.
 */
-public interface VehicleStore {}
+public interface VehicleStore {
+
+    Mono<Vehicle> guardar(Vehicle vehiculo);
+
+    Mono<Vehicle> buscarPorId(UUID id);
+
+    Mono<Boolean> existePlaca(String plate);
+
+    Flux<Vehicle> listarOperativos(PageParams pagina);
+
+    Mono<Long> contarOperativos();
+}
