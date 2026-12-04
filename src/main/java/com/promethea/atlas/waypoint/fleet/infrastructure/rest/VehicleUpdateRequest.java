@@ -1,5 +1,10 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.Nullable;
+
 /*
 CLASE       VehicleUpdateRequest (DTO de entrada, infrastructure/rest)
 PARA QUÉ    Cuerpo del PUT /vehicles/{id}: los datos que se pueden editar de un vehículo.
@@ -22,4 +27,5 @@ PARA ENTENDER
   Funciones No aplica.
   Evita     Aceptar plate y descartarlo en silencio: el cliente creería que se editó.
 */
-public record VehicleUpdateRequest() {}
+public record VehicleUpdateRequest(
+        @NotBlank @Size(max = 30) String type, @Nullable @PositiveOrZero Integer capacityKg) {}

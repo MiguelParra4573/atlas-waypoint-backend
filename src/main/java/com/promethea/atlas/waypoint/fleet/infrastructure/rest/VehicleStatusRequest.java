@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
+import jakarta.validation.constraints.NotNull;
+
 /*
 CLASE       VehicleStatusRequest (DTO de entrada, infrastructure/rest)
 PARA QUÉ    Cuerpo del PATCH /vehicles/{id}/status: el estado al que se quiere llevar el vehículo.
@@ -22,4 +24,4 @@ PARA ENTENDER
   Funciones No aplica.
   Evita     Recibir el estado como String y convertirlo a mano.
 */
-public record VehicleStatusRequest() {}
+public record VehicleStatusRequest(@NotNull VehicleStatusDto status) {}

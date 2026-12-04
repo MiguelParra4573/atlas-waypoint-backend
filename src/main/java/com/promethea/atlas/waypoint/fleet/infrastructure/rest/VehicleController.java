@@ -1,5 +1,25 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.fleet.application.VehicleService;
+import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
+import java.net.URI;
+import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+
 /*
 CLASE       VehicleController (controlador, infrastructure/rest)
 PARA QUÉ    Expone por HTTP las cinco etapas de gestión de vehículos de la ficha P01.
@@ -51,4 +71,89 @@ PARA ENTENDER
   Evita     Devolver Vehicle directamente (una regla de ArchUnit lo prohíbe), atrapar excepciones
             con try y catch, y poner reglas de negocio en el controlador.
 */
-public class VehicleController {}
+@RestController
+@RequestMapping("/vehicles")
+public class VehicleController {
+
+    private final VehicleService vehicleService;
+
+    public VehicleController(VehicleService vehicleService) {
+        this.vehicleService = vehicleService;
+    }
+
+    @PostMapping
+    @Operation(summary = "Crear un vehículo", description = "Crea un nuevo vehículo en el sistema.")
+    @ApiResponse(responseCode = "201", description = "Vehículo creado exitosamente.")
+    @ApiResponse(responseCode = "422", description = "Datos inválidos o placa duplicada.")
+    public Mono<ResponseEntity<VehicleResponse>> crear(@Valid @RequestBody VehicleRequest request) {
+        return vehicleService
+                .crear(request.plate(), request.type(), request.capacityKg())
+                .map(VehicleResponse::desde)
+                .map(
+                        vehicleResponse ->
+                                ResponseEntity.created(
+                                                URI.create("/vehicles/" + vehicleResponse.id()))
+                                        .body(vehicleResponse));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(
+            summary = "Actualizar un vehículo",
+            description = "Actualiza la información de un vehículo existente.")
+    @ApiResponse(responseCode = "200", description = "Vehículo actualizado exitosamente.")
+    @ApiResponse(responseCode = "404", description = "Vehículo no encontrado.")
+    @ApiResponse(responseCode = "422", description = "Datos inválidos.")
+    public Mono<ResponseEntity<VehicleResponse>> editar(
+            @PathVariable UUID id, @Valid @RequestBody VehicleUpdateRequest request) {
+        return vehicleService
+                .editar(id, request.type(), request.capacityKg())
+                .map(VehicleResponse::desde)
+                .map(ResponseEntity::ok);
+    }
+
+    @PatchMapping("/{id}/status")
+    @Operation(
+            summary = "Cambiar estado de un vehículo",
+            description = "Cambia el estado de un vehículo existente.")
+    @ApiResponse(responseCode = "200", description = "Estado del vehículo cambiado exitosamente.")
+    @ApiResponse(responseCode = "404", description = "Vehículo no encontrado.")
+    @ApiResponse(
+            responseCode = "409",
+            description = "No se puede cambiar el estado debido a entregas en tránsito.")
+    @ApiResponse(responseCode = "422", description = "Transición de estado no permitida.")
+    public Mono<ResponseEntity<VehicleResponse>> cambiarEstado(
+            @PathVariable UUID id, @Valid @RequestBody VehicleStatusRequest request) {
+        return vehicleService
+                .cambiarEstado(id, VehicleStatus.valueOf(request.status().name()))
+                .map(VehicleResponse::desde)
+                .map(ResponseEntity::ok);
+    }
+
+    @PostMapping("/{id}/decommission")
+    @Operation(summary = "Desactivar un vehículo", description = "Desactiva un vehículo existente.")
+    @ApiResponse(responseCode = "200", description = "Vehículo desactivado exitosamente.")
+    @ApiResponse(responseCode = "404", description = "Vehículo no encontrado.")
+    @ApiResponse(
+            responseCode = "409",
+            description = "No se puede desactivar debido a entregas en tránsito.")
+    @ApiResponse(
+            responseCode = "422",
+            description = "Transición no permitida: un vehículo ACTIVO no se retira directo.")
+    public Mono<ResponseEntity<VehicleResponse>> retirar(@PathVariable UUID id) {
+        return vehicleService.retirar(id).map(VehicleResponse::desde).map(ResponseEntity::ok);
+    }
+
+    @GetMapping
+    @Operation(
+            summary = "Consultar vehículos",
+            description = "Lista los vehículos existentes con paginación.")
+    @ApiResponse(responseCode = "200", description = "Lista de vehículos obtenida exitosamente.")
+    public Mono<ResponseEntity<VehiclePageResponse>> listar(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return vehicleService
+                .listar(new PageParams(page, size))
+                .map(VehiclePageResponse::desde)
+                .map(ResponseEntity::ok);
+    }
+}

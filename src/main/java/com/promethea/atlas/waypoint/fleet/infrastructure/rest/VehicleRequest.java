@@ -1,5 +1,10 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.Nullable;
+
 /*
 CLASE       VehicleRequest (DTO de entrada, infrastructure/rest)
 PARA QUÉ    Cuerpo del POST /vehicles: los datos mínimos para dar de alta un vehículo.
@@ -25,4 +30,7 @@ PARA ENTENDER
   Funciones No aplica.
   Evita     Reutilizar Vehicle como cuerpo de la petición.
 */
-public record VehicleRequest() {}
+public record VehicleRequest(
+        @NotBlank @Size(max = 20) String plate,
+        @NotBlank @Size(max = 30) String type,
+        @Nullable @PositiveOrZero Integer capacityKg) {}

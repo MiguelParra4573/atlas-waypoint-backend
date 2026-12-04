@@ -1,5 +1,9 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.common.PagedResult;
+import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
+import java.util.List;
+
 /*
 CLASE       VehiclePageResponse (DTO de salida, infrastructure/rest)
 PARA QUÉ    Una página del listado de flota operativa con su total.
@@ -26,4 +30,13 @@ PARA ENTENDER
   Funciones Function en items().stream().map(VehicleResponse::desde).toList().
   Evita     Devolver Page de Spring Data: ata el contrato HTTP a la librería.
 */
-public record VehiclePageResponse() {}
+public record VehiclePageResponse(List<VehicleResponse> items, int page, int size, long total) {
+
+    public static VehiclePageResponse desde(PagedResult<Vehicle> result) {
+        return new VehiclePageResponse(
+                result.items().stream().map(VehicleResponse::desde).toList(),
+                result.page(),
+                result.size(),
+                result.total());
+    }
+}
