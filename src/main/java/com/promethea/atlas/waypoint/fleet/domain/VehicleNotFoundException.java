@@ -1,5 +1,8 @@
 package com.promethea.atlas.waypoint.fleet.domain;
 
+import com.promethea.atlas.waypoint.common.NotFoundException;
+import java.util.UUID;
+
 /*
 CLASE       VehicleNotFoundException (excepción, domain)
 PARA QUÉ    Dice que no existe un vehículo con el id pedido.
@@ -29,4 +32,8 @@ PARA ENTENDER
   Funciones Supplier: Mono.error(() -> new VehicleNotFoundException(id)) la crea solo si hace falta.
   Evita     Importar HttpStatus o cualquier clase de Spring web: el dominio no conoce HTTP.
 */
-public class VehicleNotFoundException {}
+public class VehicleNotFoundException extends NotFoundException {
+    public VehicleNotFoundException(UUID id) {
+        super("No existe un vehículo con el id " + id);
+    }
+}

@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.fleet.domain;
 
+import com.promethea.atlas.waypoint.common.ConflictException;
+
 /*
 CLASE       VehicleInUseException (excepción, domain)
 PARA QUÉ    Dice que el vehículo tiene entregas en tránsito y por eso no se puede sacar de operación.
@@ -33,4 +35,12 @@ PARA ENTENDER
             entregas en tránsito.
   Evita     Reasignar o cancelar entregas desde aquí: esta ficha solo rechaza el cambio.
 */
-public class VehicleInUseException {}
+public class VehicleInUseException extends ConflictException {
+
+    public VehicleInUseException(String vehicleId) {
+        super(
+                "El vehículo "
+                        + vehicleId
+                        + " tiene entregas en tránsito. Reasignarlas antes de reintentar.");
+    }
+}

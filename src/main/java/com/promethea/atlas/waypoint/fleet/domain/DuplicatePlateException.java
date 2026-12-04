@@ -1,5 +1,8 @@
 package com.promethea.atlas.waypoint.fleet.domain;
 
+import com.promethea.atlas.waypoint.common.BusinessRuleException;
+import java.util.Optional;
+
 /*
 CLASE       DuplicatePlateException (excepción, domain)
 PARA QUÉ    Dice que la placa ya pertenece a otro vehículo registrado.
@@ -35,4 +38,14 @@ PARA ENTENDER
             en el adaptador convierte el error técnico en uno de negocio.
   Evita     Confiar solo en existsByPlate: entre la consulta y el INSERT otra petición puede ganar.
 */
-public class DuplicatePlateException {}
+public class DuplicatePlateException extends BusinessRuleException {
+
+    public DuplicatePlateException(String plate) {
+        super("La placa " + plate + " ya pertenece a otro vehículo registrado");
+    }
+
+    @Override
+    public Optional<String> campo() {
+        return Optional.of("plate");
+    }
+}
