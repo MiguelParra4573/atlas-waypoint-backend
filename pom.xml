@@ -16,6 +16,7 @@
 	<url>https://github.com/MiguelParra4573/atlas-waypoint-backend</url>
 	<properties>
 		<java.version>21</java.version>
+		<springdoc.version>3.1.1</springdoc.version>
 		<!-- Interruptor de -Werror. En true, cualquier warning de javac rompe el
 		     build. Se apaga con -Dcompilacion.fallarPorWarning=false el dia de un
 		     upgrade de Boot o de JDK, para poder compilar y migrar; CI nunca pasa
@@ -24,13 +25,24 @@
 		<maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
 		<spotless-maven-plugin.version>3.10.4</spotless-maven-plugin.version>
 		<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-		<!-- Umbrales de cobertura. En 0.00 mientras se mide: el codigo de dominio
-		     esta en el stash de la Fase 1 y medir con dos pruebas no dice nada.
-		     Se fijan en la medicion real redondeada hacia abajo al 0,05 cuando ese
-		     codigo vuelva. Destino declarado: 0.70 de LINE. Solo suben; bajarlos
-		     pide una entrada en docs/bitacora.md. Ver convenciones.md. -->
-		<jacoco.linea.minima>0.00</jacoco.linea.minima>
-		<jacoco.rama.minima>0.00</jacoco.rama.minima>
+		<!-- Umbrales de cobertura. Medicion del 2026-10-29 sobre las 17 clases de
+		     la Fase 1: LINE 0,9529 y BRANCH 0,3462.
+
+		     BRANCH va en la medicion redondeada hacia abajo al 0,05, que es el
+		     procedimiento escrito. LINE, en cambio, va en 0,70 -el destino
+		     declarado- y NO en el 0,95 que da la medicion, porque ese 0,95 es un
+		     artefacto: hoy el codigo son 17 records y enums de 85 lineas, y JaCoCo
+		     no filtra los accesores, asi que los cubre de rebote cualquier prueba
+		     de repositorio. Con el umbral en 0,95, la primera clase de servicio de
+		     veinte lineas sin cubrir dejaria el bundle en ~0,76 y rompe el build; y
+		     lo primero que se aprende del harness seria a bajarle el numero, que es
+		     exactamente lo que el ADR 0004 queria evitar.
+
+		     Solo suben. Subir LINE es parte del cierre de cada fase, releyendo el
+		     reporte; bajar cualquiera de los dos pide una entrada en
+		     docs/bitacora.md con la razon. Ver convenciones.md. -->
+		<jacoco.linea.minima>0.70</jacoco.linea.minima>
+		<jacoco.rama.minima>0.30</jacoco.rama.minima>
 		<archunit.version>1.5.1</archunit.version>
 		<error-prone.version>2.51.0</error-prone.version>
 		<nullaway.version>0.14.3</nullaway.version>
@@ -49,6 +61,12 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
+		<!-- Expone /actuator/prometheus, que raspa el Prometheus de platform/ -->
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-registry-prometheus</artifactId>
+			<scope>runtime</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-validation</artifactId>
@@ -56,6 +74,30 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webflux</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-r2dbc</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>r2dbc-postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+		<!-- Liquibase corre por JDBC solo al arrancar; el acceso a datos en runtime es R2DBC -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-liquibase</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
+			<version>${springdoc.version}</version>
 		</dependency>
 
 		<dependency>
@@ -82,6 +124,36 @@
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit</artifactId>
 			<version>${archunit.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-r2dbc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-testcontainers</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-r2dbc</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.projectreactor</groupId>
+			<artifactId>reactor-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
@@ -309,9 +381,7 @@
 							<goal>check</goal>
 						</goals>
 						<configuration>
-							<!-- En false mientras se mide. Pasa a true en la etapa 6, en un
-							     commit propio y revertible. -->
-							<haltOnFailure>false</haltOnFailure>
+							<haltOnFailure>true</haltOnFailure>
 							<rules>
 								<rule>
 									<element>BUNDLE</element>

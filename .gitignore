@@ -36,3 +36,15 @@ build/
 .env
 *.class
 .DS_Store
+
+### Documentacion local, decision del autor: no se commitea ###
+# Estaba solo en .git/info/exclude, que no viaja a un clon nuevo (2026-10-23)
+docs/procesos.md
+docs/bitacora.md
+docs/procesos/
+docs/procesos.legacy/
+docs/procesos.legacy.md
+
+### Documentacion local: no se commitea (decision del autor, 2026-10-25) ###
+# Consistente con atlas-assetFlow y atlas-supplyChain, que ya ignoran docs/ completo.
+docs/

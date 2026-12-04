@@ -1,7 +1,7 @@
 # Convenciones de código — atlas-waypoint-backend
 
 Cómo se escribe el código de este repo y qué lo verifica. El **por qué** de cada elección está en
-`docs/adr/0004-harness-de-calidad.md`; acá está el **cómo**.
+`../docs/adr/0004-harness-de-calidad.md` (raíz del workspace); acá está el **cómo**.
 
 La arquitectura —qué depende de qué— es otro documento: `../docs/arquitectura.md` en la raíz del
 workspace, que sirve a los dos repos.
@@ -97,17 +97,25 @@ donde viven los bugs que atrapa.
 ./mvnw verify                       # genera target/site/jacoco/index.html
 ```
 
-Umbral vigente: ver `jacoco.linea.minima` y `jacoco.rama.minima` en el `pom.xml`. Están en `0.00`
-mientras se mide, porque fijar un número a ojo sobre records con accesores triviales es elegir entre
-uno que se cumple sin escribir un test y uno que rompe el build el primer día.
+Umbral vigente: `jacoco.linea.minima` y `jacoco.rama.minima` en el `pom.xml`, hoy en **0,70 de
+LINE** y **0,30 de BRANCH**, con `haltOnFailure` en `true`: rompen el build.
 
 Procedimiento para fijarlo: correr `verify`, leer el reporte, y poner la medición **redondeada hacia
 abajo al 0,05**. No al 0,01: un umbral en 0,78 exacto rompe el build con un refactor de tres líneas,
 y entonces lo primero que se aprende del harness es a bajarle el número.
 
+**La medición del 2026-10-29 dio LINE 0,9529 y BRANCH 0,3462, y LINE no se fijó en 0,95.** Es la
+única desviación del procedimiento, y la razón se escribe acá: ese 0,95 es un artefacto del momento.
+El código son 17 records y enums, 85 líneas, y JaCoCo filtra `equals`/`hashCode`/`toString`
+generados pero **no los accesores**, así que cualquier prueba de repositorio los cubre de rebote.
+Con el umbral en 0,95, la primera clase de servicio de veinte líneas sin cubrir deja el bundle en
+~0,76 y rompe el build sin que nadie haya bajado la calidad de nada. LINE queda en el destino
+declarado —0,70, por coherencia con `atlas/services`— y sube con el código que de verdad tiene
+lógica. BRANCH sí va en la medición: 0,30, y es el número honesto, porque las ramas de hoy son las
+transiciones de estado y están poco cubiertas.
+
 **El umbral solo sube.** Subirlo es parte del cierre de cada fase del plan: se lee el reporte y se
-redondea hacia abajo el valor nuevo. Bajarlo pide una entrada en `docs/bitacora.md` con la razón.
-Destino declarado: **0,70 de LINE**, por coherencia con `atlas/services`.
+redondea hacia abajo el valor nuevo. Bajarlo pide una entrada en `../docs/bitacora.md` con la razón.
 
 `BRANCH` importa más que `LINE` para reglas de negocio: una transición de estado con cuatro ramas
 cubierta en una línea de test da `LINE` alto y `BRANCH` bajo, y `BRANCH` es la verdad.
