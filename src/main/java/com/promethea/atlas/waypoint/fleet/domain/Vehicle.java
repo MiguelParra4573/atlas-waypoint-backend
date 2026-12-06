@@ -115,4 +115,8 @@ public final class Vehicle {
     public int hashCode() {
         return Objects.hashCode(id);
     }
+
+    public boolean puedeRecibirEntregas() {
+        return status.puedeRecibirEntregas();
+    }
 }
