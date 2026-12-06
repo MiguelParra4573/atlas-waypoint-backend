@@ -34,6 +34,14 @@ public record DriverAssignment(
 
     /** Cierra la asignación. El esquema exige que el fin sea posterior al inicio. */
     public DriverAssignment cerrada(OffsetDateTime fin) {
+        if (!vigente()) {
+            throw new InvalidAssignmentPeriodException(
+                    "La asignación ya no es vigente y no se puede cerrar de nuevo");
+        }
+        if (!fin.isAfter(startedAt)) {
+            throw new InvalidAssignmentPeriodException(
+                    "El fin de la asignación debe ser posterior al inicio");
+        }
         return new DriverAssignment(id, driverId, vehicleId, startedAt, fin);
     }
 

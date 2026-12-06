@@ -15,10 +15,16 @@ import org.springframework.data.relational.core.mapping.Table;
 public record Driver(
         @Id @Nullable UUID id,
         String fullName,
-        String document,
+        @Nullable String document,
         @CreatedDate @Nullable OffsetDateTime createdAt) {
 
-    public static Driver nuevo(String fullName, String document) {
+    public static Driver nuevo(String fullName, @Nullable String document) {
         return new Driver(null, fullName, document, null);
+    }
+
+    public Driver {
+        if (fullName.isBlank()) {
+            throw new IllegalArgumentException("fullName no puede estar en blanco");
+        }
     }
 }

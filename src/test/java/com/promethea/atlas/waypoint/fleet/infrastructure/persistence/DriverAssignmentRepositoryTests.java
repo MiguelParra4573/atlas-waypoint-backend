@@ -114,4 +114,23 @@ class DriverAssignmentRepositoryTests {
                 .assertNext(a -> assertThat(a.driverId()).isEqualTo(conductor.id()))
                 .verifyComplete();
     }
+
+    /**
+     * El dominio ya no deja construir este periodo con {@code cerrada}; por eso la fila se arma con
+     * el constructor canónico, para probar que ck_driver_assignment_period también lo rechaza.
+     */
+    @Test
+    void rechazaElPeriodoInvertido() {
+        DriverAssignment invertida =
+                new DriverAssignment(
+                        null, conductor.id(), vehiculo.id(), INICIO, INICIO.minusHours(1));
+
+        StepVerifier.create(asignaciones.save(invertida))
+                .expectErrorSatisfies(
+                        e ->
+                                assertThat(e)
+                                        .isInstanceOf(DataIntegrityViolationException.class)
+                                        .hasMessageContaining("ck_driver_assignment_period"))
+                .verify();
+    }
 }
