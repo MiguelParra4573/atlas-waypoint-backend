@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.fleet.domain.Geofence;
 import java.util.UUID;
+import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
@@ -14,4 +15,10 @@ public interface GeofenceRepository extends ReactiveCrudRepository<Geofence, UUI
 
     /** Las que el motor de reglas cachea en Redis; se relee al invalidar la caché. */
     Flux<Geofence> findByActiveTrue();
+
+    Mono<Boolean> existsByName(String name);
+
+    /** Todas, activas o no, ordenadas por nombre: es el listado de gestión. */
+    @Query("SELECT * FROM geofence ORDER BY name LIMIT :size OFFSET :offset")
+    Flux<Geofence> findPagina(int size, long offset);
 }

@@ -1,0 +1,111 @@
+package com.promethea.atlas.waypoint.fleet.application;
+
+import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.common.PagedResult;
+import com.promethea.atlas.waypoint.fleet.domain.DuplicateGeofenceNameException;
+import com.promethea.atlas.waypoint.fleet.domain.Geofence;
+import com.promethea.atlas.waypoint.fleet.domain.GeofenceNotFoundException;
+import com.promethea.atlas.waypoint.fleet.domain.Polygon;
+import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
+import com.promethea.atlas.waypoint.fleet.domain.Vertex;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+
+@Service
+public class GeofenceService {
+
+    private final GeofenceStore geocercas;
+    private final VehicleStore vehiculos;
+    private final PolygonFormat formato;
+
+    public GeofenceService(GeofenceStore geocercas, VehicleStore vehiculos, PolygonFormat formato) {
+        this.geocercas = geocercas;
+        this.vehiculos = vehiculos;
+        this.formato = formato;
+    }
+
+    public Mono<Geofence> crear(
+            String name,
+            List<Vertex> vertices,
+            @Nullable Integer speedLimitKmh,
+            boolean fleetWide) {
+        return Mono.fromCallable(() -> formato.escribir(new Polygon(vertices)))
+                .flatMap(
+                        polygon ->
+                                geocercas
+                                        .existeNombre(name)
+                                        .flatMap(
+                                                exists -> {
+                                                    if (exists) {
+                                                        return Mono.error(
+                                                                () ->
+                                                                        new DuplicateGeofenceNameException(
+                                                                                name));
+                                                    }
+                                                    Geofence geofence =
+                                                            Geofence.nueva(
+                                                                    name,
+                                                                    polygon,
+                                                                    speedLimitKmh,
+                                                                    fleetWide);
+                                                    return geocercas.guardar(geofence);
+                                                }));
+    }
+
+    public Mono<Geofence> editar(UUID id, List<Vertex> vertices, @Nullable Integer speedLimitKmh) {
+        return geocercas
+                .buscarPorId(id)
+                .switchIfEmpty(Mono.error(() -> new GeofenceNotFoundException(id)))
+                .flatMap(
+                        existingGeofence ->
+                                Mono.fromCallable(() -> formato.escribir(new Polygon(vertices)))
+                                        .flatMap(
+                                                polygon -> {
+                                                    Geofence updatedGeofence =
+                                                            existingGeofence.editada(
+                                                                    polygon, speedLimitKmh);
+                                                    return geocercas.guardar(updatedGeofence);
+                                                }));
+    }
+
+    public Mono<Geofence> desactivar(UUID id) {
+        return geocercas
+                .buscarPorId(id)
+                .switchIfEmpty(Mono.error(() -> new GeofenceNotFoundException(id)))
+                .flatMap(
+                        existingGeofence -> {
+                            if (!existingGeofence.active()) {
+                                return Mono.just(existingGeofence);
+                            }
+                            Geofence deactivatedGeofence = existingGeofence.conActividad(false);
+                            return geocercas.guardar(deactivatedGeofence);
+                        });
+    }
+
+    public Mono<Void> asignar(UUID vehicleId, UUID geofenceId) {
+        return vehiculos
+                .buscarPorId(vehicleId)
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(vehicleId)))
+                .then(
+                        geocercas
+                                .buscarPorId(geofenceId)
+                                .switchIfEmpty(
+                                        Mono.error(() -> new GeofenceNotFoundException(geofenceId)))
+                                .flatMap(geofence -> geocercas.asignar(vehicleId, geofenceId)));
+    }
+
+    public Mono<PagedResult<Geofence>> listar(PageParams pagina) {
+        return Mono.zip(
+                geocercas.listar(pagina).collectList(),
+                geocercas.contar(),
+                (geofences, total) ->
+                        new PagedResult<>(geofences, pagina.page(), pagina.size(), total));
+    }
+
+    public Polygon poligono(Geofence geocerca) {
+        return formato.leer(geocerca.polygon());
+    }
+}

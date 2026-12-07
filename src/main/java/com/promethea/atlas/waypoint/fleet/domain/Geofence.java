@@ -15,6 +15,8 @@ import org.springframework.data.relational.core.mapping.Table;
  *     {@code jsonb}: jsonb exigiría el tipo {@code Json} del driver r2dbc-postgresql, que está en
  *     scope {@code runtime}, y acoplaría las entidades a él; la estructura la valida la aplicación
  * @param speedLimitKmh límite de la zona; si es nulo rige el límite global de configuración
+ * @param fleetWide si es verdadera, la geocerca vigila a toda la flota sin filas en {@code
+ *     vehicle_geofence} (decisión G-WPT-029)
  */
 @Table("geofence")
 public record Geofence(
@@ -23,13 +25,29 @@ public record Geofence(
         String polygon,
         @Nullable Integer speedLimitKmh,
         boolean active,
-        @CreatedDate @Nullable OffsetDateTime createdAt) {
+        @CreatedDate @Nullable OffsetDateTime createdAt,
+        boolean fleetWide) {
 
     public static Geofence nueva(String name, String polygon, @Nullable Integer speedLimitKmh) {
-        return new Geofence(null, name, polygon, speedLimitKmh, true, null);
+        return nueva(name, polygon, speedLimitKmh, false);
+    }
+
+    public static Geofence nueva(
+            String name, String polygon, @Nullable Integer speedLimitKmh, boolean fleetWide) {
+        return new Geofence(null, name, polygon, speedLimitKmh, true, null, fleetWide);
     }
 
     public Geofence conActividad(boolean activa) {
-        return new Geofence(id, name, polygon, speedLimitKmh, activa, createdAt);
+        return new Geofence(id, name, polygon, speedLimitKmh, activa, createdAt, fleetWide);
+    }
+
+    public Geofence editada(String polygon, @Nullable Integer speedLimitKmh) {
+        return new Geofence(id, name, polygon, speedLimitKmh, active, createdAt, fleetWide);
+    }
+
+    public Geofence {
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("name no puede estar en blanco");
+        }
     }
 }
