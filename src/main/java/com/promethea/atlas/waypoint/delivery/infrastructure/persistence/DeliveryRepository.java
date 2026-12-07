@@ -17,6 +17,12 @@ public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUI
 
     Flux<Delivery> findByStatus(DeliveryStatus status);
 
+    /** Si alguna entrega usa el punto como origen o destino: entonces no se puede borrar. */
+    @Query(
+            "SELECT EXISTS (SELECT 1 FROM delivery WHERE origin_location_id = :locationId OR"
+                    + " destination_location_id = :locationId)")
+    Mono<Boolean> existsByLocationId(UUID locationId);
+
     /** La entrega en curso de un vehículo, que es la que la telemetría puede hacer avanzar. */
     @Query(
             """
