@@ -11,7 +11,7 @@
  * controladores, ni DTOs), ni reglas de negocio puras, que van en {@code domain}. Otro modulo entra
  * a alert solo por este paquete. Lo verifica ArchUnit.
  *
- * <p>Fase 6: deteccion de alertas (P10) y su ciclo (P11).
+ * <p>Fase 6: deteccion de alertas (P14) y su ciclo (P15).
  */
 @NullMarked
 package com.promethea.atlas.waypoint.alert.application;

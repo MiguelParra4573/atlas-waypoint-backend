@@ -7,6 +7,6 @@
  * de {@code application}; el producer implementa un puerto de publicacion. La clave de cada mensaje
  * es el {@code vehicleId}, para conservar el orden por vehiculo.
  *
- * <p>Fase 6: alertas y KPIs (P10).
+ * <p>Fase 6: alertas y KPIs (P14).
  */
 package com.promethea.atlas.waypoint.alert.infrastructure.messaging;

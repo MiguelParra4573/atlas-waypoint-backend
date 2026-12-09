@@ -7,6 +7,6 @@
  * <p><b>No va aqui:</b> reglas de negocio ni la decision de que guardar: eso lo decide el caso de
  * uso a traves de un puerto de {@code application}, que esta clase implementa.
  *
- * <p>Fase 4: tiempo real y Redis (P12).
+ * <p>Fase 4: tiempo real y Redis (P10).
  */
 package com.promethea.atlas.waypoint.telemetry.infrastructure.cache;
