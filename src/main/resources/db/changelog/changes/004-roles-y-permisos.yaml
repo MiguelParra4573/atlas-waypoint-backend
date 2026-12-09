@@ -1,0 +1,146 @@
+# P05 y G-WPT-047: roles y permisos en la base. No se edita 003-usuarios-y-roles.yaml.
+# Los permisos son un catalogo cerrado atado al codigo (cada uno protege rutas que existen en el
+# codigo); lo que vive en la base es el catalogo de roles y que permisos tiene cada uno. Cambiar la
+# matriz es un changeSet nuevo: no hay proceso para editarla en caliente (G-WPT-048).
+databaseChangeLog:
+  - changeSet:
+      id: 004-01-permission
+      author: miguel
+      comment: Catalogo de permisos, una fila por fila de la matriz de la Fase 2. Debe coincidir con el enum security.domain.Permission; lo verifica RoleStoreAdapterTests.
+      changes:
+        - createTable:
+            tableName: permission
+            remarks: Permisos que el codigo sabe proteger; no se editan en caliente
+            columns:
+              - column:
+                  name: code
+                  type: varchar(40)
+                  constraints: { primaryKey: true, primaryKeyName: pk_permission }
+              - column:
+                  name: description
+                  type: varchar(120)
+                  constraints: { nullable: false }
+        - insert:
+            tableName: permission
+            columns:
+              - column: { name: code, value: VER_OPERACION }
+              - column: { name: description, value: "Ver mapa, flota y alertas" }
+        - insert:
+            tableName: permission
+            columns:
+              - column: { name: code, value: GESTIONAR_ENTREGAS }
+              - column: { name: description, value: "Crear y asignar entregas" }
+        - insert:
+            tableName: permission
+            columns:
+              - column: { name: code, value: RECONOCER_ALERTAS }
+              - column: { name: description, value: "Reconocer alertas" }
+        - insert:
+            tableName: permission
+            columns:
+              - column: { name: code, value: GESTIONAR_FLOTA }
+              - column: { name: description, value: "Gestionar vehiculos y conductores" }
+        - insert:
+            tableName: permission
+            columns:
+              - column: { name: code, value: GESTIONAR_USUARIOS }
+              - column: { name: description, value: "Gestionar usuarios" }
+      rollback:
+        - dropTable:
+            tableName: permission
+
+  - changeSet:
+      id: 004-02-role
+      author: miguel
+      comment: Catalogo de roles. El codigo es la clave natural y es lo que guarda app_user.role.
+      changes:
+        - createTable:
+            tableName: role
+            columns:
+              - column:
+                  name: code
+                  type: varchar(20)
+                  constraints: { primaryKey: true, primaryKeyName: pk_role }
+              - column:
+                  name: description
+                  type: varchar(120)
+                  constraints: { nullable: false }
+        - insert:
+            tableName: role
+            columns:
+              - column: { name: code, value: ADMIN }
+              - column: { name: description, value: "Administra la operacion, la flota y los usuarios" }
+        - insert:
+            tableName: role
+            columns:
+              - column: { name: code, value: DESPACHADOR }
+              - column: { name: description, value: "Opera entregas y alertas" }
+        - insert:
+            tableName: role
+            columns:
+              - column: { name: code, value: SUPERVISOR }
+              - column: { name: description, value: "Solo observa la operacion" }
+      rollback:
+        - dropTable:
+            tableName: role
+
+  - changeSet:
+      id: 004-03-role-permission
+      author: miguel
+      comment: La matriz de la Fase 2. Un rol nuevo o un permiso que cambia de manos es un changeSet nuevo.
+      changes:
+        - createTable:
+            tableName: role_permission
+            columns:
+              - column:
+                  name: role_code
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_role_permission_role
+                    references: role(code)
+              - column:
+                  name: permission_code
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_role_permission_permission
+                    references: permission(code)
+        - addPrimaryKey:
+            tableName: role_permission
+            columnNames: role_code, permission_code
+            constraintName: pk_role_permission
+        - sql:
+            sql: |
+              INSERT INTO role_permission (role_code, permission_code)
+              SELECT 'ADMIN', code FROM permission;
+              INSERT INTO role_permission (role_code, permission_code) VALUES
+                ('DESPACHADOR', 'VER_OPERACION'),
+                ('DESPACHADOR', 'GESTIONAR_ENTREGAS'),
+                ('DESPACHADOR', 'RECONOCER_ALERTAS'),
+                ('SUPERVISOR', 'VER_OPERACION');
+      rollback:
+        - dropTable:
+            tableName: role_permission
+
+  - changeSet:
+      id: 004-04-app-user-role-fk
+      author: miguel
+      comment: El rol del usuario pasa de un CHECK con textos fijos a una FK al catalogo de roles.
+      changes:
+        - sql:
+            sql: ALTER TABLE app_user DROP CONSTRAINT ck_app_user_role;
+        - addForeignKeyConstraint:
+            constraintName: fk_app_user_role
+            baseTableName: app_user
+            baseColumnNames: role
+            referencedTableName: role
+            referencedColumnNames: code
+      rollback:
+        - dropForeignKeyConstraint:
+            baseTableName: app_user
+            constraintName: fk_app_user_role
+        - sql:
+            sql: |
+              ALTER TABLE app_user ADD CONSTRAINT ck_app_user_role
+                CHECK (role IN ('ADMIN','DESPACHADOR','SUPERVISOR'));
