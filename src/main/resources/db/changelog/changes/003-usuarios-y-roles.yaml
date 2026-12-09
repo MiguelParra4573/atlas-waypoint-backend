@@ -1,0 +1,94 @@
+# P05: usuarios y roles (Fase 2). No se edita 001-esquema-inicial.yaml.
+databaseChangeLog:
+  - changeSet:
+      id: 003-01-app-user
+      author: miguel
+      comment: Usuarios que inician sesion. Un solo rol por usuario, de la lista cerrada de la matriz de la Fase 2. No se borran, se desactivan.
+      changes:
+        - createTable:
+            tableName: app_user
+            remarks: Usuarios de la torre de control; los conductores no inician sesion y no viven aqui
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_app_user }
+              - column:
+                  name: email
+                  type: varchar(254)
+                  remarks: Siempre en minusculas, lo exige ck_app_user_email_minusculas
+                  constraints: { nullable: false, unique: true, uniqueConstraintName: uk_app_user_email }
+              - column:
+                  name: full_name
+                  type: varchar(120)
+                  constraints: { nullable: false }
+              - column:
+                  name: password_hash
+                  type: varchar(100)
+                  remarks: Hash BCrypt; la contrasena en claro no se guarda en ninguna parte
+                  constraints: { nullable: false }
+              - column:
+                  name: role
+                  type: varchar(20)
+                  remarks: ADMIN, DESPACHADOR o SUPERVISOR
+                  constraints: { nullable: false }
+              - column:
+                  name: active
+                  type: boolean
+                  defaultValueBoolean: true
+                  remarks: false impide iniciar sesion; la fila se conserva porque la auditoria la referencia
+                  constraints: { nullable: false }
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+        - sql:
+            sql: |
+              ALTER TABLE app_user ADD CONSTRAINT ck_app_user_role
+                CHECK (role IN ('ADMIN','DESPACHADOR','SUPERVISOR'));
+              ALTER TABLE app_user ADD CONSTRAINT ck_app_user_email_minusculas
+                CHECK (email = lower(email));
+      rollback:
+        - dropTable:
+            tableName: app_user
+
+  - changeSet:
+      id: 003-02-fk-auditoria
+      author: miguel
+      comment: G-WPT-013. Las columnas de autor existian sin FK desde 001 y se escribian nulas; ahora apuntan a app_user. Sin ON DELETE porque un usuario no se borra.
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: fk_vehicle_created_by
+            baseTableName: vehicle
+            baseColumnNames: created_by
+            referencedTableName: app_user
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            constraintName: fk_vehicle_updated_by
+            baseTableName: vehicle
+            baseColumnNames: updated_by
+            referencedTableName: app_user
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            constraintName: fk_delivery_created_by
+            baseTableName: delivery
+            baseColumnNames: created_by
+            referencedTableName: app_user
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            constraintName: fk_delivery_updated_by
+            baseTableName: delivery
+            baseColumnNames: updated_by
+            referencedTableName: app_user
+            referencedColumnNames: id
+        - addForeignKeyConstraint:
+            constraintName: fk_alert_acknowledged_by
+            baseTableName: alert
+            baseColumnNames: acknowledged_by
+            referencedTableName: app_user
+            referencedColumnNames: id
