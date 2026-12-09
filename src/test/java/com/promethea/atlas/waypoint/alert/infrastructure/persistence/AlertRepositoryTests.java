@@ -13,6 +13,7 @@ import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.test.StepVerifier;
 
 /**
@@ -37,6 +39,7 @@ class AlertRepositoryTests {
     @Autowired AlertRepository alertas;
 
     @Autowired VehicleRepository vehiculos;
+    @Autowired DatabaseClient db;
 
     VehicleRow vehiculo;
 
@@ -75,9 +78,7 @@ class AlertRepositoryTests {
                                         AlertSeverity.MEDIUM))
                         .block();
         Alert reconocida =
-                alertas.save(
-                                activa.reconocida(
-                                        UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC)))
+                alertas.save(activa.reconocida(supervisor(), OffsetDateTime.now(ZoneOffset.UTC)))
                         .block();
 
         assertThat(reconocida.status()).isEqualTo(AlertStatus.ACKNOWLEDGED);
@@ -106,5 +107,21 @@ class AlertRepositoryTests {
         StepVerifier.create(alertas.findAbierta(vehiculo.id(), AlertType.NO_SIGNAL))
                 .assertNext(a -> assertThat(a.id()).isEqualTo(segunda.id()))
                 .verifyComplete();
+    }
+
+    /**
+     * Quien reconoce tiene que existir en {@code app_user}: lo exige {@code
+     * fk_alert_acknowledged_by} (G-WPT-013). Se inserta por SQL para no depender del módulo {@code
+     * security}.
+     */
+    private UUID supervisor() {
+        return Objects.requireNonNull(
+                db.sql(
+                                "INSERT INTO app_user (email, full_name, password_hash, role)"
+                                        + " VALUES ('supervisor@flota.test', 'Supervisor', 'x',"
+                                        + " 'SUPERVISOR') RETURNING id")
+                        .map(fila -> fila.get("id", UUID.class))
+                        .one()
+                        .block());
     }
 }

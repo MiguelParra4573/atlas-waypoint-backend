@@ -11,7 +11,7 @@
  * controladores, ni DTOs), ni reglas de negocio puras, que van en {@code domain}. Otro modulo entra
  * a delivery solo por este paquete. Lo verifica ArchUnit.
  *
- * <p>Fase 1: planificar y asignar entregas (P05). Fase 6: el ciclo de la entrega (P06), que escribe
+ * <p>Fase 1: planificar y asignar entregas (P04). Fase 6: el ciclo de la entrega (P13), que escribe
  * {@code IDLE} y {@code ACTIVE} del vehiculo.
  */
 @NullMarked

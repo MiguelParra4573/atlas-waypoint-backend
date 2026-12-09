@@ -13,7 +13,7 @@ public class DatabaseCleaner {
     private static final String TRUNCATE =
             """
             TRUNCATE alert, position, delivery, driver_assignment, vehicle_geofence,
-                     route_point, route, geofence, location, driver, vehicle
+                     route_point, route, geofence, location, driver, vehicle, app_user
             RESTART IDENTITY CASCADE
             """;
 

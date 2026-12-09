@@ -9,6 +9,6 @@
  * y los errores los traduce {@code common.ProblemDetailsHandler}. Un controlador nunca devuelve una
  * entidad de dominio; lo verifica ArchUnit.
  *
- * <p>Fase 6: listar y reconocer alertas (P11).
+ * <p>Fase 6: listar y reconocer alertas (P15).
  */
 package com.promethea.atlas.waypoint.alert.infrastructure.rest;
