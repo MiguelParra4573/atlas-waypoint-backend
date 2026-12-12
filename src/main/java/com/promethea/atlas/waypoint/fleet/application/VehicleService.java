@@ -119,4 +119,8 @@ public class VehicleService {
                                         pagina.size(),
                                         tuple.getT2()));
     }
+
+    public Mono<VehicleAvailability> disponibilidad(UUID id) {
+        return vehicleStore.buscarPorId(id).map(VehicleAvailability::desde);
+    }
 }
