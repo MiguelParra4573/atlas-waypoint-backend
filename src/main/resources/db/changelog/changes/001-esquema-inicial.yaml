@@ -1,0 +1,564 @@
+# Esquema inicial de Atlas Waypoint (Fase 1).
+# Un changeSet por tabla; los CHECK y los indices unicos parciales van en changeSets `sql`
+# porque addCheckConstraint y el WHERE de un indice no estan en Liquibase OSS.
+# Ningun changeSet de este archivo se edita una vez aplicado: los cambios entran como 002, 003...
+databaseChangeLog:
+
+  - changeSet:
+      id: 001-01-geofence
+      author: miguel
+      comment: Zonas de operacion. El poligono se evalua en memoria con ray casting, sin PostGIS (ADR 0004 pendiente).
+      changes:
+        - createTable:
+            tableName: geofence
+            remarks: Geocerca asignable a vehiculos; insumo de la regla GEOFENCE_EXIT
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_geofence }
+              - column:
+                  name: name
+                  type: varchar(100)
+                  constraints: { nullable: false, unique: true, uniqueConstraintName: uk_geofence_name }
+              - column:
+                  name: polygon
+                  type: text
+                  remarks: "Arreglo JSON de vertices [{lat,lon},...]; el anillo se cierra en la aplicacion"
+                  constraints: { nullable: false }
+              - column:
+                  name: speed_limit_kmh
+                  type: int
+                  remarks: Limite de la zona; si es nulo rige el limite global de configuracion (H06)
+              - column:
+                  name: active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints: { nullable: false }
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 001-02-location
+      author: miguel
+      comment: Puntos de entrega con radio; sin esto la regla LONG_STOP no puede excluir paradas legitimas.
+      changes:
+        - createTable:
+            tableName: location
+            remarks: Punto geografico reutilizable como origen o destino de una entrega
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_location }
+              - column:
+                  name: name
+                  type: varchar(120)
+                  constraints: { nullable: false }
+              - column:
+                  name: lat
+                  type: numeric(9,6)
+                  constraints: { nullable: false }
+              - column:
+                  name: lon
+                  type: numeric(9,6)
+                  constraints: { nullable: false }
+              - column:
+                  name: radius_m
+                  type: int
+                  defaultValueNumeric: 100
+                  remarks: Radio en metros dentro del cual se considera que el vehiculo esta en el punto
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 001-03-vehicle
+      author: miguel
+      comment: Flota. El retiro es un cambio de estado a DECOMMISSIONED, nunca un DELETE fisico.
+      changes:
+        - createTable:
+            tableName: vehicle
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_vehicle }
+              - column:
+                  name: plate
+                  type: varchar(20)
+                  remarks: Placa; unica y no editable despues del alta
+                  constraints: { nullable: false, unique: true, uniqueConstraintName: uk_vehicle_plate }
+              - column:
+                  name: type
+                  type: varchar(30)
+                  constraints: { nullable: false }
+              - column:
+                  name: capacity_kg
+                  type: int
+              - column:
+                  name: status
+                  type: varchar(20)
+                  defaultValue: IDLE
+                  remarks: IDLE, ACTIVE, MAINTENANCE o DECOMMISSIONED (H05)
+                  constraints: { nullable: false }
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: "Id de app_user que creo la fila; la FK se agrega en la Fase 2 (H13)"
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: "Id de app_user del ultimo cambio; la FK se agrega en la Fase 2 (H13)"
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+
+  - changeSet:
+      id: 001-04-vehicle-geofence
+      author: miguel
+      comment: Asignacion de geocercas a vehiculos; un vehiculo sin filas aqui no se evalua para GEOFENCE_EXIT.
+      changes:
+        - createTable:
+            tableName: vehicle_geofence
+            columns:
+              - column:
+                  name: vehicle_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: geofence_id
+                  type: uuid
+                  constraints: { nullable: false }
+        - addPrimaryKey:
+            tableName: vehicle_geofence
+            columnNames: vehicle_id, geofence_id
+            constraintName: pk_vehicle_geofence
+        - addForeignKeyConstraint:
+            baseTableName: vehicle_geofence
+            baseColumnNames: vehicle_id
+            referencedTableName: vehicle
+            referencedColumnNames: id
+            constraintName: fk_vehicle_geofence_vehicle
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: vehicle_geofence
+            baseColumnNames: geofence_id
+            referencedTableName: geofence
+            referencedColumnNames: id
+            constraintName: fk_vehicle_geofence_geofence
+            onDelete: CASCADE
+
+  - changeSet:
+      id: 001-05-driver
+      author: miguel
+      changes:
+        - createTable:
+            tableName: driver
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_driver }
+              - column:
+                  name: full_name
+                  type: varchar(120)
+                  constraints: { nullable: false }
+              - column:
+                  name: document
+                  type: varchar(30)
+                  constraints: { unique: true, uniqueConstraintName: uk_driver_document }
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 001-06-driver-assignment
+      author: miguel
+      comment: Historico de asignacion conductor-vehiculo (H11). La asignacion vigente es la de ended_at nulo.
+      changes:
+        - createTable:
+            tableName: driver_assignment
+            remarks: Sin esto una alerta antigua no sabe quien conducia
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_driver_assignment }
+              - column:
+                  name: driver_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: vehicle_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: started_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+              - column:
+                  name: ended_at
+                  type: timestamp with time zone
+                  remarks: Nulo mientras la asignacion este vigente
+        - addForeignKeyConstraint:
+            baseTableName: driver_assignment
+            baseColumnNames: driver_id
+            referencedTableName: driver
+            referencedColumnNames: id
+            constraintName: fk_driver_assignment_driver
+        - addForeignKeyConstraint:
+            baseTableName: driver_assignment
+            baseColumnNames: vehicle_id
+            referencedTableName: vehicle
+            referencedColumnNames: id
+            constraintName: fk_driver_assignment_vehicle
+
+  - changeSet:
+      id: 001-07-route
+      author: miguel
+      comment: "Rutas del simulador (H03). No son parte del dominio de entregas: una entrega tiene su propio origen y destino."
+      changes:
+        - createTable:
+            tableName: route
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_route }
+              - column:
+                  name: name
+                  type: varchar(100)
+                  constraints: { nullable: false, unique: true, uniqueConstraintName: uk_route_name }
+              - column:
+                  name: active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints: { nullable: false }
+        - createTable:
+            tableName: route_point
+            remarks: Vertices ordenados que recorre el simulador
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_route_point }
+              - column:
+                  name: route_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: seq
+                  type: int
+                  constraints: { nullable: false }
+              - column:
+                  name: lat
+                  type: numeric(9,6)
+                  constraints: { nullable: false }
+              - column:
+                  name: lon
+                  type: numeric(9,6)
+                  constraints: { nullable: false }
+        - addForeignKeyConstraint:
+            baseTableName: route_point
+            baseColumnNames: route_id
+            referencedTableName: route
+            referencedColumnNames: id
+            constraintName: fk_route_point_route
+            onDelete: CASCADE
+        - addUniqueConstraint:
+            tableName: route_point
+            columnNames: route_id, seq
+            constraintName: uk_route_point_seq
+
+  - changeSet:
+      id: 001-08-delivery
+      author: miguel
+      comment: Entrega. vehicle_id nulo = creada sin asignar; la ventana planificada es obligatoria porque la usan DELIVERY_DELAYED y el KPI de entregas a tiempo.
+      changes:
+        - createTable:
+            tableName: delivery
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_delivery }
+              - column:
+                  name: vehicle_id
+                  type: uuid
+                  remarks: Nulo mientras la entrega no tenga vehiculo asignado
+              - column:
+                  name: origin_location_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: destination_location_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: planned_start
+                  type: timestamp with time zone
+                  constraints: { nullable: false }
+              - column:
+                  name: planned_end
+                  type: timestamp with time zone
+                  constraints: { nullable: false }
+              - column:
+                  name: status
+                  type: varchar(20)
+                  defaultValue: PENDING
+                  remarks: PENDING, IN_TRANSIT, DELIVERED o DELAYED; DELAYED no es terminal
+                  constraints: { nullable: false }
+              - column:
+                  name: actual_departure_at
+                  type: timestamp with time zone
+              - column:
+                  name: actual_arrival_at
+                  type: timestamp with time zone
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: "Id de app_user que creo la fila; la FK se agrega en la Fase 2 (H13)"
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: "Id de app_user del ultimo cambio; la FK se agrega en la Fase 2 (H13)"
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+        - addForeignKeyConstraint:
+            baseTableName: delivery
+            baseColumnNames: vehicle_id
+            referencedTableName: vehicle
+            referencedColumnNames: id
+            constraintName: fk_delivery_vehicle
+        - addForeignKeyConstraint:
+            baseTableName: delivery
+            baseColumnNames: origin_location_id
+            referencedTableName: location
+            referencedColumnNames: id
+            constraintName: fk_delivery_origin
+        - addForeignKeyConstraint:
+            baseTableName: delivery
+            baseColumnNames: destination_location_id
+            referencedTableName: location
+            referencedColumnNames: id
+            constraintName: fk_delivery_destination
+        - createIndex:
+            tableName: delivery
+            indexName: ix_delivery_vehicle_status
+            columns:
+              - column: { name: vehicle_id }
+              - column: { name: status }
+
+  - changeSet:
+      id: 001-09-position
+      author: miguel
+      comment: Telemetria historica. ts es la hora del dispositivo y entra en la clave de idempotencia; ingested_at es la hora de ingesta y sirve para medir la latencia del pipeline (H04).
+      changes:
+        - createTable:
+            tableName: position
+            remarks: Una fila por lectura de telemetria; crece ~5,7 M filas al dia con 200 vehiculos (ver H08)
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, primaryKeyName: pk_position }
+              - column:
+                  name: vehicle_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: ts
+                  type: timestamp with time zone
+                  remarks: Hora del dispositivo, viene en el evento de Kafka
+                  constraints: { nullable: false }
+              - column:
+                  name: ingested_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  remarks: Hora en que la ingesta persistio la lectura
+                  constraints: { nullable: false }
+              - column:
+                  name: lat
+                  type: numeric(9,6)
+                  constraints: { nullable: false }
+              - column:
+                  name: lon
+                  type: numeric(9,6)
+                  constraints: { nullable: false }
+              - column:
+                  name: speed_kmh
+                  type: numeric(6,2)
+              - column:
+                  name: heading_deg
+                  type: smallint
+        - addForeignKeyConstraint:
+            baseTableName: position
+            baseColumnNames: vehicle_id
+            referencedTableName: vehicle
+            referencedColumnNames: id
+            constraintName: fk_position_vehicle
+        - addUniqueConstraint:
+            tableName: position
+            columnNames: vehicle_id, ts
+            constraintName: uk_position_vehicle_ts
+
+  - changeSet:
+      id: 001-10-alert
+      author: miguel
+      comment: Alerta con tres estados (H10). acknowledged_by queda sin FK porque app_user llega en la Fase 2.
+      changes:
+        - createTable:
+            tableName: alert
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_alert }
+              - column:
+                  name: vehicle_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: delivery_id
+                  type: uuid
+                  remarks: Solo las alertas DELIVERY_DELAYED apuntan a una entrega
+              - column:
+                  name: type
+                  type: varchar(30)
+                  remarks: SPEEDING, GEOFENCE_EXIT, LONG_STOP, NO_SIGNAL o DELIVERY_DELAYED
+                  constraints: { nullable: false }
+              - column:
+                  name: severity
+                  type: varchar(10)
+                  remarks: LOW, MEDIUM, HIGH
+                  constraints: { nullable: false }
+              - column:
+                  name: status
+                  type: varchar(20)
+                  defaultValue: ACTIVE
+                  remarks: ACTIVE, ACKNOWLEDGED o RESOLVED; solo RESOLVED libera la deduplicacion
+                  constraints: { nullable: false }
+              - column:
+                  name: triggered_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+              - column:
+                  name: last_seen_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  remarks: Se actualiza en cada repeticion del episodio en vez de crear otra fila
+                  constraints: { nullable: false }
+              - column:
+                  name: acknowledged_by
+                  type: uuid
+                  remarks: Id de app_user; la FK se agrega en la Fase 2 junto con la tabla
+              - column:
+                  name: acknowledged_at
+                  type: timestamp with time zone
+              - column:
+                  name: resolved_at
+                  type: timestamp with time zone
+        - addForeignKeyConstraint:
+            baseTableName: alert
+            baseColumnNames: vehicle_id
+            referencedTableName: vehicle
+            referencedColumnNames: id
+            constraintName: fk_alert_vehicle
+        - addForeignKeyConstraint:
+            baseTableName: alert
+            baseColumnNames: delivery_id
+            referencedTableName: delivery
+            referencedColumnNames: id
+            constraintName: fk_alert_delivery
+        - createIndex:
+            tableName: alert
+            indexName: ix_alert_vehicle_triggered
+            columns:
+              - column: { name: vehicle_id }
+              - column: { name: triggered_at, descending: true }
+
+  - changeSet:
+      id: 001-11-checks
+      author: miguel
+      comment: CHECK de los enumerados y de la coherencia de la ventana planificada. En changeSet sql porque addCheckConstraint es Liquibase Pro.
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |
+              ALTER TABLE vehicle ADD CONSTRAINT ck_vehicle_status
+                CHECK (status IN ('IDLE','ACTIVE','MAINTENANCE','DECOMMISSIONED'));
+              ALTER TABLE delivery ADD CONSTRAINT ck_delivery_status
+                CHECK (status IN ('PENDING','IN_TRANSIT','DELIVERED','DELAYED'));
+              ALTER TABLE delivery ADD CONSTRAINT ck_delivery_window
+                CHECK (planned_end > planned_start);
+              ALTER TABLE alert ADD CONSTRAINT ck_alert_type
+                CHECK (type IN ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED'));
+              ALTER TABLE alert ADD CONSTRAINT ck_alert_severity
+                CHECK (severity IN ('LOW','MEDIUM','HIGH'));
+              ALTER TABLE alert ADD CONSTRAINT ck_alert_status
+                CHECK (status IN ('ACTIVE','ACKNOWLEDGED','RESOLVED'));
+              ALTER TABLE location ADD CONSTRAINT ck_location_radius
+                CHECK (radius_m > 0);
+              ALTER TABLE driver_assignment ADD CONSTRAINT ck_driver_assignment_period
+                CHECK (ended_at IS NULL OR ended_at > started_at);
+      rollback:
+        - sql:
+            splitStatements: true
+            sql: |
+              ALTER TABLE vehicle DROP CONSTRAINT ck_vehicle_status;
+              ALTER TABLE delivery DROP CONSTRAINT ck_delivery_status;
+              ALTER TABLE delivery DROP CONSTRAINT ck_delivery_window;
+              ALTER TABLE alert DROP CONSTRAINT ck_alert_type;
+              ALTER TABLE alert DROP CONSTRAINT ck_alert_severity;
+              ALTER TABLE alert DROP CONSTRAINT ck_alert_status;
+              ALTER TABLE location DROP CONSTRAINT ck_location_radius;
+              ALTER TABLE driver_assignment DROP CONSTRAINT ck_driver_assignment_period;
+
+  - changeSet:
+      id: 001-12-indices-parciales
+      author: miguel
+      comment: "Indices unicos parciales: una sola asignacion vigente por conductor y por vehiculo, y una sola alerta abierta por vehiculo y tipo (deduplicacion de P10)."
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |
+              CREATE UNIQUE INDEX uk_driver_assignment_driver_vigente
+                ON driver_assignment (driver_id) WHERE ended_at IS NULL;
+              CREATE UNIQUE INDEX uk_driver_assignment_vehicle_vigente
+                ON driver_assignment (vehicle_id) WHERE ended_at IS NULL;
+              CREATE UNIQUE INDEX uk_alert_abierta_por_vehiculo_tipo
+                ON alert (vehicle_id, type) WHERE status <> 'RESOLVED';
+      rollback:
+        - sql:
+            splitStatements: true
+            sql: |
+              DROP INDEX uk_driver_assignment_driver_vigente;
+              DROP INDEX uk_driver_assignment_vehicle_vigente;
+              DROP INDEX uk_alert_abierta_por_vehiculo_tipo;

@@ -1,0 +1,96 @@
+package com.promethea.atlas.waypoint.alert.domain;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.relational.core.mapping.Table;
+
+/**
+ * Alerta operativa.
+ *
+ * <p>No puede haber dos abiertas del mismo tipo para el mismo vehículo: lo impide el índice único
+ * parcial {@code uk_alert_abierta_por_vehiculo_tipo}, así que la deduplicación es del esquema y no
+ * depende de que el motor de reglas se acuerde de comprobarla.
+ *
+ * @param lastSeenAt se actualiza en cada repetición del episodio
+ * @param acknowledgedBy id de {@code app_user}; sin clave foránea hasta la Fase 2
+ */
+@Table("alert")
+public record Alert(
+        @Id @Nullable UUID id,
+        UUID vehicleId,
+        @Nullable UUID deliveryId,
+        AlertType type,
+        AlertSeverity severity,
+        AlertStatus status,
+        @CreatedDate @Nullable OffsetDateTime triggeredAt,
+        @LastModifiedDate @Nullable OffsetDateTime lastSeenAt,
+        @Nullable UUID acknowledgedBy,
+        @Nullable OffsetDateTime acknowledgedAt,
+        @Nullable OffsetDateTime resolvedAt) {
+
+    public static Alert nueva(UUID vehicleId, AlertType type, AlertSeverity severity) {
+        return new Alert(
+                null,
+                vehicleId,
+                null,
+                type,
+                severity,
+                AlertStatus.ACTIVE,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    public static Alert deEntrega(UUID vehicleId, UUID deliveryId, AlertSeverity severity) {
+        return new Alert(
+                null,
+                vehicleId,
+                deliveryId,
+                AlertType.DELIVERY_DELAYED,
+                severity,
+                AlertStatus.ACTIVE,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    /** Reconocimiento humano: no resuelve la alerta, solo deja constancia de quién la vio. */
+    public Alert reconocida(UUID usuario, OffsetDateTime momento) {
+        return new Alert(
+                id,
+                vehicleId,
+                deliveryId,
+                type,
+                severity,
+                AlertStatus.ACKNOWLEDGED,
+                triggeredAt,
+                lastSeenAt,
+                usuario,
+                momento,
+                resolvedAt);
+    }
+
+    /** Cierre automático al cesar la condición; libera la deduplicación. */
+    public Alert resuelta(OffsetDateTime momento) {
+        return new Alert(
+                id,
+                vehicleId,
+                deliveryId,
+                type,
+                severity,
+                AlertStatus.RESOLVED,
+                triggeredAt,
+                lastSeenAt,
+                acknowledgedBy,
+                acknowledgedAt,
+                momento);
+    }
+}

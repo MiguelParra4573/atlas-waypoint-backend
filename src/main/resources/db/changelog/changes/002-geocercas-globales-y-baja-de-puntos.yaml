@@ -1,0 +1,31 @@
+# P03: decisiones G-WPT-028 y G-WPT-029 (2026-11-01). No se edita 001-esquema-inicial.yaml.
+databaseChangeLog:
+  - changeSet:
+      id: 002-01-geofence-fleet-wide
+      author: miguel
+      comment: G-WPT-029. Una geocerca global vigila a toda la flota operativa sin filas en vehicle_geofence; un vehiculo creado despues queda cubierto.
+      changes:
+        - addColumn:
+            tableName: geofence
+            columns:
+              - column:
+                  name: fleet_wide
+                  type: boolean
+                  defaultValueBoolean: false
+                  remarks: Si es true, el motor de reglas la aplica a toda la flota operativa
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: 002-02-location-active
+      author: miguel
+      comment: G-WPT-028. Un punto en desuso se oculta con active=false; borrarlo con entregas que lo referencian responde 409 desde la aplicacion.
+      changes:
+        - addColumn:
+            tableName: location
+            columns:
+              - column:
+                  name: active
+                  type: boolean
+                  defaultValueBoolean: true
+                  remarks: false oculta el punto de los listados sin romper las entregas que lo referencian
+                  constraints: { nullable: false }

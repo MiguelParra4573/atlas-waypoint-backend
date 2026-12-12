@@ -1,0 +1,19 @@
+/**
+ * Casos de uso y puertos de telemetry. Paquete {@code @NullMarked}: todo es no-nulo salvo lo que se
+ * marque con {@code @Nullable}, y NullAway lo verifica en cada compilacion.
+ *
+ * <p><b>Va aqui:</b> una clase por caso de uso con nombre de negocio (por ejemplo un caso de uso de
+ * ingesta), que orquesta el dominio y devuelve {@code Mono} o {@code Flux}; y las interfaces de
+ * puerto, que son lo que el caso de uso necesita del exterior (guardar, leer, publicar), sin decir
+ * con que tecnologia.
+ *
+ * <p><b>No va aqui:</b> nada de {@code infrastructure} (ni repositorios de Spring Data, ni
+ * controladores, ni DTOs), ni reglas de negocio puras, que van en {@code domain}. Otro modulo entra
+ * a telemetry solo por este paquete. Lo verifica ArchUnit.
+ *
+ * <p>Fase 3: ingesta de telemetria (P08). Fase 4: snapshot y stream en tiempo real (P12, P13).
+ */
+@NullMarked
+package com.promethea.atlas.waypoint.telemetry.application;
+
+import org.jspecify.annotations.NullMarked;
