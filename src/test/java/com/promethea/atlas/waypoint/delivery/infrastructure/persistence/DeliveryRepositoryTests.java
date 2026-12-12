@@ -114,6 +114,8 @@ class DeliveryRepositoryTests {
 
     @Test
     void encuentraLaEntregaActivaDelVehiculoYLasVencidas() {
+        Delivery posterior = entregas.save(nueva(ahora, ahora.plusHours(2))).block();
+        entregas.save(posterior.asignadaA(vehiculo.id())).block();
         Delivery activa = entregas.save(nueva(ahora.minusHours(3), ahora.minusHours(1))).block();
         activa = entregas.save(activa.asignadaA(vehiculo.id())).block();
         Delivery cerrada = entregas.save(nueva(ahora.minusHours(5), ahora.minusHours(4))).block();
@@ -121,8 +123,9 @@ class DeliveryRepositoryTests {
         entregas.save(cerrada.entregada(ahora.minusHours(4))).block();
 
         Delivery esperada = activa;
-        StepVerifier.create(entregas.findActivaPorVehiculo(vehiculo.id()))
+        StepVerifier.create(entregas.findActivasPorVehiculo(vehiculo.id()))
                 .assertNext(d -> assertThat(d.id()).isEqualTo(esperada.id()))
+                .assertNext(d -> assertThat(d.id()).isEqualTo(posterior.id()))
                 .verifyComplete();
 
         StepVerifier.create(entregas.findVencidasSinEntregar(ahora))
