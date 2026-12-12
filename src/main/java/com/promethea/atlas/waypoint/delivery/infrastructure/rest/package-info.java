@@ -9,6 +9,6 @@
  * y los errores los traduce {@code common.ProblemDetailsHandler}. Un controlador nunca devuelve una
  * entidad de dominio; lo verifica ArchUnit.
  *
- * <p>Fase 1: CRUD de entregas (P05).
+ * <p>Fase 1: CRUD de entregas (P04).
  */
 package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
