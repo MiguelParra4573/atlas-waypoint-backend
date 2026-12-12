@@ -1,0 +1,25 @@
+# P04 y G-WPT-031: carga de la entrega para validar la capacidad del vehiculo al asignar.
+# No se edita 001-esquema-inicial.yaml. Se numera 005 porque 003 y 004 son de P05 (PR #7).
+databaseChangeLog:
+  - changeSet:
+      id: 005-01-delivery-cargo
+      author: miguel
+      comment: G-WPT-031. Carga en kilos de la entrega; al asignar, DeliveryService exige cargo_kg <= vehicle.capacity_kg. Nula en las filas anteriores a este cambio.
+      changes:
+        - addColumn:
+            tableName: delivery
+            columns:
+              - column:
+                  name: cargo_kg
+                  type: integer
+                  remarks: Carga en kilos; la API la exige al crear, nula solo en filas anteriores a G-WPT-031
+        - sql:
+            sql: |
+              ALTER TABLE delivery ADD CONSTRAINT ck_delivery_cargo
+                CHECK (cargo_kg IS NULL OR cargo_kg > 0);
+      rollback:
+        - sql:
+            sql: ALTER TABLE delivery DROP CONSTRAINT ck_delivery_cargo;
+        - dropColumn:
+            tableName: delivery
+            columnName: cargo_kg

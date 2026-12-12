@@ -25,6 +25,7 @@ public record Delivery(
         UUID destinationLocationId,
         OffsetDateTime plannedStart,
         OffsetDateTime plannedEnd,
+        @Nullable Integer cargoKg,
         DeliveryStatus status,
         @Nullable OffsetDateTime actualDepartureAt,
         @Nullable OffsetDateTime actualArrivalAt,
@@ -32,6 +33,38 @@ public record Delivery(
         @CreatedBy @Nullable UUID createdBy,
         @LastModifiedBy @Nullable UUID updatedBy,
         @LastModifiedDate @Nullable OffsetDateTime updatedAt) {
+
+    public Delivery {
+        if (!plannedEnd.isAfter(plannedStart)) {
+            throw new InvalidDeliveryWindowException(plannedStart, plannedEnd);
+        }
+    }
+
+    public Delivery conCarga(int kilos) {
+        if (kilos <= 0) {
+            throw new IllegalArgumentException("La carga debe ser mayor que cero");
+        }
+        return new Delivery(
+                id,
+                vehicleId,
+                originLocationId,
+                destinationLocationId,
+                plannedStart,
+                plannedEnd,
+                kilos,
+                status,
+                actualDepartureAt,
+                actualArrivalAt,
+                createdAt,
+                createdBy,
+                updatedBy,
+                updatedAt);
+    }
+
+    public boolean admiteAsignacion() {
+        // G-WPT-049: reasignar una entrega IN_TRANSIT o DELAYED se permite por ahora; sin decidir.
+        return !status.terminal();
+    }
 
     public static Delivery nueva(
             UUID originLocationId,
@@ -45,6 +78,7 @@ public record Delivery(
                 destinationLocationId,
                 plannedStart,
                 plannedEnd,
+                null,
                 DeliveryStatus.PENDING,
                 null,
                 null,
@@ -62,6 +96,7 @@ public record Delivery(
                 destinationLocationId,
                 plannedStart,
                 plannedEnd,
+                cargoKg,
                 status,
                 actualDepartureAt,
                 actualArrivalAt,
@@ -80,6 +115,7 @@ public record Delivery(
                 destinationLocationId,
                 plannedStart,
                 plannedEnd,
+                cargoKg,
                 DeliveryStatus.IN_TRANSIT,
                 salida,
                 actualArrivalAt,
@@ -97,6 +133,7 @@ public record Delivery(
                 destinationLocationId,
                 plannedStart,
                 plannedEnd,
+                cargoKg,
                 DeliveryStatus.DELIVERED,
                 actualDepartureAt,
                 llegada,
@@ -114,6 +151,7 @@ public record Delivery(
                 destinationLocationId,
                 plannedStart,
                 plannedEnd,
+                cargoKg,
                 DeliveryStatus.DELAYED,
                 actualDepartureAt,
                 actualArrivalAt,

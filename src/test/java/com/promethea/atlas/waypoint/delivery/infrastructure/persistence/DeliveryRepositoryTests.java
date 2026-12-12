@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.test.StepVerifier;
 
 @Import(TestcontainersConfiguration.class)
@@ -32,6 +33,8 @@ class DeliveryRepositoryTests {
     @Autowired LocationRepository ubicaciones;
 
     @Autowired VehicleRepository vehiculos;
+
+    @Autowired DatabaseClient client;
 
     VehicleRow vehiculo;
     Location origen;
@@ -82,9 +85,14 @@ class DeliveryRepositoryTests {
 
     @Test
     void rechazaLaVentanaInvertida() {
-        StepVerifier.create(entregas.save(nueva(ahora.plusHours(2), ahora)))
-                .expectError(DataIntegrityViolationException.class)
-                .verify();
+        Delivery entrega = entregas.save(nueva(ahora, ahora.plusHours(2))).block();
+
+        // Por SQL directo: el dominio no deja construir una ventana invertida.
+        verificaRechazo(
+                client.sql("UPDATE delivery SET planned_end = :fin WHERE id = :id")
+                        .bind("fin", ahora.minusHours(1))
+                        .bind("id", entrega.id()),
+                "ck_delivery_window");
     }
 
     @Test
@@ -137,5 +145,27 @@ class DeliveryRepositoryTests {
                             assertThat(c.porcentaje()).isEqualTo(50d);
                         })
                 .verifyComplete();
+    }
+
+    @Test
+    void rechazaLaCargaCero() {
+        Delivery entrega = entregas.save(nueva(ahora, ahora.plusHours(2))).block();
+
+        // Por SQL directo: el dominio no deja construir una carga de cero.
+        verificaRechazo(
+                client.sql("UPDATE delivery SET cargo_kg = 0 WHERE id = :id")
+                        .bind("id", entrega.id()),
+                "ck_delivery_cargo");
+    }
+
+    private static void verificaRechazo(
+            DatabaseClient.GenericExecuteSpec sentencia, String restriccion) {
+        StepVerifier.create(sentencia.fetch().rowsUpdated())
+                .expectErrorSatisfies(
+                        error ->
+                                assertThat(error)
+                                        .isInstanceOf(DataIntegrityViolationException.class)
+                                        .hasMessageContaining(restriccion))
+                .verify();
     }
 }
