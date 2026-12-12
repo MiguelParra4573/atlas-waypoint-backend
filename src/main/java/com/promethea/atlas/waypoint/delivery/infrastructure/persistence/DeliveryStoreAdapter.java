@@ -1,0 +1,49 @@
+package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
+
+import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.delivery.application.DeliveryStore;
+import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+@Component
+public class DeliveryStoreAdapter implements DeliveryStore {
+
+    private final DeliveryRepository entregas;
+
+    public DeliveryStoreAdapter(DeliveryRepository entregas) {
+        this.entregas = entregas;
+    }
+
+    @Override
+    public Mono<Delivery> guardar(Delivery delivery) {
+        return entregas.save(delivery);
+    }
+
+    @Override
+    public Mono<Delivery> buscarPorId(UUID id) {
+        return entregas.findById(id);
+    }
+
+    @Override
+    public Flux<Delivery> pendientes(PageParams pagina) {
+        return entregas.findSinAsignar(pagina.size(), pagina.desplazamiento());
+    }
+
+    @Override
+    public Mono<Long> contarPendientes() {
+        return entregas.contarSinAsignar();
+    }
+
+    @Override
+    public Flux<Delivery> delVehiculo(UUID vehicleId) {
+        return entregas.findByVehicleId(vehicleId);
+    }
+
+    @Override
+    public Flux<Delivery> activasDelVehiculo(UUID vehicleId) {
+        return entregas.findActivasPorVehiculo(vehicleId);
+    }
+}

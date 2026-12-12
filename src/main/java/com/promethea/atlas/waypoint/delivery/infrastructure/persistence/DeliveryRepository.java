@@ -23,16 +23,22 @@ public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUI
                     + " destination_location_id = :locationId)")
     Mono<Boolean> existsByLocationId(UUID locationId);
 
-    /** La entrega en curso de un vehículo, que es la que la telemetría puede hacer avanzar. */
+    /**
+     * Las entregas abiertas de un vehículo, de la más antigua a la más nueva: un vehículo puede
+     * tener varias a la vez (G-WPT-032).
+     */
     @Query(
             """
             SELECT * FROM delivery
             WHERE vehicle_id = :vehicleId
               AND status IN ('PENDING', 'IN_TRANSIT', 'DELAYED')
             ORDER BY planned_start
-            LIMIT 1
             """)
-    Mono<Delivery> findActivaPorVehiculo(UUID vehicleId);
+    Flux<Delivery> findActivasPorVehiculo(UUID vehicleId);
+
+    /** Cuántas entregas hay en la bandeja de pendientes: el total de su página. */
+    @Query("SELECT count(*) FROM delivery WHERE vehicle_id IS NULL")
+    Mono<Long> contarSinAsignar();
 
     /** Entregas cuya ventana ya venció y siguen sin entregar: disparan DELIVERY_DELAYED. */
     @Query(

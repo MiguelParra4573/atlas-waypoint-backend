@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.test.StepVerifier;
 
 @Import(TestcontainersConfiguration.class)
@@ -32,6 +33,8 @@ class DeliveryRepositoryTests {
     @Autowired LocationRepository ubicaciones;
 
     @Autowired VehicleRepository vehiculos;
+
+    @Autowired DatabaseClient client;
 
     VehicleRow vehiculo;
     Location origen;
@@ -82,9 +85,14 @@ class DeliveryRepositoryTests {
 
     @Test
     void rechazaLaVentanaInvertida() {
-        StepVerifier.create(entregas.save(nueva(ahora.plusHours(2), ahora)))
-                .expectError(DataIntegrityViolationException.class)
-                .verify();
+        Delivery entrega = entregas.save(nueva(ahora, ahora.plusHours(2))).block();
+
+        // Por SQL directo: el dominio no deja construir una ventana invertida.
+        verificaRechazo(
+                client.sql("UPDATE delivery SET planned_end = :fin WHERE id = :id")
+                        .bind("fin", ahora.minusHours(1))
+                        .bind("id", entrega.id()),
+                "ck_delivery_window");
     }
 
     @Test
@@ -106,6 +114,8 @@ class DeliveryRepositoryTests {
 
     @Test
     void encuentraLaEntregaActivaDelVehiculoYLasVencidas() {
+        Delivery posterior = entregas.save(nueva(ahora, ahora.plusHours(2))).block();
+        entregas.save(posterior.asignadaA(vehiculo.id())).block();
         Delivery activa = entregas.save(nueva(ahora.minusHours(3), ahora.minusHours(1))).block();
         activa = entregas.save(activa.asignadaA(vehiculo.id())).block();
         Delivery cerrada = entregas.save(nueva(ahora.minusHours(5), ahora.minusHours(4))).block();
@@ -113,8 +123,9 @@ class DeliveryRepositoryTests {
         entregas.save(cerrada.entregada(ahora.minusHours(4))).block();
 
         Delivery esperada = activa;
-        StepVerifier.create(entregas.findActivaPorVehiculo(vehiculo.id()))
+        StepVerifier.create(entregas.findActivasPorVehiculo(vehiculo.id()))
                 .assertNext(d -> assertThat(d.id()).isEqualTo(esperada.id()))
+                .assertNext(d -> assertThat(d.id()).isEqualTo(posterior.id()))
                 .verifyComplete();
 
         StepVerifier.create(entregas.findVencidasSinEntregar(ahora))
@@ -137,5 +148,27 @@ class DeliveryRepositoryTests {
                             assertThat(c.porcentaje()).isEqualTo(50d);
                         })
                 .verifyComplete();
+    }
+
+    @Test
+    void rechazaLaCargaCero() {
+        Delivery entrega = entregas.save(nueva(ahora, ahora.plusHours(2))).block();
+
+        // Por SQL directo: el dominio no deja construir una carga de cero.
+        verificaRechazo(
+                client.sql("UPDATE delivery SET cargo_kg = 0 WHERE id = :id")
+                        .bind("id", entrega.id()),
+                "ck_delivery_cargo");
+    }
+
+    private static void verificaRechazo(
+            DatabaseClient.GenericExecuteSpec sentencia, String restriccion) {
+        StepVerifier.create(sentencia.fetch().rowsUpdated())
+                .expectErrorSatisfies(
+                        error ->
+                                assertThat(error)
+                                        .isInstanceOf(DataIntegrityViolationException.class)
+                                        .hasMessageContaining(restriccion))
+                .verify();
     }
 }

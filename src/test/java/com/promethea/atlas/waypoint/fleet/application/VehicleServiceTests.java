@@ -195,4 +195,35 @@ class VehicleServiceTests {
                         })
                 .verifyComplete();
     }
+
+    @Test
+    void disponibilidadDeVehiculoEnMantenimiento() {
+        UUID id = UUID.randomUUID();
+        when(store.buscarPorId(id))
+                .thenReturn(
+                        Mono.just(
+                                Vehicle.reconstituir(
+                                        id,
+                                        "ABC123",
+                                        "camioneta",
+                                        500,
+                                        VehicleStatus.MAINTENANCE,
+                                        AuditInfo.vacia())));
+
+        StepVerifier.create(service.disponibilidad(id))
+                .assertNext(
+                        disponibilidad -> {
+                            assertThat(disponibilidad.recibeEntregas()).isFalse();
+                            assertThat(disponibilidad.capacityKg()).isEqualTo(500);
+                        })
+                .verifyComplete();
+    }
+
+    @Test
+    void disponibilidadDeVehiculoInexistenteTerminaVacia() {
+        UUID id = UUID.randomUUID();
+        when(store.buscarPorId(id)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.disponibilidad(id)).verifyComplete();
+    }
 }
