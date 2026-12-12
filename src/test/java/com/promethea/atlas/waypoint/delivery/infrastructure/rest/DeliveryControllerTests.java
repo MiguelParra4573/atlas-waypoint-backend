@@ -156,6 +156,22 @@ class DeliveryControllerTests {
     }
 
     @Test
+    void reasignarEntregaEnTransitoDevuelve409() {
+        UUID original = vehiculo("ENT001", VehicleStatus.ACTIVE);
+        UUID entrega =
+                Objects.requireNonNull(
+                        entregas.save(nueva(INICIO).asignadaA(original).enTransito(INICIO))
+                                .block()
+                                .id());
+
+        asignar(entrega, vehiculo("ENT002", VehicleStatus.IDLE))
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        assertThat(vehiculoDe(entrega)).isEqualTo(original);
+    }
+
+    @Test
     void asignarVehiculoInexistenteDevuelve404() {
         asignar(entregaGuardada(), UUID.randomUUID()).expectStatus().isNotFound();
     }

@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.delivery.domain.CargoExceedsCapacityException;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
-import com.promethea.atlas.waypoint.delivery.domain.DeliveryClosedException;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotAssignableException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import com.promethea.atlas.waypoint.delivery.domain.InvalidDeliveryLocationException;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
@@ -124,7 +124,7 @@ class DeliveryServiceTests {
         existeLaEntrega(nueva().entregada(FIN));
 
         StepVerifier.create(service.asignar(entregaId, vehiculoId))
-                .expectError(DeliveryClosedException.class)
+                .expectError(DeliveryNotAssignableException.class)
                 .verify();
 
         verify(vehiculos, never()).buscar(any());

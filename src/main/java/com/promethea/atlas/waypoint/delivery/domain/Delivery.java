@@ -62,8 +62,8 @@ public record Delivery(
     }
 
     public boolean admiteAsignacion() {
-        // G-WPT-049: reasignar una entrega IN_TRANSIT o DELAYED se permite por ahora; sin decidir.
-        return !status.terminal();
+        // G-WPT-049: si ya salió, la hora de salida y el recorrido son del vehículo que la lleva.
+        return status == DeliveryStatus.PENDING;
     }
 
     public static Delivery nueva(

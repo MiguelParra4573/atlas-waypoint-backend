@@ -4,7 +4,7 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.delivery.domain.CargoExceedsCapacityException;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
-import com.promethea.atlas.waypoint.delivery.domain.DeliveryClosedException;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotAssignableException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotFoundException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryVehicleNotFoundException;
 import com.promethea.atlas.waypoint.delivery.domain.InvalidDeliveryLocationException;
@@ -53,7 +53,10 @@ public class DeliveryService {
                 .flatMap(
                         entrega -> {
                             if (!entrega.admiteAsignacion()) {
-                                return Mono.error(() -> new DeliveryClosedException(deliveryId));
+                                return Mono.error(
+                                        () ->
+                                                new DeliveryNotAssignableException(
+                                                        deliveryId, entrega.status()));
                             }
                             if (vehicleId.equals(entrega.vehicleId())) {
                                 return Mono.just(entrega);

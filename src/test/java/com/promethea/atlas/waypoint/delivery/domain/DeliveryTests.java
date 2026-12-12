@@ -38,11 +38,13 @@ class DeliveryTests {
     }
 
     @Test
-    void entregadaNoAdmiteAsignacion() {
-        Delivery nueva = nueva();
+    void soloPendienteAdmiteAsignacion() {
+        Delivery pendiente = nueva();
 
-        assertThat(nueva.admiteAsignacion()).isTrue();
-        assertThat(nueva.entregada(INICIO.plusHours(1)).admiteAsignacion()).isFalse();
+        assertThat(pendiente.admiteAsignacion()).isTrue();
+        assertThat(pendiente.enTransito(INICIO).admiteAsignacion()).isFalse();
+        assertThat(pendiente.retrasada().admiteAsignacion()).isFalse();
+        assertThat(pendiente.entregada(INICIO.plusHours(1)).admiteAsignacion()).isFalse();
     }
 
     private Delivery nueva() {
