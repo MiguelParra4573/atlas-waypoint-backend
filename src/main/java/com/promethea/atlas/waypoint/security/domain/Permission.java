@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.security.domain;
 
+import java.util.Arrays;
+
 /**
  * Lo que un rol puede hacer: una constante por fila de la matriz de la Fase 2 ({@code
  * docs/procesos/INDEX.md}, Modelo de autorización).
@@ -21,6 +23,21 @@ public enum Permission {
     RECONOCER_ALERTAS,
     /** Gestionar vehículos y conductores. */
     GESTIONAR_FLOTA,
-    /** Gestionar usuarios: crear, cambiar el rol, desactivar y reactivar. */
-    GESTIONAR_USUARIOS
+    /** Gestionar usuarios (crear, cambiar el rol, desactivar y reactivar) y roles (P06). */
+    GESTIONAR_USUARIOS,
+    /** Gestionar geocercas y puntos de entrega (G-WPT-017). */
+    GESTIONAR_GEOCERCAS,
+    /** Confirmar una entrega como entregada (G-WPT-017); la usará P13. */
+    CONFIRMAR_ENTREGAS;
+
+    public static Permission desde(String codigo) {
+        return Arrays.stream(values())
+                .filter(p -> p.name().equals(codigo))
+                .findFirst()
+                .orElseThrow(
+                        () ->
+                                new InvalidRoleDefinitionException(
+                                        "permissions",
+                                        String.format("No existe el permiso '%s'", codigo)));
+    }
 }

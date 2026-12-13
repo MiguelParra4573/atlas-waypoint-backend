@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.security.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.util.Arrays;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,8 +21,8 @@ import reactor.test.StepVerifier;
 /**
  * El catálogo de roles y la matriz viven en la base, sembrados por el changeSet 004. Estas pruebas
  * fijan la matriz de la Fase 2 y que la tabla {@code permission} coincide con el enum {@link
- * Permission}, que es lo único que sigue en código. No limpian la base: {@code DatabaseCleaner} no
- * toca las tablas de catálogo.
+ * Permission}, que es lo único que sigue en código. {@code DatabaseCleaner} quita los roles que
+ * haya creado otra clase de prueba y no toca los sembrados.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -28,6 +30,12 @@ class RoleStoreAdapterTests {
 
     @Autowired RoleStoreAdapter roles;
     @Autowired DatabaseClient db;
+    @Autowired DatabaseCleaner limpiador;
+
+    @BeforeEach
+    void limpiarBase() {
+        limpiador.limpiar();
+    }
 
     @Test
     void laTablaDePermisosCoincideConElEnum() {
@@ -70,7 +78,8 @@ class RoleStoreAdapterTests {
                                 List.of(
                                         "VER_OPERACION",
                                         "GESTIONAR_ENTREGAS",
-                                        "RECONOCER_ALERTAS")))
+                                        "RECONOCER_ALERTAS",
+                                        "CONFIRMAR_ENTREGAS")))
                 .containsEntry("SUPERVISOR", new TreeSet<>(List.of("VER_OPERACION")));
     }
 
