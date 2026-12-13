@@ -21,3 +21,36 @@ databaseChangeLog:
                 WHERE permission_code IN ('GESTIONAR_GEOCERCAS', 'CONFIRMAR_ENTREGAS');
               DELETE FROM permission
                 WHERE code IN ('GESTIONAR_GEOCERCAS', 'CONFIRMAR_ENTREGAS');
+
+  - changeSet:
+      id: 006-02-autor-del-rol
+      author: miguel
+      comment: G-WPT-051. Quien creo y quien cambio por ultima vez un rol. Sin FK a app_user porque app_user.role ya apunta a role y la referencia seria circular.
+      changes:
+        - addColumn:
+            tableName: role
+            columns:
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: Usuario que creo el rol; nulo en los sembrados y hasta que exista autenticacion
+              - column:
+                  name: updated_at
+                  type: timestamp with time zone
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: Usuario del ultimo cambio de descripcion o de permisos
+      rollback:
+        - dropColumn:
+            tableName: role
+            columns:
+              - column: { name: created_at }
+              - column: { name: created_by }
+              - column: { name: updated_at }
+              - column: { name: updated_by }
