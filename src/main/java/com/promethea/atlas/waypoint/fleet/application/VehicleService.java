@@ -32,7 +32,7 @@ public class VehicleService {
                 .flatMap(
                         exists -> {
                             if (exists) {
-                                return Mono.error(new DuplicatePlateException(plate));
+                                return Mono.error(() -> new DuplicatePlateException(plate));
                             } else {
                                 Vehicle vehiculo = Vehicle.nuevo(plate, type, capacityKg);
                                 return vehicleStore.guardar(vehiculo);
@@ -44,7 +44,7 @@ public class VehicleService {
     public Mono<Vehicle> editar(UUID id, String type, @Nullable Integer capacityKg) {
         return vehicleStore
                 .buscarPorId(id)
-                .switchIfEmpty(Mono.error(new VehicleNotFoundException(id)))
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
                 .map(v -> v.editar(type, capacityKg))
                 .flatMap(vehicleStore::guardar);
     }
@@ -53,14 +53,15 @@ public class VehicleService {
     public Mono<Vehicle> cambiarEstado(UUID id, VehicleStatus destino) {
         return vehicleStore
                 .buscarPorId(id)
-                .switchIfEmpty(Mono.error(new VehicleNotFoundException(id)))
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
                 .flatMap(
                         vehicle -> {
                             if (destino != VehicleStatus.MAINTENANCE
                                     && destino != VehicleStatus.IDLE) {
                                 return Mono.error(
-                                        new InvalidVehicleTransitionException(
-                                                vehicle.status(), destino));
+                                        () ->
+                                                new InvalidVehicleTransitionException(
+                                                        vehicle.status(), destino));
                             }
                             if (vehicle.status().exigeSinEntregasEnTransito(destino)) {
                                 return ongoingDeliveries
@@ -69,8 +70,9 @@ public class VehicleService {
                                                 tiene -> {
                                                     if (tiene) {
                                                         return Mono.error(
-                                                                new VehicleInUseException(
-                                                                        id.toString()));
+                                                                () ->
+                                                                        new VehicleInUseException(
+                                                                                id.toString()));
                                                     } else {
                                                         return Mono.just(vehicle);
                                                     }
@@ -87,7 +89,7 @@ public class VehicleService {
     public Mono<Vehicle> retirar(UUID id) {
         return vehicleStore
                 .buscarPorId(id)
-                .switchIfEmpty(Mono.error(new VehicleNotFoundException(id)))
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
                 .flatMap(
                         vehicle ->
                                 ongoingDeliveries
@@ -96,8 +98,9 @@ public class VehicleService {
                                                 tiene -> {
                                                     if (tiene) {
                                                         return Mono.error(
-                                                                new VehicleInUseException(
-                                                                        id.toString()));
+                                                                () ->
+                                                                        new VehicleInUseException(
+                                                                                id.toString()));
                                                     } else {
                                                         return Mono.just(vehicle);
                                                     }
