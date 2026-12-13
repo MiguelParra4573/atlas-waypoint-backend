@@ -70,7 +70,8 @@ class RoleStoreAdapterTests {
                                 List.of(
                                         "VER_OPERACION",
                                         "GESTIONAR_ENTREGAS",
-                                        "RECONOCER_ALERTAS")))
+                                        "RECONOCER_ALERTAS",
+                                        "CONFIRMAR_ENTREGAS")))
                 .containsEntry("SUPERVISOR", new TreeSet<>(List.of("VER_OPERACION")));
     }
 

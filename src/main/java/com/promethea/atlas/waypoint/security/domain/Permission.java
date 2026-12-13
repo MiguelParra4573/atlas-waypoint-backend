@@ -21,6 +21,10 @@ public enum Permission {
     RECONOCER_ALERTAS,
     /** Gestionar vehículos y conductores. */
     GESTIONAR_FLOTA,
-    /** Gestionar usuarios: crear, cambiar el rol, desactivar y reactivar. */
-    GESTIONAR_USUARIOS
+    /** Gestionar usuarios (crear, cambiar el rol, desactivar y reactivar) y roles (P06). */
+    GESTIONAR_USUARIOS,
+    /** Gestionar geocercas y puntos de entrega (G-WPT-017). */
+    GESTIONAR_GEOCERCAS,
+    /** Confirmar una entrega como entregada (G-WPT-017); la usará P13. */
+    CONFIRMAR_ENTREGAS
 }
