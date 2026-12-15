@@ -100,6 +100,12 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/users/{id}/deactivate", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
                 new Regla(GET, "/users", GESTIONAR_USUARIOS));
+        /*
+        ESQUELETO · GET /fleet/snapshot en la matriz   (P10, criterio 4)
+        Hace      Agrega new Regla(GET, "/fleet/snapshot", VER_OPERACION). Sin ella,
+                  ningunaRutaQuedaFueraDeLaMatriz falla en cuanto exista el controlador. Al
+                  terminar, borra este comentario.
+        */
     }
 
     @ParameterizedTest(name = "{0}")

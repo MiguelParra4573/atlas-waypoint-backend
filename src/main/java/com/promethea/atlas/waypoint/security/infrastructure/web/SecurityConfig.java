@@ -91,6 +91,14 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/vehicles/**", "/drivers/**")
                 .hasAnyAuthority(Permission.GESTIONAR_FLOTA.name())
+                /*
+                ESQUELETO · regla de GET /fleet/snapshot   (P10)
+                Hace      Antes de anyExchange: GET "/fleet/snapshot" con
+                          hasAnyAuthority(Permission.VER_OPERACION.name()). Es "Ver mapa, flota y
+                          alertas": lo tienen los tres roles.
+                Terminaste AuthorizationMatrixTests pasa con la regla nueva. Al terminar, borra
+                          este comentario.
+                */
                 .anyExchange()
                 .denyAll();
     }
