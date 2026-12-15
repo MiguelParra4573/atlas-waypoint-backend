@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MiguelParra4573/atlas-waypoint-backend/contracts/events/alert/alerts.events.v1.json",
+  "title": "AlertaCreadaEvent v1",
+  "description": "Una alerta nueva en el topic alerts.events. La publica la detección de alertas (P14) con clave vehicleId, una vez por alerta creada: la repetición de un episodio no se publica. Hoy no tiene consumidor (G-WPT-022). Un cambio de forma sube schemaVersion y crea un archivo nuevo; este no se edita.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "alertId", "vehicleId", "type", "severity", "triggeredAt", "deliveryId"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "alertId": { "type": "string", "format": "uuid" },
+    "vehicleId": { "type": "string", "format": "uuid", "description": "Igual a la clave del mensaje" },
+    "type": { "enum": ["SPEEDING", "GEOFENCE_EXIT", "LONG_STOP", "NO_SIGNAL", "DELIVERY_DELAYED"] },
+    "severity": { "enum": ["LOW", "MEDIUM", "HIGH"], "description": "Qué severidad va con cada tipo no está decidido: G-WPT-035" },
+    "triggeredAt": { "type": "string", "format": "date-time" },
+    "deliveryId": { "type": ["string", "null"], "format": "uuid", "description": "Solo en DELIVERY_DELAYED; null en los demás tipos" }
+  }
+}
