@@ -8,9 +8,12 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 public interface UserStore {
+
     Mono<AppUser> guardar(AppUser usuario);
 
     Mono<AppUser> buscarPorId(UUID id);
+
+    Mono<AppUser> buscarPorEmail(String email);
 
     Mono<Boolean> existeEmail(String email);
 
