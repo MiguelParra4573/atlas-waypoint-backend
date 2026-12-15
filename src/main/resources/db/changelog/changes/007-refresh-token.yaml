@@ -1,0 +1,60 @@
+# P07: almacen de refresh tokens. No se edita 003-usuarios-y-roles.yaml.
+databaseChangeLog:
+  - changeSet:
+      id: 007-01-refresh-token
+      author: miguel
+      comment: G-WPT-030. El refresh lleva estado para poder rotarlo, revocarlo y detectar que alguien reutiliza uno ya usado.
+      changes:
+        - createTable:
+            tableName: refresh_token
+            remarks: Un refresh token emitido. Nunca se guarda el valor, solo su SHA-256
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_refresh_token }
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints: { nullable: false, foreignKeyName: fk_refresh_token_user, references: app_user(id) }
+              - column:
+                  name: family_id
+                  type: uuid
+                  remarks: La sesion. Nace en el login y la heredan todos los refresh que salen de el
+                  constraints: { nullable: false }
+              - column:
+                  name: token_hash
+                  type: varchar(64)
+                  remarks: SHA-256 del token en hexadecimal
+                  constraints: { nullable: false, unique: true, uniqueConstraintName: uk_refresh_token_hash }
+              - column:
+                  name: expires_at
+                  type: timestamp with time zone
+                  constraints: { nullable: false }
+              - column:
+                  name: used_at
+                  type: timestamp with time zone
+                  remarks: Cuando se cambio por otro. Si ya tiene valor y vuelve a llegar, es una reutilizacion
+              - column:
+                  name: revoked_at
+                  type: timestamp with time zone
+                  remarks: Cuando se invalido por cierre de sesion, reutilizacion o usuario desactivado
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+        - createIndex:
+            indexName: ix_refresh_token_family
+            tableName: refresh_token
+            columns:
+              - column: { name: family_id }
+        - createIndex:
+            indexName: ix_refresh_token_user
+            tableName: refresh_token
+            columns:
+              - column: { name: user_id }
+      rollback:
+        - dropTable:
+            tableName: refresh_token

@@ -34,6 +34,11 @@ public class UserStoreAdapter implements UserStore {
     }
 
     @Override
+    public Mono<AppUser> buscarPorEmail(String email) {
+        return appUserRepository.findByEmail(email);
+    }
+
+    @Override
     public Mono<Boolean> existeEmail(String email) {
         return appUserRepository.existsByEmail(email);
     }

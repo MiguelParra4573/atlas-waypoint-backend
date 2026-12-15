@@ -37,6 +37,11 @@ public class ProblemDetailsHandler extends ResponseEntityExceptionHandler {
         return problemDetail;
     }
 
+    @ExceptionHandler(UnauthorizedException.class)
+    public ProblemDetail handleUnauthorized(UnauthorizedException excepcion) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, excepcion.getMessage());
+    }
+
     private static Map<String, String> aError(FieldError error) {
         return Map.of(
                 "field", error.getField(),

@@ -1,0 +1,255 @@
+package com.promethea.atlas.waypoint.security.infrastructure.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.security.application.PasswordHasher;
+import com.promethea.atlas.waypoint.security.domain.AppUser;
+import com.promethea.atlas.waypoint.security.infrastructure.persistence.AppUserRepository;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.ResponseCookie;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.test.web.reactive.server.EntityExchangeResult;
+import org.springframework.test.web.reactive.server.ExchangeResult;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/**
+ * Login, refresh y cierre de sesión por HTTP y con Postgres. El {@code WebTestClient} inyectado ya
+ * manda un token con todos los permisos; para usar el del login se pisa con {@code setBearerAuth}.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
+class AuthControllerTests {
+
+    private static final String COOKIE = "refresh_token";
+    private static final String EMAIL = "ana@flota.com";
+    private static final String CLAVE = "secreta";
+
+    @Autowired WebTestClient client;
+    @Autowired DatabaseCleaner limpiador;
+    @Autowired AppUserRepository usuarios;
+    @Autowired PasswordHasher hasher;
+    @Autowired DatabaseClient db;
+
+    private UUID ana;
+
+    @BeforeEach
+    void prepararBase() {
+        limpiador.limpiar();
+        ana = guardarAdmin(EMAIL, Objects.requireNonNull(hasher.hash(CLAVE).block()));
+    }
+
+    @Test
+    void loginDevuelveElAccessYLaCookie() {
+        EntityExchangeResult<String> resultado =
+                client.post()
+                        .uri("/auth/login")
+                        .bodyValue(Map.of("email", "Ana@Flota.com", "password", CLAVE))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String.class)
+                        .returnResult();
+
+        ResponseCookie cookie = cookie(resultado);
+        String cuerpo = Objects.requireNonNull(resultado.getResponseBody());
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.isSecure()).isTrue();
+        assertThat(cookie.getSameSite()).isEqualTo("Strict");
+        assertThat(cookie.getPath()).isEqualTo("/auth");
+        assertThat(cookie.getMaxAge().toDays()).isEqualTo(7);
+        assertThat(cuerpo).contains("\"accessToken\":\"").contains("\"expiresAt\":\"");
+        assertThat(cuerpo).doesNotContain(cookie.getValue());
+    }
+
+    @Test
+    void credencialesMalasDanElMismo401() {
+        String claveMala = loginFallido(EMAIL, "mala");
+        String correoInexistente = loginFallido("nadie@flota.com", "mala");
+
+        assertThat(claveMala).isEqualTo(correoInexistente);
+    }
+
+    @Test
+    void datosVaciosDevuelven422() {
+        client.post()
+                .uri("/auth/login")
+                .bodyValue(Map.of("email", "", "password", ""))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.errors[*].field")
+                .value(campos -> assertThat(campos.toString()).contains("email", "password"));
+    }
+
+    @Test
+    void refreshEntregaOtroParDeTokens() {
+        String uno = cookie(login()).getValue();
+
+        EntityExchangeResult<AccessTokenResponse> resultado =
+                refrescar(uno)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(AccessTokenResponse.class)
+                        .returnResult();
+
+        assertThat(cookie(resultado).getValue()).isNotEqualTo(uno);
+        assertThat(Objects.requireNonNull(resultado.getResponseBody()).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void reutilizarUnRefreshCierraLaSesion() {
+        String uno = cookie(login()).getValue();
+        String dos =
+                cookie(refrescar(uno).expectStatus().isOk().expectBody().returnResult()).getValue();
+
+        refrescar(uno).expectStatus().isUnauthorized();
+        refrescar(dos).expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void cerrarSesionInvalidaElRefresh() {
+        String valor = cookie(login()).getValue();
+
+        for (int vez = 0; vez < 2; vez++) {
+            ExchangeResult resultado =
+                    client.post()
+                            .uri("/auth/logout")
+                            .cookie(COOKIE, valor)
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody()
+                            .returnResult();
+            assertThat(cookie(resultado).getMaxAge()).isZero();
+        }
+
+        refrescar(valor).expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void refreshSinCookieDevuelve401() {
+        client.post().uri("/auth/refresh").exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void usuarioDesactivadoNoEntraNiRefresca() {
+        String valor = cookie(login()).getValue();
+        guardarAdmin("beto@flota.com", "hash");
+
+        client.post().uri("/users/{id}/deactivate", ana).exchange().expectStatus().isOk();
+
+        refrescar(valor).expectStatus().isUnauthorized();
+        loginFallido(EMAIL, CLAVE);
+    }
+
+    @Test
+    void unTokenViejoConservaSusPermisos() {
+        EntityExchangeResult<AccessTokenResponse> sesion = login();
+        String viejo = accessDe(sesion);
+        guardarAdmin("beto@flota.com", "hash");
+
+        client.put()
+                .uri("/users/{id}/role", ana)
+                .bodyValue(Map.of("role", "SUPERVISOR"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        client.get()
+                .uri("/users")
+                .headers(cabeceras -> cabeceras.setBearerAuth(viejo))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        String nuevo =
+                accessDe(
+                        refrescar(cookie(sesion).getValue())
+                                .expectStatus()
+                                .isOk()
+                                .expectBody(AccessTokenResponse.class)
+                                .returnResult());
+
+        client.get()
+                .uri("/users")
+                .headers(cabeceras -> cabeceras.setBearerAuth(nuevo))
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+    }
+
+    @Test
+    void loCreadoGuardaSuAutor() {
+        String access = accessDe(login());
+
+        client.post()
+                .uri("/vehicles")
+                .headers(cabeceras -> cabeceras.setBearerAuth(access))
+                .bodyValue(Map.of("plate", "ABC123", "type", "VAN", "capacityKg", 100))
+                .exchange()
+                .expectStatus()
+                .isCreated();
+
+        UUID autor =
+                db.sql("SELECT created_by FROM vehicle")
+                        .map(fila -> fila.get("created_by", UUID.class))
+                        .one()
+                        .block();
+        assertThat(autor).isEqualTo(ana);
+    }
+
+    private UUID guardarAdmin(String email, String hash) {
+        AppUser guardado =
+                Objects.requireNonNull(
+                        usuarios.save(AppUser.nuevo(email, "Nombre", hash, "ADMIN")).block());
+        return Objects.requireNonNull(guardado.id());
+    }
+
+    private EntityExchangeResult<AccessTokenResponse> login() {
+        return client.post()
+                .uri("/auth/login")
+                .bodyValue(Map.of("email", EMAIL, "password", CLAVE))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(AccessTokenResponse.class)
+                .returnResult();
+    }
+
+    private String loginFallido(String email, String clave) {
+        return Objects.requireNonNull(
+                client.post()
+                        .uri("/auth/login")
+                        .bodyValue(Map.of("email", email, "password", clave))
+                        .exchange()
+                        .expectStatus()
+                        .isUnauthorized()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody());
+    }
+
+    private WebTestClient.ResponseSpec refrescar(String valor) {
+        return client.post().uri("/auth/refresh").cookie(COOKIE, valor).exchange();
+    }
+
+    private static String accessDe(EntityExchangeResult<AccessTokenResponse> resultado) {
+        return Objects.requireNonNull(resultado.getResponseBody()).accessToken();
+    }
+
+    private static ResponseCookie cookie(ExchangeResult resultado) {
+        return Objects.requireNonNull(resultado.getResponseCookies().getFirst(COOKIE));
+    }
+}

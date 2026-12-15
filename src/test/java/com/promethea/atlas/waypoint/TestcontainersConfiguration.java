@@ -1,7 +1,9 @@
 package com.promethea.atlas.waypoint;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webtestclient.autoconfigure.WebTestClientBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -30,5 +32,21 @@ public class TestcontainersConfiguration {
     @Bean
     DatabaseCleaner databaseCleaner(DatabaseClient client) {
         return new DatabaseCleaner(client);
+    }
+
+    @Bean
+    TokensDePrueba tokensDePrueba(@Value("${waypoint.security.jwt-secret}") String secreto) {
+        return new TokensDePrueba(secreto);
+    }
+
+    /**
+     * Todo {@code WebTestClient} inyectado manda un token con todos los permisos, para que las
+     * pruebas de un controlador comprueben su comportamiento y no la autorización. Esa la prueba
+     * {@code AuthorizationMatrixTests}.
+     */
+    @Bean
+    WebTestClientBuilderCustomizer tokenPorDefecto(TokensDePrueba tokens) {
+        return cliente ->
+                cliente.defaultHeaders(cabeceras -> cabeceras.setBearerAuth(tokens.conTodos()));
     }
 }

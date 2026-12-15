@@ -8,6 +8,7 @@ import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.BeforeEach;
@@ -101,5 +102,13 @@ class RoleStoreAdapterTests {
         StepVerifier.create(roles.tienePermiso("CHOFER", Permission.VER_OPERACION))
                 .expectNext(false)
                 .verifyComplete();
+    }
+
+    @Test
+    void permisosDeTraeLosDelRol() {
+        StepVerifier.create(roles.permisosDe("SUPERVISOR"))
+                .expectNext(Set.of(Permission.VER_OPERACION))
+                .verifyComplete();
+        StepVerifier.create(roles.permisosDe("CHOFER")).expectNext(Set.of()).verifyComplete();
     }
 }

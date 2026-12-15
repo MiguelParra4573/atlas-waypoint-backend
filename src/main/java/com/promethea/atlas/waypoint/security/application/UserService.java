@@ -11,6 +11,7 @@ import com.promethea.atlas.waypoint.security.domain.UserNotFoundException;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
 @Service
@@ -19,16 +20,19 @@ public class UserService {
     private final RoleStore roles;
     private final PasswordHasher hasher;
     private final TemporaryPasswordGenerator generador;
+    private final RefreshTokenStore refreshTokens;
 
     public UserService(
             UserStore usuarios,
             RoleStore roles,
             PasswordHasher hasher,
-            TemporaryPasswordGenerator generador) {
+            TemporaryPasswordGenerator generador,
+            RefreshTokenStore refreshTokens) {
         this.usuarios = usuarios;
         this.roles = roles;
         this.hasher = hasher;
         this.generador = generador;
+        this.refreshTokens = refreshTokens;
     }
 
     public Mono<UserWithTemporaryPassword> crear(String email, String fullName, String role) {
@@ -80,9 +84,8 @@ public class UserService {
                                                 }));
     }
 
+    @Transactional
     public Mono<AppUser> desactivar(UUID id) {
-        // G-WPT-030 sin decidir: revocar los refresh tokens del usuario. Se engancha aquí, después
-        // de guardar, cuando P07 defina dónde viven.
         return usuarios.buscarPorId(id)
                 .switchIfEmpty(Mono.error(() -> new UserNotFoundException(id)))
                 .flatMap(
@@ -91,7 +94,8 @@ public class UserService {
                                 return Mono.just(usuario);
                             }
                             return guardarSinDejarSinGestor(usuario, usuario.desactivado());
-                        });
+                        })
+                .flatMap(usuario -> refreshTokens.revocarDelUsuario(id).thenReturn(usuario));
     }
 
     public Mono<UserWithTemporaryPassword> reactivar(UUID id, boolean contrasenaNueva) {
