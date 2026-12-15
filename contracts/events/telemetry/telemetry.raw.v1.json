@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MiguelParra4573/atlas-waypoint-backend/contracts/events/telemetry/telemetry.raw.v1.json",
+  "title": "TelemetryEvent v1",
+  "description": "Una posición de un vehículo en el topic telemetry.raw. La publica el simulador (P08) con clave vehicleId y la consume la ingesta (P09). Un cambio de forma sube schemaVersion y crea un archivo nuevo; este no se edita.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "vehicleId", "ts", "lat", "lon", "speedKmh", "headingDeg"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "vehicleId": { "type": "string", "format": "uuid", "description": "Igual a la clave del mensaje" },
+    "ts": { "type": "string", "format": "date-time", "description": "Hora del dispositivo, en UTC. La ingesta descarta duplicados por (vehicleId, ts)" },
+    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+    "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+    "speedKmh": { "type": "number", "minimum": 0 },
+    "headingDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360, "description": "0 es norte y 90 es este" }
+  }
+}
