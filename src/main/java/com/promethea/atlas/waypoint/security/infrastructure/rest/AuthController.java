@@ -1,0 +1,103 @@
+package com.promethea.atlas.waypoint.security.infrastructure.rest;
+
+import com.promethea.atlas.waypoint.security.application.AuthService;
+import com.promethea.atlas.waypoint.security.application.SecurityProperties;
+import com.promethea.atlas.waypoint.security.application.SessionTokens;
+import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.validation.Valid;
+import java.time.Duration;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+
+@RestController
+@RequestMapping("/auth")
+public class AuthController {
+
+    private static final String COOKIE = "refresh_token";
+
+    private final AuthService service;
+    private final SecurityProperties propiedades;
+
+    public AuthController(AuthService service, SecurityProperties propiedades) {
+        this.service = service;
+        this.propiedades = propiedades;
+    }
+
+    private ResponseCookie cookie(String valor, Duration duracion) {
+        return ResponseCookie.from(COOKIE, valor)
+                .httpOnly(true)
+                .secure(propiedades.cookieSecure())
+                .sameSite("Strict")
+                .path("/auth")
+                .maxAge(duracion)
+                .build();
+    }
+
+    private ResponseEntity<AccessTokenResponse> conCookies(SessionTokens tokens) {
+        return ResponseEntity.ok()
+                .header(
+                        HttpHeaders.SET_COOKIE,
+                        cookie(tokens.refreshToken(), propiedades.refreshTtl()).toString())
+                .body(AccessTokenResponse.desde(tokens.access()));
+    }
+
+    @PostMapping("/login")
+    @Operation(
+            summary = "Iniciar sesión",
+            description = "Inicia sesión con correo electrónico y contraseña")
+    @ApiResponse(responseCode = "200", description = "Inicio de sesión exitoso")
+    @ApiResponse(responseCode = "401", description = "Credenciales inválidas")
+    @ApiResponse(responseCode = "422", description = "Datos de entrada inválidos")
+    public Mono<ResponseEntity<AccessTokenResponse>> login(
+            @Valid @RequestBody LoginRequest loginRequest) {
+        return service.iniciarSesion(loginRequest.email(), loginRequest.password())
+                .map(this::conCookies);
+    }
+
+    @PostMapping("/refresh")
+    @Operation(
+            summary = "Actualizar token de acceso",
+            description =
+                    "Actualiza el token de acceso utilizando un token de actualización válido")
+    @ApiResponse(responseCode = "200", description = "Token de acceso actualizado exitosamente")
+    @ApiResponse(responseCode = "401", description = "Token de actualización inválido o expirado")
+    public Mono<ResponseEntity<AccessTokenResponse>> refrescar(
+            @Nullable @CookieValue(name = COOKIE, required = false) String token) {
+        return Mono.justOrEmpty(token)
+                .switchIfEmpty(Mono.error(InvalidSessionException::new))
+                .flatMap(service::refrescarSesion)
+                .map(this::conCookies);
+    }
+
+    @PostMapping("/logout")
+    @Operation(
+            summary = "Cerrar sesión",
+            description = "Cierra la sesión del usuario y elimina el token de actualización")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Sesión cerrada exitosamente, también si ya estaba cerrada")
+    @ApiResponse(responseCode = "401", description = "Falta el token de acceso")
+    public Mono<ResponseEntity<Void>> cerrarSesion(
+            @Nullable @CookieValue(name = COOKIE, required = false) String token) {
+        return Mono.justOrEmpty(token)
+                .flatMap(service::cerrarSesion)
+                .then(
+                        Mono.fromSupplier(
+                                () ->
+                                        ResponseEntity.ok()
+                                                .header(
+                                                        HttpHeaders.SET_COOKIE,
+                                                        cookie("", Duration.ZERO).toString())
+                                                .build()));
+    }
+}

@@ -43,13 +43,9 @@ public class DriverService {
     }
 
     public Mono<PagedResult<Driver>> listar(PageParams pagina) {
-        return Mono.zip(driverStore.listar(pagina).collectList(), driverStore.contar())
-                .map(
-                        tuple ->
-                                new PagedResult<>(
-                                        tuple.getT1(),
-                                        pagina.page(),
-                                        pagina.size(),
-                                        tuple.getT2()));
+        return Mono.zip(
+                driverStore.listar(pagina).collectList(),
+                driverStore.contar(),
+                (lista, total) -> new PagedResult<>(lista, pagina.page(), pagina.size(), total));
     }
 }

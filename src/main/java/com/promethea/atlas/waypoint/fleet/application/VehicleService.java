@@ -8,7 +8,6 @@ import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleInUseException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
-import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -32,7 +31,7 @@ public class VehicleService {
                 .flatMap(
                         exists -> {
                             if (exists) {
-                                return Mono.error(new DuplicatePlateException(plate));
+                                return Mono.error(() -> new DuplicatePlateException(plate));
                             } else {
                                 Vehicle vehiculo = Vehicle.nuevo(plate, type, capacityKg);
                                 return vehicleStore.guardar(vehiculo);
@@ -44,7 +43,7 @@ public class VehicleService {
     public Mono<Vehicle> editar(UUID id, String type, @Nullable Integer capacityKg) {
         return vehicleStore
                 .buscarPorId(id)
-                .switchIfEmpty(Mono.error(new VehicleNotFoundException(id)))
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
                 .map(v -> v.editar(type, capacityKg))
                 .flatMap(vehicleStore::guardar);
     }
@@ -53,14 +52,15 @@ public class VehicleService {
     public Mono<Vehicle> cambiarEstado(UUID id, VehicleStatus destino) {
         return vehicleStore
                 .buscarPorId(id)
-                .switchIfEmpty(Mono.error(new VehicleNotFoundException(id)))
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
                 .flatMap(
                         vehicle -> {
                             if (destino != VehicleStatus.MAINTENANCE
                                     && destino != VehicleStatus.IDLE) {
                                 return Mono.error(
-                                        new InvalidVehicleTransitionException(
-                                                vehicle.status(), destino));
+                                        () ->
+                                                new InvalidVehicleTransitionException(
+                                                        vehicle.status(), destino));
                             }
                             if (vehicle.status().exigeSinEntregasEnTransito(destino)) {
                                 return ongoingDeliveries
@@ -69,8 +69,9 @@ public class VehicleService {
                                                 tiene -> {
                                                     if (tiene) {
                                                         return Mono.error(
-                                                                new VehicleInUseException(
-                                                                        id.toString()));
+                                                                () ->
+                                                                        new VehicleInUseException(
+                                                                                id.toString()));
                                                     } else {
                                                         return Mono.just(vehicle);
                                                     }
@@ -87,7 +88,7 @@ public class VehicleService {
     public Mono<Vehicle> retirar(UUID id) {
         return vehicleStore
                 .buscarPorId(id)
-                .switchIfEmpty(Mono.error(new VehicleNotFoundException(id)))
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
                 .flatMap(
                         vehicle ->
                                 ongoingDeliveries
@@ -96,8 +97,9 @@ public class VehicleService {
                                                 tiene -> {
                                                     if (tiene) {
                                                         return Mono.error(
-                                                                new VehicleInUseException(
-                                                                        id.toString()));
+                                                                () ->
+                                                                        new VehicleInUseException(
+                                                                                id.toString()));
                                                     } else {
                                                         return Mono.just(vehicle);
                                                     }
@@ -107,17 +109,10 @@ public class VehicleService {
     }
 
     public Mono<PagedResult<Vehicle>> listar(PageParams pagina) {
-        Mono<Long> totalMono = vehicleStore.contarOperativos();
-        Mono<List<Vehicle>> listaMono = vehicleStore.listarOperativos(pagina).collectList();
-
-        return Mono.zip(listaMono, totalMono)
-                .map(
-                        tuple ->
-                                new PagedResult<>(
-                                        tuple.getT1(),
-                                        pagina.page(),
-                                        pagina.size(),
-                                        tuple.getT2()));
+        return Mono.zip(
+                vehicleStore.listarOperativos(pagina).collectList(),
+                vehicleStore.contarOperativos(),
+                (lista, total) -> new PagedResult<>(lista, pagina.page(), pagina.size(), total));
     }
 
     public Mono<VehicleAvailability> disponibilidad(UUID id) {

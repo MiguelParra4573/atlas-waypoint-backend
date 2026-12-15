@@ -11,7 +11,7 @@
  * controladores, ni DTOs), ni reglas de negocio puras, que van en {@code domain}. Otro modulo entra
  * a telemetry solo por este paquete. Lo verifica ArchUnit.
  *
- * <p>Fase 3: ingesta de telemetria (P08). Fase 4: snapshot y stream en tiempo real (P12, P13).
+ * <p>Fase 3: ingesta de telemetria (P09). Fase 4: snapshot y stream en tiempo real (P10, P11).
  */
 @NullMarked
 package com.promethea.atlas.waypoint.telemetry.application;

@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.promethea.atlas</groupId>
 	<artifactId>atlas-waypoint-backend</artifactId>
-	<version>0.1.0</version>
+	<version>0.2.0</version>
 	<name>Atlas Waypoint Backend</name>
 	<description>Torre de control de flota: API reactiva, ingesta de telemetría y reglas de alertas</description>
 	<url>https://github.com/MiguelParra4573/atlas-waypoint-backend</url>
@@ -70,6 +70,11 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-validation</artifactId>
+		</dependency>
+		<!-- Cadena de filtros y JWT de P07. Trae spring-security-crypto, que P05 usa para BCrypt. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
