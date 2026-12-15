@@ -88,4 +88,18 @@ public class DeliveryController {
         return ResponseEntity.ok(
                 deliveryService.delVehiculo(vehicleId).map(VehicleDeliveriesResponse::desde));
     }
+
+    /*
+    ESQUELETO · confirmar   (P13, etapa 4)
+    Firma     @PostMapping("/deliveries/{id}/confirm")
+              public ResponseEntity<Mono<DeliveryResponse>> confirmar(@PathVariable UUID id)
+    Campos    Agrega CicloDeEntregaService cicloDeEntrega al constructor, `private final`.
+    Hace      cicloDeEntrega.confirmar(id) convertido con DeliveryResponse.desde, igual que
+              asignar.
+    Ojo       @Operation y un @ApiResponse por código: 200, 403, 404 y 409 (fuera del radio o
+              estado que no admite confirmar).
+    Igual a   asignar, en esta misma clase.
+    Terminaste DeliveryControllerTests.confirmarDentroDelRadioDevuelve200 pasa. Al terminar,
+              borra este comentario.
+    */
 }

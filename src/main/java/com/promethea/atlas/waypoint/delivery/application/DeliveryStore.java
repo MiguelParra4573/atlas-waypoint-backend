@@ -19,4 +19,11 @@ public interface DeliveryStore {
     Flux<Delivery> delVehiculo(UUID vehicleId);
 
     Flux<Delivery> activasDelVehiculo(UUID vehicleId);
+
+    /*
+    ESQUELETO · vencidasSinEntregar   (P13)
+    Firma     Flux<Delivery> vencidasSinEntregar(OffsetDateTime momento)
+    Devuelve  Las entregas con planned_end anterior a momento que siguen PENDING o IN_TRANSIT.
+    Terminaste Compila con la firma. Al terminar, borra este comentario.
+    */
 }

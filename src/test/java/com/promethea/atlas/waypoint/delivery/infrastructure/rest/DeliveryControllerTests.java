@@ -238,6 +238,37 @@ class DeliveryControllerTests {
                 .exchange();
     }
 
+    /*
+    ESQUELETO · confirmarDentroDelRadioDevuelve200   (P13, criterio 5)
+    Prepara   Una entrega asignada y guardada IN_TRANSIT con entregas.save(...enTransito(...)), y
+              una posición del vehículo dentro del radio del destino:
+              db.sql("INSERT INTO position (vehicle_id, ts, ingested_at, lat, lon)
+              VALUES (...)"), con ingested_at igual a ts. Necesitas @Autowired DatabaseClient db y
+              @Autowired TokensDePrueba tokens.
+    Ejecuta   POST /deliveries/{id}/confirm con un token de DESPACHADOR:
+              .headers(c -> c.setBearerAuth(tokens.con(EnumSet.of(Permission.CONFIRMAR_ENTREGAS))))
+    Comprueba 200, status DELIVERED y actualArrivalAt no nulo.
+    Terminaste Pasa. Al terminar, borra este comentario.
+    */
+    @Test
+    void confirmarDentroDelRadioDevuelve200() {}
+
+    /*
+    ESQUELETO · confirmarFueraDelRadioDevuelve409   (P13, criterio 4)
+    Prepara   Lo mismo, con la posición a varios kilómetros del destino.
+    Comprueba 409, y en la base la entrega sigue IN_TRANSIT y sin actual_arrival_at.
+    */
+    @Test
+    void confirmarFueraDelRadioDevuelve409() {}
+
+    /*
+    ESQUELETO · supervisorNoConfirma   (P13, criterio 5)
+    Ejecuta   El mismo POST con un token que solo tiene VER_OPERACION.
+    Comprueba 403.
+    */
+    @Test
+    void supervisorNoConfirma() {}
+
     private void verificaPendientes(int esperadas) {
         client.get()
                 .uri("/deliveries/pending")

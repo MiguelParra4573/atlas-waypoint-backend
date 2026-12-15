@@ -46,4 +46,11 @@ public class DeliveryStoreAdapter implements DeliveryStore {
     public Flux<Delivery> activasDelVehiculo(UUID vehicleId) {
         return entregas.findActivasPorVehiculo(vehicleId);
     }
+
+    /*
+    ESQUELETO · vencidasSinEntregar   (P13)
+    Firma     @Override public Flux<Delivery> vencidasSinEntregar(OffsetDateTime momento)
+    Hace      Delega en entregas.findVencidasSinEntregar(momento), que ya existe.
+    Terminaste Compila. Al terminar, borra este comentario.
+    */
 }

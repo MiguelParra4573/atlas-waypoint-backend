@@ -28,6 +28,17 @@ public record Location(
         return new Location(null, name, lat, lon, radiusM, true);
     }
 
+    /*
+    ESQUELETO · contiene   (P13)
+    Firma     public boolean contiene(double latPunto, double lonPunto)
+    Devuelve  true si el punto está a radiusM metros o menos del centro.
+    Hace      Distancia.metros(lat.doubleValue(), lon.doubleValue(), latPunto, lonPunto) y la
+              compara con radiusM.
+    Por qué   La salida del origen y la llegada al destino se deciden contra el radio, no contra
+              el texto de una dirección (G-WPT-002).
+    Terminaste DistanciaTests.contieneSoloDentroDelRadio pasa. Al terminar, borra este comentario.
+    */
+
     public Location desactivada() {
         return new Location(id, name, lat, lon, radiusM, false);
     }

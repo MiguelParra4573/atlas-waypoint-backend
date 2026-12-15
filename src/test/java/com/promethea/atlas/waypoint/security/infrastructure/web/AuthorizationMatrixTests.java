@@ -88,6 +88,13 @@ class AuthorizationMatrixTests {
                 new Regla(DELETE, "/locations/{id}", GESTIONAR_GEOCERCAS),
                 new Regla(POST, "/deliveries", GESTIONAR_ENTREGAS),
                 new Regla(PUT, "/deliveries/{id}/vehicle", GESTIONAR_ENTREGAS),
+                /*
+                ESQUELETO · fila de P13
+                Hace      new Regla(POST, "/deliveries/{id}/confirm", CONFIRMAR_ENTREGAS),
+                          y el import estático de Permission.CONFIRMAR_ENTREGAS.
+                Terminaste ningunaRutaQuedaFueraDeLaMatriz pasa. Al terminar, borra este
+                          comentario.
+                */
                 new Regla(GET, "/deliveries/pending", VER_OPERACION),
                 new Regla(GET, "/vehicles/{vehicleId}/deliveries", VER_OPERACION),
                 new Regla(GET, "/permissions", GESTIONAR_USUARIOS),
