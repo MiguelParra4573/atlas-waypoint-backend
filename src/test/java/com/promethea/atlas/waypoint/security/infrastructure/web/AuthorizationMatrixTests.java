@@ -65,6 +65,16 @@ class AuthorizationMatrixTests {
     @Autowired
     @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping rutas;
 
+    /*
+    ESQUELETO · filas de alertas (P15, criterio 8)
+    Hace      Agrega tres reglas a reglas():
+              new Regla(GET, "/alerts", VER_OPERACION),
+              new Regla(GET, "/vehicles/{vehicleId}/alerts", VER_OPERACION),
+              new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS)
+              y el import estático de RECONOCER_ALERTAS.
+    Ojo       En cuanto AlertController tenga sus rutas, ningunaRutaQuedaFueraDeLaMatriz falla
+              hasta que estén estas filas. Al terminar, borra este comentario.
+    */
     static Stream<Regla> reglas() {
         return Stream.of(
                 new Regla(POST, "/vehicles", GESTIONAR_FLOTA),
