@@ -1,0 +1,141 @@
+package com.promethea.atlas.waypoint.security.application;
+
+import com.promethea.atlas.waypoint.security.domain.AppUser;
+import com.promethea.atlas.waypoint.security.domain.InvalidCredentialsException;
+import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
+import com.promethea.atlas.waypoint.security.domain.RefreshToken;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.Locale;
+import java.util.Objects;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Mono;
+
+@Service
+public class AuthService {
+
+    private static final String HASH_DE_RELLENO =
+            "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
+    private final UserStore userStore;
+    private final RoleStore roleStore;
+    private final PasswordHasher passwordHasher;
+    private final TokenIssuer tokenIssuer;
+    private final RefreshTokenSecrets refreshTokenSecrets;
+    private final RefreshTokenStore refreshTokenStore;
+    private final SecurityProperties securityProperties;
+    private final Clock clock;
+
+    public AuthService(
+            UserStore userStore,
+            RoleStore roleStore,
+            PasswordHasher passwordHasher,
+            TokenIssuer tokenIssuer,
+            RefreshTokenSecrets refreshTokenSecrets,
+            RefreshTokenStore refreshTokenStore,
+            SecurityProperties securityProperties,
+            Clock clock) {
+        this.userStore = userStore;
+        this.roleStore = roleStore;
+        this.passwordHasher = passwordHasher;
+        this.tokenIssuer = tokenIssuer;
+        this.refreshTokenSecrets = refreshTokenSecrets;
+        this.refreshTokenStore = refreshTokenStore;
+        this.securityProperties = securityProperties;
+        this.clock = clock;
+    }
+
+    private OffsetDateTime vence() {
+        return OffsetDateTime.now(clock).plus(securityProperties.refreshTtl());
+    }
+
+    private Mono<SessionTokens> abrir(AppUser usuario, String token, RefreshToken fila) {
+        return roleStore
+                .permisosDe(usuario.role())
+                .flatMap(
+                        permisos ->
+                                refreshTokenStore
+                                        .guardar(fila)
+                                        .map(
+                                                guardada -> {
+                                                    AccessToken accessToken =
+                                                            tokenIssuer.emitir(usuario, permisos);
+                                                    return new SessionTokens(accessToken, token);
+                                                }));
+    }
+
+    public Mono<SessionTokens> iniciarSesion(String email, String contrasena) {
+        return userStore
+                .buscarPorEmail(email.toLowerCase(Locale.ROOT))
+                .switchIfEmpty(
+                        Mono.defer(
+                                () ->
+                                        passwordHasher
+                                                .coincide(contrasena, HASH_DE_RELLENO)
+                                                .then(Mono.empty())))
+                .filterWhen(usuario -> passwordHasher.coincide(contrasena, usuario.passwordHash()))
+                .filter(AppUser::active)
+                .switchIfEmpty(Mono.error(() -> new InvalidCredentialsException()))
+                .flatMap(
+                        usuario -> {
+                            String token = refreshTokenSecrets.generar();
+                            RefreshToken fila =
+                                    RefreshToken.deSesionNueva(
+                                            Objects.requireNonNull(usuario.id()),
+                                            refreshTokenSecrets.huella(token),
+                                            vence());
+                            return abrir(usuario, token, fila);
+                        });
+    }
+
+    private Mono<SessionTokens> rechazar(RefreshToken token) {
+        return refreshTokenStore
+                .revocarFamilia(token.familyId())
+                .then(Mono.error(InvalidSessionException::new));
+    }
+
+    private Mono<SessionTokens> rotar(RefreshToken actual) {
+        return refreshTokenStore
+                .marcarUsado(Objects.requireNonNull(actual.id()))
+                .filter(marcado -> marcado)
+                .flatMap(
+                        marcado ->
+                                userStore
+                                        .buscarPorId(actual.userId())
+                                        .filter(AppUser::active)
+                                        .flatMap(
+                                                usuario -> {
+                                                    String token = refreshTokenSecrets.generar();
+                                                    RefreshToken fila =
+                                                            actual.siguiente(
+                                                                    refreshTokenSecrets.huella(
+                                                                            token),
+                                                                    vence());
+                                                    return abrir(usuario, token, fila);
+                                                }))
+                .switchIfEmpty(Mono.defer(() -> rechazar(actual)));
+    }
+
+    @Transactional(noRollbackFor = InvalidSessionException.class)
+    public Mono<SessionTokens> refrescarSesion(String token) {
+        return refreshTokenStore
+                .buscarPorHuella(refreshTokenSecrets.huella(token))
+                .switchIfEmpty(Mono.error(InvalidSessionException::new))
+                .flatMap(
+                        fila -> {
+                            if (fila.vigente(OffsetDateTime.now(clock))) {
+                                return rotar(fila);
+                            } else {
+                                return rechazar(fila);
+                            }
+                        });
+    }
+
+    public Mono<Void> cerrarSesion(String token) {
+        return refreshTokenStore
+                .buscarPorHuella(refreshTokenSecrets.huella(token))
+                .flatMap(fila -> refreshTokenStore.revocarFamilia(fila.familyId()))
+                .then();
+    }
+}
