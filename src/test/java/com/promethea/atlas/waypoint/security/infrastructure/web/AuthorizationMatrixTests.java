@@ -90,6 +90,13 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/deliveries/{id}/vehicle", GESTIONAR_ENTREGAS),
                 new Regla(GET, "/deliveries/pending", VER_OPERACION),
                 new Regla(GET, "/vehicles/{vehicleId}/deliveries", VER_OPERACION),
+                /*
+                ESQUELETO · filas de P12
+                Hace      Tres reglas GET con VER_OPERACION: "/vehicles/{id}/detail",
+                          "/vehicles/{id}/track" y "/vehicles/{id}/alerts".
+                Ojo       Escríbelas igual que en @GetMapping, con {id}: ningunaRutaQuedaFueraDeLaMatriz
+                          compara el texto de la ruta. Al terminar, borra este comentario.
+                */
                 new Regla(GET, "/permissions", GESTIONAR_USUARIOS),
                 new Regla(GET, "/roles", GESTIONAR_USUARIOS),
                 new Regla(POST, "/roles", GESTIONAR_USUARIOS),
