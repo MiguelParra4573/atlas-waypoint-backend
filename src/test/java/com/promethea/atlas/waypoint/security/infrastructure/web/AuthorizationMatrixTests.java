@@ -16,6 +16,7 @@ import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.util.EnumSet;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -51,6 +52,10 @@ class AuthorizationMatrixTests {
             return metodo + " " + ruta;
         }
     }
+
+    /** Las rutas de autenticación no piden permiso: el login no puede pedir un token. */
+    private static final Set<String> SIN_PERMISO =
+            Set.of("POST /auth/login", "POST /auth/refresh", "POST /auth/logout");
 
     private static final String ID = "00000000-0000-0000-0000-000000000000";
 
@@ -134,6 +139,7 @@ class AuthorizationMatrixTests {
 
         SortedSet<String> enLaMatriz =
                 reglas().map(Regla::toString).collect(Collectors.toCollection(TreeSet::new));
+        enLaMatriz.addAll(SIN_PERMISO);
 
         assertThat(enElCodigo).isEqualTo(enLaMatriz);
     }
