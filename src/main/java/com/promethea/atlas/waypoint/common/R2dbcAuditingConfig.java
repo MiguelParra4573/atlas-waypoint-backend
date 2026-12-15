@@ -9,7 +9,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.domain.ReactiveAuditorAware;
 import org.springframework.data.r2dbc.config.EnableR2dbcAuditing;
-import reactor.core.publisher.Mono;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
  * Rellena {@code createdAt}, {@code updatedAt}, {@code createdBy} y {@code updatedBy} al guardar
@@ -29,7 +32,13 @@ public class R2dbcAuditingConfig {
 
     @Bean
     public ReactiveAuditorAware<UUID> reactiveAuditorAware() {
-        return Mono::empty;
+        return () ->
+                ReactiveSecurityContextHolder.getContext()
+                        .mapNotNull(SecurityContext::getAuthentication)
+                        .mapNotNull(Authentication::getPrincipal)
+                        .ofType(Jwt.class)
+                        .mapNotNull(Jwt::getSubject)
+                        .map(UUID::fromString);
     }
 
     @Bean
