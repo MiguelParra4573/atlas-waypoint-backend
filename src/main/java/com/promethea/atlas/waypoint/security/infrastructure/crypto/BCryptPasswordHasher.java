@@ -15,4 +15,10 @@ public class BCryptPasswordHasher implements PasswordHasher {
         return Mono.fromCallable(() -> encoder.encode(contrasenaEnClaro))
                 .subscribeOn(Schedulers.boundedElastic());
     }
+
+    @Override
+    public Mono<Boolean> coincide(String contrasenaEnClaro, String hash) {
+        return Mono.fromCallable(() -> encoder.matches(contrasenaEnClaro, hash))
+                .subscribeOn(Schedulers.boundedElastic());
+    }
 }

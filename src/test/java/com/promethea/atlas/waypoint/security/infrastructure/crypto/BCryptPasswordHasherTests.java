@@ -46,4 +46,12 @@ class BCryptPasswordHasherTests {
                 .assertNext(hilo -> assertThat(hilo).isNotEqualTo(hiloDeLaPrueba))
                 .verifyComplete();
     }
+
+    @Test
+    void coincideSoloConLaContrasenaCorrecta() {
+        String hash = hasher.hash(CLAVE).block();
+
+        StepVerifier.create(hasher.coincide(CLAVE, hash)).expectNext(true).verifyComplete();
+        StepVerifier.create(hasher.coincide("otra-clave", hash)).expectNext(false).verifyComplete();
+    }
 }
