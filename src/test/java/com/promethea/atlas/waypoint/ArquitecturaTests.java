@@ -29,7 +29,7 @@ class ArquitecturaTests {
 
     /** Los módulos de negocio del monolito. {@code common} no es uno: es soporte transversal. */
     private static final Set<String> MODULOS =
-            Set.of("fleet", "delivery", "telemetry", "alert", "security");
+            Set.of("fleet", "delivery", "telemetry", "alert", "security", "kpi");
 
     private static final JavaClasses CLASES =
             new ClassFileImporter()
