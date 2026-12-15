@@ -1,0 +1,28 @@
+# G-WPT-052: el primer ADMIN de una base vacia. No se edita 003-usuarios-y-roles.yaml.
+databaseChangeLog:
+  - changeSet:
+      id: 008-01-admin-inicial
+      author: miguel
+      comment: >-
+        G-WPT-052. Con las rutas cerradas, crear un usuario exige el token de otro que ya pueda
+        hacerlo. Este ADMIN nace sin contrasena utilizable: '!' no es un hash BCrypt, asi que
+        ningun login coincide con el. La contrasena se la pone, fuera del repositorio, el script
+        platform/postgres/scripts/cambiar-clave-admin.sql. Solo corre en una base sin usuarios.
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 0
+            sql: SELECT count(*) FROM app_user
+      changes:
+        - insert:
+            tableName: app_user
+            columns:
+              - column: { name: email, value: admin@waypoint.local }
+              - column: { name: full_name, value: Administrador }
+              - column: { name: password_hash, value: '!' }
+              - column: { name: role, value: ADMIN }
+              - column: { name: updated_at, valueComputed: now() }
+      rollback:
+        - delete:
+            tableName: app_user
+            where: email = 'admin@waypoint.local' AND password_hash = '!'
