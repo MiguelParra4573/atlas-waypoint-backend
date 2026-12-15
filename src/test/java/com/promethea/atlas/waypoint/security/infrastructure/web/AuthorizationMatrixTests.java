@@ -65,6 +65,15 @@ class AuthorizationMatrixTests {
     @Autowired
     @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping rutas;
 
+    /*
+    ESQUELETO · fila de /fleet/stream   (P11, criterio 5)
+    Hace      Agrega new Regla(GET, "/fleet/stream", VER_OPERACION) a reglas().
+    Ojo       sinTokenDevuelve401 y sinElPermisoDevuelve403 funcionan igual con un stream: la
+              cadena de filtros responde antes de abrirlo. En soloConElPermisoPasa el stream sí se
+              abre: llamar lee solo el código con returnResult, sin el cuerpo. Si esa prueba se
+              queda esperando eventos, sácala de reglas() y cúbrela en FleetStreamControllerTests.
+              Al terminar, borra este comentario.
+    */
     static Stream<Regla> reglas() {
         return Stream.of(
                 new Regla(POST, "/vehicles", GESTIONAR_FLOTA),
