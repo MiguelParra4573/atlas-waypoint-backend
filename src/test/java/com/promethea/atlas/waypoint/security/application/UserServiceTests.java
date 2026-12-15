@@ -31,6 +31,7 @@ class UserServiceTests {
     private RoleStore roles;
     private PasswordHasher hasher;
     private TemporaryPasswordGenerator generador;
+    private RefreshTokenStore refreshTokens;
     private UserService service;
 
     @BeforeEach
@@ -39,7 +40,8 @@ class UserServiceTests {
         hasher = mock(PasswordHasher.class);
         generador = mock(TemporaryPasswordGenerator.class);
         roles = mock(RoleStore.class);
-        service = new UserService(usuarios, roles, hasher, generador);
+        refreshTokens = mock(RefreshTokenStore.class);
+        service = new UserService(usuarios, roles, hasher, generador, refreshTokens);
 
         when(roles.existe(any()))
                 .thenAnswer(inv -> Mono.just(ROLES.contains(inv.<String>getArgument(0))));
@@ -54,6 +56,7 @@ class UserServiceTests {
         when(hasher.hash(any())).thenReturn(Mono.just("hash-falso"));
         when(usuarios.existeEmail(any())).thenReturn(Mono.just(false));
         when(usuarios.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(refreshTokens.revocarDelUsuario(any())).thenReturn(Mono.empty());
     }
 
     @Test
@@ -185,5 +188,16 @@ class UserServiceTests {
 
     private static AppUser usuario() {
         return AppUser.nuevo("ana@flota.com", "Ana", "hash-viejo", "DESPACHADOR");
+    }
+
+    @Test
+    void desactivarRevocaLasSesiones() {
+        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(usuario()));
+
+        StepVerifier.create(service.desactivar(id))
+                .assertNext(usuario -> assertThat(usuario.active()).isFalse())
+                .verifyComplete();
+
+        verify(refreshTokens).revocarDelUsuario(id);
     }
 }
