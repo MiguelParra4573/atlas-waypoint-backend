@@ -59,3 +59,30 @@ jobs:
           name: surefire
           path: target/surefire-reports/
           if-no-files-found: warn
+
+  # El simulador (P08) es un proyecto Maven aparte, con los mismos gates. Job propio
+  # porque no comparte nada con el backend: ni el pom ni los contenedores.
+  simulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: temurin
+          cache: maven
+          cache-dependency-path: simulator/pom.xml
+
+      - name: verify
+        run: ./mvnw -B -ntp verify
+
+      - name: reportes de prueba
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-simulator
+          path: simulator/target/surefire-reports/
