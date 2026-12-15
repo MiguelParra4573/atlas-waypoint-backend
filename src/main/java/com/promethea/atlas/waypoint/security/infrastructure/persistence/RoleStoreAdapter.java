@@ -2,6 +2,8 @@ package com.promethea.atlas.waypoint.security.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.security.application.RoleStore;
 import com.promethea.atlas.waypoint.security.domain.Permission;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -41,5 +43,15 @@ public class RoleStoreAdapter implements RoleStore {
                 .bind("permiso", permiso.name())
                 .map(fila -> Boolean.TRUE.equals(fila.get("tiene", Boolean.class)))
                 .one();
+    }
+
+    @Override
+    public Mono<Set<Permission>> permisosDe(String rol) {
+        String sql = "SELECT permission_code FROM role_permission WHERE role_code = :rol";
+        return client.sql(sql)
+                .bind("rol", rol)
+                .map(fila -> Permission.desde(fila.get("permission_code", String.class)))
+                .all()
+                .collect(Collectors.toSet());
     }
 }
