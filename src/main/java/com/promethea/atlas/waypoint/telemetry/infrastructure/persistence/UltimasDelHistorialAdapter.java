@@ -1,26 +1,21 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.telemetry.application.UltimaPosicion;
+import com.promethea.atlas.waypoint.telemetry.application.UltimasDelHistorial;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 
-/*
-ESQUELETO · UltimasDelHistorialAdapter
-Qué es     Adaptador de UltimasDelHistorial sobre la consulta que ya existe,
-           PositionRepository.findUltimaPorVehiculo (DISTINCT ON por vehículo).
-Declara    `@Component public class UltimasDelHistorialAdapter implements UltimasDelHistorial`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 ultimaPorVehiculo.
-Terminaste UltimasDelHistorialAdapterTests pasa. Al terminar, borra este comentario.
-*/
 @Component
-public class UltimasDelHistorialAdapter {
+public class UltimasDelHistorialAdapter implements UltimasDelHistorial {
 
-    /*
-    1 · Campos y constructor
-    Campos    private final PositionRepository repositorio;
-    */
+    private final PositionRepository repositorio;
 
-    /*
-    2 · ultimaPorVehiculo
-    Firma     @Override public Flux<UltimaPosicion> ultimaPorVehiculo()
-    Hace      repositorio.findUltimaPorVehiculo().map(UltimaPosicion::desde).
-    */
+    public UltimasDelHistorialAdapter(PositionRepository repositorio) {
+        this.repositorio = repositorio;
+    }
+
+    @Override
+    public Flux<UltimaPosicion> ultimaPorVehiculo() {
+        return repositorio.findUltimaPorVehiculo().map(UltimaPosicion::desde);
+    }
 }

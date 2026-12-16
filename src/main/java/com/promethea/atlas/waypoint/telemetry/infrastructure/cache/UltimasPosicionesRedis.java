@@ -1,20 +1,23 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.cache;
 
+import com.promethea.atlas.waypoint.telemetry.application.TelemetriaProperties;
+import com.promethea.atlas.waypoint.telemetry.application.UltimaPosicion;
+import com.promethea.atlas.waypoint.telemetry.application.UltimasPosiciones;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · UltimasPosicionesRedis
-Qué es     Adaptador de UltimasPosiciones: un hash de Redis por vehículo, vehicle:{id}:last, con
-           los campos ts, lat, lon, speedKmh y headingDeg, todos como texto.
-Declara    `@Component public class UltimasPosicionesRedis implements UltimasPosiciones`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 clave, 3 todas, 4 guardarTodas,
-           5 aCampos y desdeCampos.
-Terminaste UltimasPosicionesRedisTests pasa entera. Al terminar, borra este comentario.
-Concepto   TTL. Redis borra solo una clave cuando vence su tiempo de vida. Aquí eso es información:
-           una clave que desapareció es un vehículo que lleva 5 minutos sin señal.
-*/
 @Component
-public class UltimasPosicionesRedis {
+public class UltimasPosicionesRedis implements UltimasPosiciones {
 
     /*
     1 · Campos y constructor
@@ -23,11 +26,25 @@ public class UltimasPosicionesRedis {
               private static final String PATRON = "vehicle:*:last";
     */
 
+    private final ReactiveStringRedisTemplate redis;
+    private final Duration ttl;
+    private static final String PATRON = "vehicle:*:last";
+
+    public UltimasPosicionesRedis(
+            ReactiveStringRedisTemplate redis, TelemetriaProperties properties) {
+        this.redis = redis;
+        this.ttl = properties.ttlUltimaPosicion();
+    }
+
     /*
     2 · clave
     Firma     static String clave(UUID vehicleId)
     Devuelve  "vehicle:" + vehicleId + ":last".
     */
+
+    static String clave(UUID vehicleId) {
+        return "vehicle:" + vehicleId + ":last";
+    }
 
     /*
     3 · todas
@@ -40,6 +57,25 @@ public class UltimasPosicionesRedis {
               4. Arma la UltimaPosicion con desdeCampos; el vehicleId sale de la clave.
     Ojo       Nunca KEYS: recorre todo Redis de una vez y lo bloquea para todos. SCAN va por partes.
     */
+    @Override
+    public Flux<UltimaPosicion> todas() {
+        return redis.scan(ScanOptions.scanOptions().match(PATRON).count(500).build())
+                .flatMap(
+                        clave ->
+                                redis.opsForHash()
+                                        .entries(clave)
+                                        .collectMap(Map.Entry::getKey, Map.Entry::getValue)
+                                        .filter(campos -> !campos.isEmpty())
+                                        .map(
+                                                campos ->
+                                                        desdeCampos(
+                                                                UUID.fromString(
+                                                                        clave.substring(
+                                                                                8,
+                                                                                clave.length()
+                                                                                        - 5)),
+                                                                campos)));
+    }
 
     /*
     4 · guardarTodas
@@ -51,6 +87,16 @@ public class UltimasPosicionesRedis {
     Ojo       Sin el expire la clave no vence nunca, y el vehículo seguiría en el mapa aunque deje
               de publicar: NO_SIGNAL no dispararía.
     */
+    @Override
+    public Mono<Void> guardarTodas(List<UltimaPosicion> posiciones) {
+        return Flux.fromIterable(posiciones)
+                .flatMap(
+                        posicion ->
+                                redis.opsForHash()
+                                        .putAll(clave(posicion.vehicleId()), aCampos(posicion))
+                                        .then(redis.expire(clave(posicion.vehicleId()), ttl)))
+                .then();
+    }
 
     /*
     5 · aCampos y desdeCampos
@@ -59,4 +105,33 @@ public class UltimasPosicionesRedis {
     Hace      aCampos: ts con toString(), lat y lon con toPlainString(); speedKmh y headingDeg solo
               si no son nulos. desdeCampos: lo inverso, con OffsetDateTime.parse y new BigDecimal.
     */
+
+    static Map<String, String> aCampos(UltimaPosicion posicion) {
+        var campos = new HashMap<String, String>();
+        campos.put("ts", posicion.ts().toString());
+        campos.put("lat", posicion.lat().toPlainString());
+        campos.put("lon", posicion.lon().toPlainString());
+        if (posicion.speedKmh() != null) {
+            campos.put("speedKmh", posicion.speedKmh().toPlainString());
+        }
+        if (posicion.headingDeg() != null) {
+            campos.put("headingDeg", posicion.headingDeg().toString());
+        }
+        return campos;
+    }
+
+    static UltimaPosicion desdeCampos(UUID vehicleId, Map<Object, Object> campos) {
+        var ts = OffsetDateTime.parse((String) campos.get("ts"));
+        var lat = new BigDecimal((String) campos.get("lat"));
+        var lon = new BigDecimal((String) campos.get("lon"));
+        var speedKmh =
+                campos.containsKey("speedKmh")
+                        ? new BigDecimal((String) campos.get("speedKmh"))
+                        : null;
+        var headingDeg =
+                campos.containsKey("headingDeg")
+                        ? Short.valueOf((String) campos.get("headingDeg"))
+                        : null;
+        return new UltimaPosicion(vehicleId, ts, lat, lon, speedKmh, headingDeg);
+    }
 }

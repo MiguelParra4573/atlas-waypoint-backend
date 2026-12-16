@@ -1,47 +1,82 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.cache;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · UltimasPosicionesRedisTests
-Qué es     Prueba de integración del adaptador con Redis real en Testcontainers.
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las tres pruebas pasan. Al terminar, borra este comentario.
-*/
+import com.promethea.atlas.waypoint.RedisDePrueba;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.telemetry.application.UltimaPosicion;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+
+/** El adaptador contra un Redis real, con un TTL de 2 segundos para ver la expiración. */
+@Import({TestcontainersConfiguration.class, RedisDePrueba.class})
+@SpringBootTest(properties = "waypoint.telemetry.ttl-ultima-posicion=2s")
 class UltimasPosicionesRedisTests {
 
-    /*
-    0 · Preparación común
-    Anota     @Import({TestcontainersConfiguration.class, RedisDePrueba.class}) y
-              @SpringBootTest(properties = "waypoint.telemetry.ttl-ultima-posicion=2s"), para que
-              la expiración se vea en segundos.
-    Campos    @Autowired UltimasPosicionesRedis y ReactiveStringRedisTemplate.
-    @BeforeEach  redis.execute(c -> c.serverCommands().flushAll()).blockLast(): Redis vacío.
-    */
+    @Autowired UltimasPosicionesRedis adaptador;
+    @Autowired ReactiveStringRedisTemplate redis;
 
-    /*
-    1 · guardaYLeeLasMismas
-    Ejecuta   guardarTodas con dos posiciones, una con speedKmh y headingDeg nulos.
-    Comprueba todas() devuelve las dos, iguales a las guardadas, nulos incluidos.
-    */
-    @Test
-    void guardaYLeeLasMismas() {}
+    @BeforeEach
+    void vaciarRedis() {
+        redis.execute(conexion -> conexion.serverCommands().flushAll()).blockLast();
+    }
 
-    /*
-    2 · laExpiradaNoAparece   (criterio 3, regla 3)
-    Ejecuta   guardarTodas con una; espera 3 segundos.
-    Comprueba todas() viene vacío.
-    Pista     Thread.sleep(3000) basta aquí: es una prueba, no el camino reactivo.
-    */
-    @Test
-    void laExpiradaNoAparece() {}
+    private static UltimaPosicion completa() {
+        return new UltimaPosicion(
+                UUID.randomUUID(),
+                OffsetDateTime.parse("2026-12-15T10:00:00Z"),
+                new BigDecimal("-12.050000"),
+                new BigDecimal("-77.040000"),
+                new BigDecimal("40.5"),
+                (short) 90);
+    }
 
-    /*
-    3 · cadaClaveLlevaElTtl   (regla 4)
-    Ejecuta   guardarTodas con una.
-    Comprueba redis.getExpire(UltimasPosicionesRedis.clave(id)) es mayor que cero y no pasa de
-              2 segundos.
-    */
+    private static UltimaPosicion sinVelocidadNiRumbo() {
+        return new UltimaPosicion(
+                UUID.randomUUID(),
+                OffsetDateTime.parse("2026-12-15T10:01:00-05:00"),
+                new BigDecimal("4.710000"),
+                new BigDecimal("-74.070000"),
+                null,
+                null);
+    }
+
     @Test
-    void cadaClaveLlevaElTtl() {}
+    void guardaYLeeLasMismas() {
+        UltimaPosicion a = completa();
+        UltimaPosicion b = sinVelocidadNiRumbo();
+
+        adaptador.guardarTodas(List.of(a, b)).block();
+
+        assertThat(adaptador.todas().collectList().block()).containsExactlyInAnyOrder(a, b);
+    }
+
+    @Test
+    void laExpiradaNoAparece() throws InterruptedException {
+        adaptador.guardarTodas(List.of(completa())).block();
+
+        Thread.sleep(3000);
+
+        assertThat(adaptador.todas().collectList().block()).isEmpty();
+    }
+
+    @Test
+    void cadaClaveLlevaElTtl() {
+        UltimaPosicion posicion = completa();
+
+        adaptador.guardarTodas(List.of(posicion)).block();
+
+        Duration restante =
+                redis.getExpire(UltimasPosicionesRedis.clave(posicion.vehicleId())).block();
+        assertThat(restante).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(2));
+    }
 }

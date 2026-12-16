@@ -19,15 +19,13 @@ public record UltimaPosicion(
         @Nullable BigDecimal speedKmh,
         @Nullable Short headingDeg) {
 
-    /*
-    ESQUELETO · UltimaPosicion
-    Ya está    Los componentes.
-    Orden      1 desde.
-    Terminaste SnapshotDeFlotaTests pasa. Al terminar, borra este comentario.
-
-    1 · desde
-    Firma     public static UltimaPosicion desde(Position posicion)
-    Tipo      Fábrica estática: UltimaPosicion.desde(posicion).
-    Hace      Copia los seis valores de la posición; deja afuera id e ingestedAt.
-    */
+    public static UltimaPosicion desde(Position position) {
+        return new UltimaPosicion(
+                position.vehicleId(),
+                position.ts(),
+                position.lat(),
+                position.lon(),
+                position.speedKmh(),
+                position.headingDeg());
+    }
 }
