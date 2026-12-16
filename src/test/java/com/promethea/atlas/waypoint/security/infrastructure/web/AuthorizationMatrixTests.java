@@ -12,6 +12,7 @@ import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
 
+import com.promethea.atlas.waypoint.RedisDePrueba;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.security.domain.Permission;
@@ -41,7 +42,7 @@ import org.springframework.web.reactive.result.method.annotation.RequestMappingH
  * Cada ruta de la API contra cada permiso. Los datos son inventados: lo que importa es si la
  * petición pasó la cadena de filtros, no lo que respondió el controlador.
  */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, RedisDePrueba.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
 class AuthorizationMatrixTests {
@@ -99,7 +100,8 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/users/{id}/role", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/deactivate", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
-                new Regla(GET, "/users", GESTIONAR_USUARIOS));
+                new Regla(GET, "/users", GESTIONAR_USUARIOS),
+                new Regla(GET, "/fleet/snapshot", VER_OPERACION));
     }
 
     @ParameterizedTest(name = "{0}")
