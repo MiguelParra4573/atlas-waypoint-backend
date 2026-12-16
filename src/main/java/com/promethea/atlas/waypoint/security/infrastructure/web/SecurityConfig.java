@@ -101,6 +101,8 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/vehicles/**", "/drivers/**")
                 .hasAnyAuthority(Permission.GESTIONAR_FLOTA.name())
+                .pathMatchers(HttpMethod.GET, "/fleet/snapshot")
+                .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .anyExchange()
                 .denyAll();
     }
