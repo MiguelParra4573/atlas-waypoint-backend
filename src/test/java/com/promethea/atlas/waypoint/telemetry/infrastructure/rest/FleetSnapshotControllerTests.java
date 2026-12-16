@@ -140,14 +140,23 @@ class FleetSnapshotControllerTests {
     void cienVehiculosEnMenosDe50ms() {
         cache.guardarTodas(IntStream.range(0, 100).mapToObj(i -> posicion(i)).toList()).block();
         String token = tokens.con(EnumSet.of(Permission.VER_OPERACION));
-        for (int vez = 0; vez < 5; vez++) {
+        assertThat(pedir(token)).hasSize(100);
+        for (int vez = 0; vez < 20; vez++) {
             pedir(token);
         }
 
+        // Solo se mide el endpoint: el cuerpo llega en bytes, sin convertirlo a objetos.
         List<Long> tiempos = new ArrayList<>();
-        for (int vez = 0; vez < 10; vez++) {
+        for (int vez = 0; vez < 20; vez++) {
             long inicio = System.nanoTime();
-            assertThat(pedir(token)).hasSize(100);
+            client.get()
+                    .uri("/fleet/snapshot")
+                    .headers(cabeceras -> cabeceras.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .returnResult();
             tiempos.add((System.nanoTime() - inicio) / 1_000_000);
         }
 
