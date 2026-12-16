@@ -40,7 +40,7 @@ class FleetStreamControllerTests {
     Ejecuta   Abrir el stream y, ya suscrito, publicar un evento de POSICION con eventos.publicar.
     Comprueba El ServerSentEvent llega antes de 1 s (StepVerifier con .expectNextMatches y
               .verify(Duration.ofSeconds(1)) después de thenCancel), con id numérico, event
-              "POSICION" y el vehicleId en data.
+              "position", schemaVersion 1 y el vehicleId en data.
     Ojo       Publica después de suscribirte: el sink no guarda lo anterior. Usa .then(() ->
               eventos.publicar(EventoDeFlota.nuevo(POSICION, vehiculo, Map.of("lat", 1))))
               dentro del StepVerifier.
@@ -50,9 +50,8 @@ class FleetStreamControllerTests {
 
     /*
     3 · conLastEventIdNoRepiteLoYaVisto   (criterio 6, etapa 6)
-    Ejecuta   Publicar uno, leer su id, abrir otra vez con .header("Last-Event-ID", id) y publicar
-              otro.
-    Comprueba Llega solo el segundo.
+    Ejecuta   Publicar dos, y abrir con .header("Last-Event-ID", id del primero).
+    Comprueba Llega solo el segundo, reenviado aunque se publicó antes de reconectar.
     */
     @Test
     void conLastEventIdNoRepiteLoYaVisto() {}
@@ -64,4 +63,13 @@ class FleetStreamControllerTests {
     */
     @Test
     void unSupervisorVeLoMismo() {}
+
+    /*
+    5 · elStreamSeCierraAlVencerElToken   (regla 4, camino de error 3, G-WPT-015)
+    Prepara   Un token que vence en 2 s: firmar uno con TokensDePrueba y esa vigencia.
+    Ejecuta   Abrir el stream.
+    Comprueba El Flux termina solo (verifyComplete) entre 2 y 4 s después, sin cancelarlo.
+    */
+    @Test
+    void elStreamSeCierraAlVencerElToken() {}
 }

@@ -22,28 +22,33 @@ Ojo        Antes de escribir el método, agrega la regla en SecurityConfig y la 
 public class FleetStreamController {
 
     /*
-    1 · Campo y constructor
-    Campos    StreamDeFlota stream, `private final`.
+    1 · Campos y constructor
+    Campos    StreamDeFlota stream y Clock clock, `private final`. El Clock ya es un bean
+              (common/ClockConfig): con él la prueba controla la hora.
     */
 
     /*
     2 · stream
     Firma     @GetMapping(path = "/fleet/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
               public Flux<ServerSentEvent<EventoDeFlotaResponse>> stream(
-                  @RequestHeader(name = "Last-Event-ID", required = false) @Nullable Long ultimoId)
-    Hace      1. Flux<EventoDeFlota> eventos: stream.abrir(ultimoId).
-              2. Cada evento se convierte en un ServerSentEvent con id, nombre y data.
+                  @RequestHeader(name = "Last-Event-ID", required = false) @Nullable Long ultimoId,
+                  @AuthenticationPrincipal Jwt jwt)
+    Hace      1. Duration vigencia: Duration.between(clock.instant(), vence), con vence =
+                 Objects.requireNonNull(jwt.getExpiresAt()).
+              2. Flux<EventoDeFlota> eventos: stream.abrir(ultimoId).take(vigencia). take con una
+                 duración cierra el stream al cumplirse: así se corta al vencer el token
+                 (G-WPT-015), y el navegador reabre con un token nuevo tras el refresh.
+              3. Cada evento se convierte en un ServerSentEvent con id, nombre y data.
     Ejemplo   Un ServerSentEvent, con un marcador deportivo:
               ServerSentEvent.<Marcador>builder()
                   .id(String.valueOf(gol.numero()))
                   .event("GOL")
                   .data(Marcador.desde(gol))
                   .build();
-    Pista     id: String.valueOf(evento.id()); event: evento.tipo().name(); data:
+    Pista     id: String.valueOf(evento.id()); event: evento.tipo().nombre(); data:
               EventoDeFlotaResponse.desde(evento).
     Ojo       Lleva @Operation y un @ApiResponse por cada código de Rutas, como los demás
               controladores.
-    Sin decidir G-WPT-015: el permiso se comprueba al abrir y no después; un token que vence con el
-              stream abierto sigue recibiendo. G-WPT-014: no hay límite de streams por usuario.
+    Límite    Sin tope de streams por usuario: G-WPT-014 se aplazó a la Fase 7.
     */
 }

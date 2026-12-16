@@ -79,4 +79,12 @@ class UltimasPosicionesRedisTests {
                 redis.getExpire(UltimasPosicionesRedis.clave(posicion.vehicleId())).block();
         assertThat(restante).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(2));
     }
+
+    /*
+    ESQUELETO · unaMasViejaNoPisaLaGuardada   (P11, G-WPT-019)
+    Ejecuta   guardarSiEsMasNueva con ts 10:05, luego con ts 10:00 del mismo vehículo.
+    Comprueba La primera devuelve true, la segunda false, y todas() trae la de 10:05.
+    */
+    @Test
+    void unaMasViejaNoPisaLaGuardada() {}
 }

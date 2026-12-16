@@ -16,8 +16,12 @@ Devuelve  Nada y nunca bloquea: si nadie escucha, o un oyente va lento, el event
           él. Así un navegador lento no frena la ingesta (regla 1 de P11).
 
 2 · suscribir
-Firma     Flux<EventoDeFlota> suscribir()
-Devuelve  Un Flux que no termina: cada evento publicado desde que te suscribes, ya con su id.
-          No trae lo anterior.
+Firma     Flux<EventoDeFlota> suscribir(@Nullable Long ultimoId)
+Devuelve  Un Flux que no termina, con cada evento ya con su id. ultimoId es el Last-Event-ID del
+          navegador:
+          - null: solo lo que se publique desde ahora.
+          - un número: primero los eventos posteriores a ese id que sigan en la ventana de 30 s,
+            y luego los nuevos. Así una reconexión no pierde lo publicado durante el corte
+            (G-WPT-039).
 */
 public interface EventosDeFlota {}

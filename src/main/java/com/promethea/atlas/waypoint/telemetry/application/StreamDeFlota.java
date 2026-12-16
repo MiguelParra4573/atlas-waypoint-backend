@@ -25,16 +25,9 @@ public class StreamDeFlota {
     2 · abrir
     Firma     public Flux<EventoDeFlota> abrir(@Nullable Long ultimoId)
     Devuelve  Los eventos desde ahora. ultimoId es el Last-Event-ID del navegador, o null.
-    Hace      1. Flux<EventoDeFlota> vivos: eventos.suscribir().
-              2. Si ultimoId no es null, los vivos con id mayor: así un evento ya visto no se
-                 repite si la reconexión se empalma mal.
-              3. Devuelve degradar(vivos).
-    Operadores
-      .filter(evento -> evento.id() > ultimoId)
-          Deja pasar solo los eventos posteriores al último que vio el navegador.
-    Sin decidir G-WPT-039: reenviar lo ocurrido durante el corte. El sink no guarda historia, así
-              que hoy lo perdido en el corte no vuelve. El reenvío iría aquí, delante de los vivos,
-              con Flux.concat(perdidos, vivos).
+    Hace      1. Flux<EventoDeFlota> eventos: this.eventos.suscribir(ultimoId). El reenvío de lo
+                 perdido en el corte y el descarte de lo ya visto los hace el sink (G-WPT-039).
+              2. Devuelve degradar(eventos).
     */
 
     /*
@@ -43,8 +36,9 @@ public class StreamDeFlota {
     Tipo      Del paquete, sin public: lo usa abrir, y la prueba lo llama directo.
     Hace      Devuelve eventos.onBackpressureLatest(): si el navegador no da abasto, se queda con
               el último y descarta los intermedios.
-    Sin decidir G-WPT-040: onBackpressureLatest descarta el último de todos, no el último de cada
-              vehículo. La otra opción es agrupar por vehicleId y quedarse con la última de cada
-              uno por segundo (sample de 1 s). Aquí va el punto de cambio.
+    Decidido  G-WPT-040: onBackpressureLatest, y no sample de 1 s, para entregar cada
+              actualización en menos de 1 s.
+    Ojo       Se queda con el último evento de todos, no con el último de cada vehículo: un cliente
+              muy lento puede saltarse vehículos. Lo corrige la recarga del snapshot.
     */
 }

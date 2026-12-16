@@ -26,8 +26,8 @@ class StreamDeFlotaTests {
 
     /*
     2 · conLastEventIdNoRepiteLoYaVisto   (criterio 6)
-    Ejecuta   abrir(5L) y publicar eventos hasta que el sink asigne ids del 1 al 7.
-    Comprueba Llegan solo el 6 y el 7.
+    Ejecuta   Publicar siete eventos (ids del 1 al 7) y después abrir(5L).
+    Comprueba Llegan el 6 y el 7, reenviados desde la ventana del sink, y ninguno ya visto.
     */
     @Test
     void conLastEventIdNoRepiteLoYaVisto() {}

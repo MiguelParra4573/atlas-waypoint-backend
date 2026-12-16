@@ -32,7 +32,7 @@ class SinkDeFlotaEnMemoriaTests {
 
     /*
     3 · unSuscriptorLentoNoFrenaAlPublicador   (criterio 3)
-    Prepara   Un suscriptor que no pide nada: StepVerifier.create(sink.suscribir(), 0), que
+    Prepara   Un suscriptor que no pide nada: StepVerifier.create(sink.suscribir(null), 0), que
               arranca con demanda cero.
     Ejecuta   Publicar mil eventos y medir con System.nanoTime().
     Comprueba publicar vuelve en milisegundos, sin bloquear, y otro suscriptor normal recibe los
@@ -47,4 +47,21 @@ class SinkDeFlotaEnMemoriaTests {
     */
     @Test
     void sinSuscriptoresNoFalla() {}
+
+    /*
+    5 · reconectarReenviaLoPublicadoEnLaVentana   (criterio 2, G-WPT-039)
+    Ejecuta   Publicar tres eventos sin nadie escuchando; luego suscribir(1L).
+    Comprueba Llegan el 2 y el 3, y después los que se publiquen.
+    */
+    @Test
+    void reconectarReenviaLoPublicadoEnLaVentana() {}
+
+    /*
+    6 · fueraDeLaVentanaNoSeReenvia   (G-WPT-039)
+    Prepara   new SinkDeFlotaEnMemoria(Duration.ofSeconds(1)).
+    Ejecuta   Publicar uno, esperar 2 s, suscribir(0L) y publicar otro.
+    Comprueba Llega solo el segundo.
+    */
+    @Test
+    void fueraDeLaVentanaNoSeReenvia() {}
 }

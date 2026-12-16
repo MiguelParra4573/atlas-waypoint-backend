@@ -9,9 +9,9 @@ Qué es     Adaptador de EventosDeFlota con un sink de Reactor: un repartidor en
 Declara    `@Component public class SinkDeFlotaEnMemoria implements EventosDeFlota`
 Orden      Dentro del cuerpo: 1 campos, 2 publicar, 3 suscribir.
 Terminaste SinkDeFlotaEnMemoriaTests pasa entera. Al terminar, borra este comentario.
-Concepto   Sink multicast "directBestEffort". Multicast: cada suscriptor recibe todos los eventos,
-           sin quitárselos a los demás. Best effort: si un suscriptor no puede recibir ahora, ese
-           evento se pierde solo para él, y los demás siguen. Por eso nunca frena a quien publica.
+Concepto   Sink "replay" con límite de tiempo. Cada suscriptor nuevo recibe primero los eventos
+           de los últimos 30 s y luego los que lleguen. El sink guarda esa ventana en memoria, y
+           cada suscriptor la lee a su ritmo: uno lento no frena a quien publica (G-WPT-039).
 Ojo        Es en memoria: con dos instancias del backend, cada navegador solo vería los eventos
            de la suya (V-WPT-12). El despliegue del MVP es de una instancia.
 */
@@ -19,10 +19,15 @@ Ojo        Es en memoria: con dos instancias del backend, cada navegador solo ve
 public class SinkDeFlotaEnMemoria {
 
     /*
-    1 · Campos
-    Campos    private final Sinks.Many<EventoDeFlota> sink =
-                  Sinks.many().multicast().directBestEffort();
+    1 · Campos y constructores
+    Campos    static final Duration VENTANA = Duration.ofSeconds(30);
+              private final Sinks.Many<EventoDeFlota> sink;
               private final AtomicLong ultimoId = new AtomicLong();
+    Hace      Dos constructores:
+              - @Autowired public SinkDeFlotaEnMemoria(): llama a this(VENTANA). Es el que usa
+                Spring; el @Autowired le dice cuál de los dos elegir.
+              - SinkDeFlotaEnMemoria(Duration ventana), del paquete: la prueba lo usa con 1 s
+                para no esperar 30. Crea sink = Sinks.many().replay().limit(ventana).
     */
 
     /*
@@ -39,7 +44,13 @@ public class SinkDeFlotaEnMemoria {
 
     /*
     3 · suscribir
-    Firma     @Override public Flux<EventoDeFlota> suscribir()
-    Hace      Devuelve sink.asFlux().
+    Firma     @Override public Flux<EventoDeFlota> suscribir(@Nullable Long ultimoId)
+    Hace      1. long desde: ultimoId si no es null; si es null, this.ultimoId.get(), el último
+                 publicado, para no reenviarle la ventana a quien no la pidió.
+              2. Devuelve sink.asFlux().filter(evento -> evento.id() > desde).
+    Por qué   El sink entrega primero la ventana de 30 s y luego lo nuevo; el filter deja solo lo
+              que el navegador todavía no vio.
+    Ojo       Un corte de más de 30 s pierde lo más viejo. El frontend recarga GET /fleet/snapshot
+              al reconectar tras un corte largo, o tras un reinicio del servidor (G-WPT-039).
     */
 }

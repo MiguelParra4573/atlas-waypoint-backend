@@ -5,10 +5,11 @@ import java.util.UUID;
 
 /**
  * El {@code data} de cada evento del stream. El id no va aquí: viaja en el campo {@code id} del
- * evento SSE, que es el que el navegador devuelve en {@code Last-Event-ID}. El contrato con el
- * frontend no está decidido (G-WPT-023).
+ * evento SSE, que es el que el navegador devuelve en {@code Last-Event-ID}. Contrato con el
+ * frontend decidido en G-WPT-023: lleva {@code schemaVersion}, como los mensajes de Kafka.
  */
-public record EventoDeFlotaResponse(String tipo, UUID vehicleId, Map<String, Object> datos) {
+public record EventoDeFlotaResponse(
+        int schemaVersion, String tipo, UUID vehicleId, Map<String, Object> datos) {
 
     /*
     ESQUELETO · EventoDeFlotaResponse
@@ -19,7 +20,7 @@ public record EventoDeFlotaResponse(String tipo, UUID vehicleId, Map<String, Obj
 
     1 · desde
     Firma     public static EventoDeFlotaResponse desde(EventoDeFlota evento)
-    Hace      tipo: evento.tipo().name(); vehicleId y datos tal cual.
+    Hace      schemaVersion: 1; tipo: evento.tipo().nombre(); vehicleId y datos tal cual.
     Por qué   Un controlador nunca devuelve una entidad de dominio: lo verifica ArchUnit.
     */
 }

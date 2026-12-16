@@ -73,4 +73,20 @@ class IngestaDeTelemetriaTests {
                 .expectError(IllegalStateException.class)
                 .verify();
     }
+
+    /*
+    ESQUELETO · pruebas de P11   (G-WPT-019)
+    Prepara   Mocks de UltimasPosiciones y EventosDeFlota, y el servicio con cuatro argumentos.
+    1 posicionNuevaSePublica: guardarSiEsMasNueva da true; se publica un evento POSICION.
+    2 posicionViejaNoSePublica: da false; ACEPTADA y nunca publicar.
+    3 duplicadaNoTocaRedis: historial da false; nunca guardarSiEsMasNueva.
+    */
+    @Test
+    void posicionNuevaSePublica() {}
+
+    @Test
+    void posicionViejaNoSePublica() {}
+
+    @Test
+    void duplicadaNoTocaRedis() {}
 }
