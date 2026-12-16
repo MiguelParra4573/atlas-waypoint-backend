@@ -1,36 +1,36 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.telemetry.application.SnapshotDeFlota;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · FleetSnapshotController
-Qué es     Controlador REST de P10: la foto de la flota para el mapa.
-Lo usan    La torre de control de la Fase 5, antes de abrir el stream de P11.
-Declara    `@RestController @RequestMapping("/fleet") public class FleetSnapshotController`
-Rutas      GET /fleet/snapshot  200 con el arreglo de últimas posiciones; 401 sin token;
-                                403 sin VER_OPERACION
-Orden      Dentro del cuerpo: 1 campo y constructor, 2 snapshot.
-Terminaste FleetSnapshotControllerTests pasa entera. Al terminar, borra este comentario.
-Ojo        La ruta no tiene regla en SecurityConfig: hasta que la agregues, denyAll la responde con
-           403 para todos.
-*/
 @RestController
 @RequestMapping("/fleet")
 public class FleetSnapshotController {
 
-    /*
-    1 · Campo y constructor
-    Campos    private final SnapshotDeFlota snapshot;
-    */
+    private final SnapshotDeFlota snapshot;
 
-    /*
-    2 · snapshot
-    Firma     @GetMapping("/snapshot") public Mono<List<UltimaPosicionResponse>> snapshot()
-    Hace      snapshot.snapshot() y convierte cada una con UltimaPosicionResponse.desde.
-    Pista     .map(lista -> lista.stream().map(UltimaPosicionResponse::desde).toList())
-    Ojo       Con @Operation y un @ApiResponse por cada código de Rutas, como UserController.
-    Por qué   Mono de lista y no Flux: el cliente quiere la foto entera de una vez, y el objetivo
-              de menos de 50 ms con 100 vehículos se mide sobre la respuesta completa.
-    */
+    public FleetSnapshotController(SnapshotDeFlota snapshot) {
+        this.snapshot = snapshot;
+    }
+
+    @GetMapping("/snapshot")
+    @Operation(
+            summary = "Snapshot de la flota",
+            description =
+                    "Devuelve la última posición de cada vehículo que publicó alguna vez, en un"
+                            + " arreglo. Un vehículo que nunca publicó no sale. Error si la base"
+                            + " falla.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
+    @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")
+    public Mono<List<UltimaPosicionResponse>> snapshot() {
+        return snapshot.snapshot()
+                .map(lista -> lista.stream().map(UltimaPosicionResponse::desde).toList());
+    }
 }

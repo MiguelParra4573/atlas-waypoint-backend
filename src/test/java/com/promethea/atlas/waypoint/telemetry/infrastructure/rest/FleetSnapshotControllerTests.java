@@ -1,62 +1,157 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · FleetSnapshotControllerTests
-Qué es     Prueba de integración de GET /fleet/snapshot, por HTTP, con Postgres y Redis reales.
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las cuatro pruebas pasan. Al terminar, borra este comentario.
-Igual a    UserControllerTests, en security.
-*/
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.RedisDePrueba;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.TokensDePrueba;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
+import com.promethea.atlas.waypoint.security.domain.Permission;
+import com.promethea.atlas.waypoint.telemetry.application.UltimaPosicion;
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import com.promethea.atlas.waypoint.telemetry.infrastructure.cache.UltimasPosicionesRedis;
+import com.promethea.atlas.waypoint.telemetry.infrastructure.persistence.PositionRepository;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/** GET /fleet/snapshot por HTTP, con Postgres y Redis reales. */
+@Import({TestcontainersConfiguration.class, RedisDePrueba.class})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
 class FleetSnapshotControllerTests {
 
-    /*
-    0 · Preparación común
-    Anota     @Import({TestcontainersConfiguration.class, RedisDePrueba.class}),
-              @SpringBootTest(webEnvironment = RANDOM_PORT) y @AutoConfigureWebTestClient.
-    Campos    @Autowired WebTestClient, TokensDePrueba, UltimasPosicionesRedis,
-              ReactiveStringRedisTemplate, DatabaseCleaner, VehicleRepository y PositionRepository.
-    @BeforeEach  limpiar la base y flushAll de Redis.
-    */
+    private static final OffsetDateTime BASE = OffsetDateTime.parse("2026-12-15T10:00:00Z");
 
-    /*
-    1 · sinTokenDa401SinDatos   (criterio 4, camino 1)
-    Ejecuta   GET /fleet/snapshot quitando el token por defecto, como en
-              AuthorizationMatrixTests.llamar.
-    Comprueba 401 y el cuerpo no tiene "vehicleId".
-    */
-    @Test
-    void sinTokenDa401SinDatos() {}
+    @Autowired WebTestClient client;
+    @Autowired TokensDePrueba tokens;
+    @Autowired UltimasPosicionesRedis cache;
+    @Autowired ReactiveStringRedisTemplate redis;
+    @Autowired DatabaseCleaner limpiador;
+    @Autowired VehicleRepository vehiculos;
+    @Autowired PositionRepository posiciones;
 
-    /*
-    2 · losTresRolesVenElMismoSnapshot   (criterio 5)
-    Prepara   Dos posiciones guardadas con guardarTodas.
-    Ejecuta   Tres GET con tokens.con(EnumSet.of(Permission.VER_OPERACION)): es el permiso que
-              comparten los tres roles.
-    Comprueba Los tres cuerpos son iguales y traen las dos posiciones.
-    */
-    @Test
-    void losTresRolesVenElMismoSnapshot() {}
+    @BeforeEach
+    void limpiar() {
+        limpiador.limpiar();
+        redis.execute(conexion -> conexion.serverCommands().flushAll()).blockLast();
+    }
 
-    /*
-    3 · redisVacioReconstruyeYLuegoVaRapido   (criterio 2, camino 3)
-    Prepara   Redis vacío; en Postgres, un vehículo con dos posiciones.
-    Ejecuta   Dos GET seguidos.
-    Comprueba Los dos devuelven la posición más nueva; después del primero, la clave
-              vehicle:{id}:last ya existe en Redis.
-    */
-    @Test
-    void redisVacioReconstruyeYLuegoVaRapido() {}
+    private static UltimaPosicion posicion(int minuto) {
+        return new UltimaPosicion(
+                UUID.randomUUID(),
+                BASE.plusMinutes(minuto),
+                new BigDecimal("4.710000"),
+                new BigDecimal("-74.070000"),
+                new BigDecimal("30.0"),
+                (short) 90);
+    }
 
-    /*
-    4 · cienVehiculosEnMenosDe50ms   (criterio 1)
-    Prepara   Cien posiciones con guardarTodas. Un GET de calentamiento, que no se mide: el
-              primero carga clases y conexiones.
-    Ejecuta   Diez GET, midiendo cada uno con System.nanoTime().
-    Comprueba La mediana es menor que 50 ms y cada respuesta trae cien.
-    Ojo       Mide la mediana y no el peor: una pausa del recolector de basura no es el snapshot.
-    */
+    private List<UltimaPosicionResponse> pedir(String token) {
+        return client.get()
+                .uri("/fleet/snapshot")
+                .headers(cabeceras -> cabeceras.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(UltimaPosicionResponse.class)
+                .returnResult()
+                .getResponseBody();
+    }
+
     @Test
-    void cienVehiculosEnMenosDe50ms() {}
+    void sinTokenDa401SinDatos() {
+        cache.guardarTodas(List.of(posicion(0))).block();
+
+        String cuerpo =
+                client.mutate()
+                        .defaultHeaders(cabeceras -> cabeceras.remove(HttpHeaders.AUTHORIZATION))
+                        .build()
+                        .get()
+                        .uri("/fleet/snapshot")
+                        .exchange()
+                        .expectStatus()
+                        .isUnauthorized()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody();
+
+        assertThat(cuerpo).doesNotContain("vehicleId");
+    }
+
+    @Test
+    void losTresRolesVenElMismoSnapshot() {
+        List<UltimaPosicion> guardadas = List.of(posicion(0), posicion(1));
+        cache.guardarTodas(guardadas).block();
+        List<UltimaPosicionResponse> esperadas =
+                guardadas.stream().map(UltimaPosicionResponse::desde).toList();
+
+        for (int vez = 0; vez < 3; vez++) {
+            assertThat(pedir(tokens.con(EnumSet.of(Permission.VER_OPERACION))))
+                    .containsExactlyInAnyOrderElementsOf(esperadas);
+        }
+    }
+
+    @Test
+    void redisVacioReconstruyeYLuegoVaRapido() {
+        VehicleRow vehiculo = vehiculos.save(VehicleRows.nueva("SNP001", "VAN", 1000)).block();
+        for (int minuto : new int[] {1, 7}) {
+            posiciones
+                    .save(
+                            Position.deTelemetria(
+                                    vehiculo.id(),
+                                    BASE.plusMinutes(minuto),
+                                    new BigDecimal("4.710000"),
+                                    new BigDecimal("-74.070000"),
+                                    new BigDecimal("30.0"),
+                                    (short) 90))
+                    .block();
+        }
+        String token = tokens.con(EnumSet.of(Permission.VER_OPERACION));
+
+        List<UltimaPosicionResponse> primera = pedir(token);
+
+        assertThat(redis.hasKey("vehicle:" + vehiculo.id() + ":last").block()).isTrue();
+        List<UltimaPosicionResponse> segunda = pedir(token);
+        for (List<UltimaPosicionResponse> respuesta : List.of(primera, segunda)) {
+            assertThat(respuesta).hasSize(1);
+            assertThat(respuesta.get(0).ts().toInstant())
+                    .isEqualTo(BASE.plusMinutes(7).toInstant());
+        }
+    }
+
+    @Test
+    void cienVehiculosEnMenosDe50ms() {
+        cache.guardarTodas(IntStream.range(0, 100).mapToObj(i -> posicion(i)).toList()).block();
+        String token = tokens.con(EnumSet.of(Permission.VER_OPERACION));
+        for (int vez = 0; vez < 5; vez++) {
+            pedir(token);
+        }
+
+        List<Long> tiempos = new ArrayList<>();
+        for (int vez = 0; vez < 10; vez++) {
+            long inicio = System.nanoTime();
+            assertThat(pedir(token)).hasSize(100);
+            tiempos.add((System.nanoTime() - inicio) / 1_000_000);
+        }
+
+        List<Long> ordenados = tiempos.stream().sorted().toList();
+        assertThat(ordenados.get(ordenados.size() / 2)).isLessThan(50L);
+    }
 }

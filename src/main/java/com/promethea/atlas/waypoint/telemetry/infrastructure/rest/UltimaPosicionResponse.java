@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.telemetry.application.UltimaPosicion;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -14,15 +15,13 @@ public record UltimaPosicionResponse(
         @Nullable BigDecimal speedKmh,
         @Nullable Short headingDeg) {
 
-    /*
-    ESQUELETO · UltimaPosicionResponse
-    Ya está    Los componentes.
-    Orden      1 desde.
-    Terminaste FleetSnapshotControllerTests pasa. Al terminar, borra este comentario.
-
-    1 · desde
-    Firma     public static UltimaPosicionResponse desde(UltimaPosicion posicion)
-    Hace      Copia los seis valores.
-    Por qué   El controlador no devuelve objetos de application ni de dominio: lo verifica ArchUnit.
-    */
+    public static UltimaPosicionResponse desde(UltimaPosicion posicion) {
+        return new UltimaPosicionResponse(
+                posicion.vehicleId(),
+                posicion.ts(),
+                posicion.lat(),
+                posicion.lon(),
+                posicion.speedKmh(),
+                posicion.headingDeg());
+    }
 }
