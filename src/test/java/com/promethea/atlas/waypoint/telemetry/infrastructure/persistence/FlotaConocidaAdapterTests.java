@@ -1,34 +1,46 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import reactor.test.StepVerifier;
 
-/*
-ESQUELETO · FlotaConocidaAdapterTests
-Qué es     Prueba de integración del adaptador con Postgres real.
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las dos pruebas pasan. Al terminar, borra este comentario.
-Igual a    RefreshTokenStoreAdapterTests, en security/infrastructure/persistence.
-*/
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
 class FlotaConocidaAdapterTests {
 
-    /*
-    0 · Preparación común
-    Anota     @Import(TestcontainersConfiguration.class) y @SpringBootTest.
-    Campos    @Autowired FlotaConocidaAdapter, VehicleRepository y DatabaseCleaner.
-    @BeforeEach  limpiador.limpiar() y guardar un vehículo.
-    */
+    @Autowired FlotaConocidaAdapter flota;
 
-    /*
-    1 · elVehiculoGuardadoExiste
-    Comprueba existe con su id da true.
-    */
-    @Test
-    void elVehiculoGuardadoExiste() {}
+    @Autowired VehicleRepository vehiculos;
 
-    /*
-    2 · unIdInventadoNoExiste   (camino de error 2)
-    Comprueba existe con UUID.randomUUID() da false, no vacío.
-    */
+    @Autowired DatabaseCleaner limpiador;
+
+    VehicleRow vehiculo;
+
+    @BeforeEach
+    void preparar() {
+        limpiador.limpiar();
+        vehiculo = vehiculos.save(VehicleRows.nueva("TEL001", "TRUCK", 5000)).block();
+    }
+
     @Test
-    void unIdInventadoNoExiste() {}
+    void elVehiculoGuardadoExiste() {
+        StepVerifier.create(flota.existe(Objects.requireNonNull(vehiculo.id())))
+                .expectNext(true)
+                .verifyComplete();
+    }
+
+    @Test
+    void unIdInventadoNoExiste() {
+        StepVerifier.create(flota.existe(UUID.randomUUID())).expectNext(false).verifyComplete();
+    }
 }

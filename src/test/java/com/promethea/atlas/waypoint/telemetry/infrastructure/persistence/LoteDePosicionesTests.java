@@ -1,51 +1,108 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.persistence;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · LoteDePosicionesTests
-Qué es     Prueba de integración de la escritura por lotes, con Postgres real.
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las cuatro pruebas pasan. Al terminar, borra este comentario.
-*/
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
 class LoteDePosicionesTests {
 
-    /*
-    0 · Preparación común
-    Anota     @Import(TestcontainersConfiguration.class) y @SpringBootTest.
-    Campos    @Autowired LoteDePosiciones, PositionRepository, VehicleRepository y DatabaseCleaner.
-    @BeforeEach  limpiar y guardar un vehículo: la tabla exige que vehicle_id exista.
-    */
+    private static final OffsetDateTime INICIO = OffsetDateTime.parse("2026-12-15T10:00:00Z");
 
-    /*
-    1 · guardaYDevuelveTrue
-    Comprueba guardar de una posición nueva da true, y positions.count() es 1.
-    */
-    @Test
-    void guardaYDevuelveTrue() {}
+    @Autowired LoteDePosiciones lote;
 
-    /*
-    2 · laMismaLecturaDosVecesQuedaUnaFila   (criterio 3)
-    Ejecuta   guardar la misma posición dos veces, una después de la otra.
-    Comprueba true la primera, false la segunda, y una sola fila.
-    */
-    @Test
-    void laMismaLecturaDosVecesQuedaUnaFila() {}
+    @Autowired PositionRepository posiciones;
 
-    /*
-    3 · unDuplicadoDentroDelLoteNoLoRompe
-    Ejecuta   Mono.zip de guardar con dos posiciones distintas y una repetida, a la vez, para que
-              caigan en el mismo lote.
-    Comprueba Dos true, un false y dos filas.
-    */
-    @Test
-    void unDuplicadoDentroDelLoteNoLoRompe() {}
+    @Autowired VehicleRepository vehiculos;
 
-    /*
-    4 · muchasPosicionesSeEscribenEnVariosLotes   (regla de lotes)
-    Ejecuta   Flux.range(0, 1200) con flatMap a guardar, cada una con su ts distinto.
-    Comprueba 1200 true y 1200 filas: con un lote de 500 hacen falta tres.
-    */
+    @Autowired DatabaseCleaner limpiador;
+
+    UUID vehiculo;
+
+    @BeforeEach
+    void preparar() {
+        limpiador.limpiar();
+        vehiculo =
+                Objects.requireNonNull(
+                        Objects.requireNonNull(
+                                        vehiculos
+                                                .save(VehicleRows.nueva("LOT001", "TRUCK", 5000))
+                                                .block())
+                                .id());
+    }
+
+    private Position posicion(int segundos) {
+        return Position.deTelemetria(
+                vehiculo,
+                INICIO.plusSeconds(segundos),
+                new BigDecimal("-12.05"),
+                new BigDecimal("-77.04"),
+                null,
+                null);
+    }
+
     @Test
-    void muchasPosicionesSeEscribenEnVariosLotes() {}
+    void guardaYDevuelveTrue() {
+        StepVerifier.create(lote.guardar(posicion(0))).expectNext(true).verifyComplete();
+
+        StepVerifier.create(posiciones.count()).expectNext(1L).verifyComplete();
+    }
+
+    @Test
+    void laMismaLecturaDosVecesQuedaUnaFila() {
+        StepVerifier.create(lote.guardar(posicion(0))).expectNext(true).verifyComplete();
+        StepVerifier.create(lote.guardar(posicion(0))).expectNext(false).verifyComplete();
+
+        StepVerifier.create(posiciones.count()).expectNext(1L).verifyComplete();
+    }
+
+    @Test
+    void unDuplicadoDentroDelLoteNoLoRompe() {
+        Mono<List<Boolean>> tres =
+                Mono.zip(
+                                lote.guardar(posicion(0)),
+                                lote.guardar(posicion(1)),
+                                lote.guardar(posicion(0)))
+                        .map(t -> List.of(t.getT1(), t.getT2(), t.getT3()));
+
+        StepVerifier.create(tres)
+                .assertNext(
+                        resultados -> {
+                            assertThat(resultados).filteredOn(nueva -> nueva).hasSize(2);
+                            assertThat(resultados).filteredOn(nueva -> !nueva).hasSize(1);
+                        })
+                .verifyComplete();
+        StepVerifier.create(posiciones.count()).expectNext(2L).verifyComplete();
+    }
+
+    @Test
+    void muchasPosicionesSeEscribenEnVariosLotes() {
+        Mono<List<Boolean>> todas =
+                Flux.range(0, 1200).flatMap(i -> lote.guardar(posicion(i)), 1200).collectList();
+
+        StepVerifier.create(todas)
+                .assertNext(resultados -> assertThat(resultados).hasSize(1200).containsOnly(true))
+                .expectComplete()
+                .verify(Duration.ofSeconds(30));
+        StepVerifier.create(posiciones.count()).expectNext(1200L).verifyComplete();
+    }
 }
