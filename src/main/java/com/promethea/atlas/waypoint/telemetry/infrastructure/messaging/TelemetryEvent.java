@@ -1,6 +1,10 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.messaging;
 
+import com.promethea.atlas.waypoint.telemetry.domain.MensajeInvalidoException;
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -21,23 +25,30 @@ public record TelemetryEvent(
     /** La única versión que esta ingesta entiende. */
     public static final int VERSION_SOPORTADA = 1;
 
-    /*
-    ESQUELETO · TelemetryEvent
-    Ya está    Los componentes y VERSION_SOPORTADA.
-    Orden      1 aPosicion.
-    Terminaste TelemetryEventTests pasa entera. Al terminar, borra este comentario.
+    public Position aPosicion() {
+        if (schemaVersion() == null || schemaVersion() != VERSION_SOPORTADA) {
+            throw new MensajeInvalidoException(
+                    "Versión de esquema no soportada: " + schemaVersion());
+        }
+        if (vehicleId() == null) {
+            throw new MensajeInvalidoException("Falta vehicleId");
+        }
+        if (ts() == null) {
+            throw new MensajeInvalidoException("Falta ts");
+        }
+        if (lat() == null) {
+            throw new MensajeInvalidoException("Falta lat");
+        }
+        if (lon() == null) {
+            throw new MensajeInvalidoException("Falta lon");
+        }
 
-    1 · aPosicion
-    Firma     public Position aPosicion()
-    Devuelve  La Position lista para guardar. MensajeInvalidoException si falta un campo
-              obligatorio o la versión no es VERSION_SOPORTADA.
-    Hace      1. Si schemaVersion no es VERSION_SOPORTADA, MensajeInvalidoException con la versión.
-              2. Si vehicleId, ts, lat o lon son nulos, MensajeInvalidoException con el campo.
-              3. Devuelve Position.deTelemetria con:
-                 - ts.atOffset(ZoneOffset.UTC);
-                 - BigDecimal.valueOf(lat) y BigDecimal.valueOf(lon);
-                 - speedKmh con BigDecimal.valueOf si no es nulo, o null;
-                 - headingDeg redondeado a Short con (short) Math.round(headingDeg), o null.
-    Ojo       La columna heading_deg es smallint: sin el redondeo, 359,6 se guardaría como 359.
-    */
+        return Position.deTelemetria(
+                vehicleId(),
+                ts().atOffset(ZoneOffset.UTC),
+                BigDecimal.valueOf(lat()),
+                BigDecimal.valueOf(lon()),
+                speedKmh() != null ? BigDecimal.valueOf(speedKmh()) : null,
+                headingDeg() != null ? (short) Math.round(headingDeg()) : null);
+    }
 }

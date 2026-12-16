@@ -1,53 +1,76 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
-import org.junit.jupiter.api.Test;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · IngestaDeTelemetriaTests
-Qué es     Prueba unitaria del caso de uso, con los dos puertos simulados.
-Corre con  `./mvnw test -Dtest=IngestaDeTelemetriaTests`
-Terminaste Las cuatro pruebas pasan. Al terminar, borra este comentario.
-Igual a    UserServiceTests, en security/application.
-*/
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import com.promethea.atlas.waypoint.telemetry.domain.VehiculoDesconocidoException;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
 class IngestaDeTelemetriaTests {
 
-    /*
-    0 · Preparación común
-    Campos    mock(FlotaConocida.class), mock(HistorialDePosiciones.class) y el servicio con new.
-              Una Position con Position.deTelemetria y valores fijos.
-    @BeforeEach  flota.existe(any()) devuelve Mono.just(true).
-    */
+    private final FlotaConocida flota = mock(FlotaConocida.class);
+    private final HistorialDePosiciones historial = mock(HistorialDePosiciones.class);
+    private final IngestaDeTelemetria ingesta = new IngestaDeTelemetria(flota, historial);
 
-    /*
-    1 · aceptaUnaLecturaNueva
-    Prepara   historial.guardar(any()) devuelve Mono.just(true).
-    Comprueba StepVerifier: expectNext(ACEPTADA) y verifyComplete().
-    */
-    @Test
-    void aceptaUnaLecturaNueva() {}
+    private final Position posicion =
+            Position.deTelemetria(
+                    UUID.randomUUID(),
+                    OffsetDateTime.parse("2026-12-15T10:00:00Z"),
+                    new BigDecimal("-12.05"),
+                    new BigDecimal("-77.04"),
+                    new BigDecimal("40"),
+                    (short) 90);
 
-    /*
-    2 · unDuplicadoNoEsUnError   (camino de error 3)
-    Prepara   historial.guardar devuelve Mono.just(false).
-    Comprueba expectNext(DUPLICADA).
-    */
-    @Test
-    void unDuplicadoNoEsUnError() {}
+    @BeforeEach
+    void preparar() {
+        when(flota.existe(any())).thenReturn(Mono.just(true));
+    }
 
-    /*
-    3 · vehiculoDesconocidoNoSeGuarda   (camino de error 2)
-    Prepara   flota.existe devuelve Mono.just(false).
-    Comprueba expectError(VehiculoDesconocidoException.class) y verify(historial, never())
-              .guardar(any()).
-    */
     @Test
-    void vehiculoDesconocidoNoSeGuarda() {}
+    void aceptaUnaLecturaNueva() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
 
-    /*
-    4 · siLaBaseFallaElErrorSale   (camino de error 5)
-    Prepara   historial.guardar devuelve Mono.error(new IllegalStateException("sin conexión")).
-    Comprueba expectError(IllegalStateException.class): es transitorio, y lo reintenta Kafka.
-    */
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+    }
+
     @Test
-    void siLaBaseFallaElErrorSale() {}
+    void unDuplicadoNoEsUnError() {
+        when(historial.guardar(any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.DUPLICADA)
+                .verifyComplete();
+    }
+
+    @Test
+    void vehiculoDesconocidoNoSeGuarda() {
+        when(flota.existe(any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectError(VehiculoDesconocidoException.class)
+                .verify();
+        verify(historial, never()).guardar(any());
+    }
+
+    @Test
+    void siLaBaseFallaElErrorSale() {
+        when(historial.guardar(any()))
+                .thenReturn(Mono.error(new IllegalStateException("sin conexión")));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectError(IllegalStateException.class)
+                .verify();
+    }
 }
