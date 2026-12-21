@@ -80,11 +80,20 @@ class UltimasPosicionesRedisTests {
         assertThat(restante).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(2));
     }
 
-    /*
-    ESQUELETO · unaMasViejaNoPisaLaGuardada   (P11, G-WPT-019)
-    Ejecuta   guardarSiEsMasNueva con ts 10:05, luego con ts 10:00 del mismo vehículo.
-    Comprueba La primera devuelve true, la segunda false, y todas() trae la de 10:05.
-    */
     @Test
-    void unaMasViejaNoPisaLaGuardada() {}
+    void unaMasViejaNoPisaLaGuardada() {
+        UltimaPosicion base = completa();
+        UltimaPosicion nueva =
+                new UltimaPosicion(
+                        base.vehicleId(),
+                        OffsetDateTime.parse("2026-12-15T10:05:00Z"),
+                        base.lat(),
+                        base.lon(),
+                        base.speedKmh(),
+                        base.headingDeg());
+
+        assertThat(adaptador.guardarSiEsMasNueva(nueva).block()).isTrue();
+        assertThat(adaptador.guardarSiEsMasNueva(base).block()).isFalse();
+        assertThat(adaptador.todas().collectList().block()).containsExactly(nueva);
+    }
 }
