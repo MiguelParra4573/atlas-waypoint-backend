@@ -68,6 +68,21 @@ class LoteDePosicionesTests {
     }
 
     @Test
+    void conMasDeSeisDecimalesSigueSiendoNueva() {
+        Position conNanos =
+                Position.deTelemetria(
+                        vehiculo,
+                        OffsetDateTime.parse("2026-12-15T10:00:00.1234567Z"),
+                        new BigDecimal("-12.05"),
+                        new BigDecimal("-77.04"),
+                        null,
+                        null);
+
+        StepVerifier.create(lote.guardar(conNanos)).expectNext(true).verifyComplete();
+        StepVerifier.create(lote.guardar(conNanos)).expectNext(false).verifyComplete();
+    }
+
+    @Test
     void laMismaLecturaDosVecesQuedaUnaFila() {
         StepVerifier.create(lote.guardar(posicion(0))).expectNext(true).verifyComplete();
         StepVerifier.create(lote.guardar(posicion(0))).expectNext(false).verifyComplete();
