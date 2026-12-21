@@ -43,6 +43,11 @@ public class TokensDePrueba {
         return firmar(permisos, Instant.now().plus(Duration.ofHours(1)));
     }
 
+    /** Un token con todos los permisos que vence dentro de esa duración. */
+    public String queVenceEn(Duration vigencia) {
+        return firmar(List.of(Permission.values()), Instant.now().plus(vigencia));
+    }
+
     /** Un token bien firmado que venció hace diez minutos. */
     public String vencido() {
         return firmar(List.of(Permission.values()), Instant.now().minus(Duration.ofMinutes(10)));

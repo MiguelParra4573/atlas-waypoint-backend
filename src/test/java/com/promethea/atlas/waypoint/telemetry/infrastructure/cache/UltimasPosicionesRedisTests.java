@@ -79,4 +79,21 @@ class UltimasPosicionesRedisTests {
                 redis.getExpire(UltimasPosicionesRedis.clave(posicion.vehicleId())).block();
         assertThat(restante).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(2));
     }
+
+    @Test
+    void unaMasViejaNoPisaLaGuardada() {
+        UltimaPosicion base = completa();
+        UltimaPosicion nueva =
+                new UltimaPosicion(
+                        base.vehicleId(),
+                        OffsetDateTime.parse("2026-12-15T10:05:00Z"),
+                        base.lat(),
+                        base.lon(),
+                        base.speedKmh(),
+                        base.headingDeg());
+
+        assertThat(adaptador.guardarSiEsMasNueva(nueva).block()).isTrue();
+        assertThat(adaptador.guardarSiEsMasNueva(base).block()).isFalse();
+        assertThat(adaptador.todas().collectList().block()).containsExactly(nueva);
+    }
 }
