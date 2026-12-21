@@ -1,12 +1,14 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import com.promethea.atlas.waypoint.telemetry.domain.TipoDeEventoDeFlota;
 import com.promethea.atlas.waypoint.telemetry.domain.VehiculoDesconocidoException;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -20,7 +22,10 @@ class IngestaDeTelemetriaTests {
 
     private final FlotaConocida flota = mock(FlotaConocida.class);
     private final HistorialDePosiciones historial = mock(HistorialDePosiciones.class);
-    private final IngestaDeTelemetria ingesta = new IngestaDeTelemetria(flota, historial);
+    private final UltimasPosiciones cache = mock(UltimasPosiciones.class);
+    private final EventosDeFlota eventos = mock(EventosDeFlota.class);
+    private final IngestaDeTelemetria ingesta =
+            new IngestaDeTelemetria(flota, historial, cache, eventos);
 
     private final Position posicion =
             Position.deTelemetria(
@@ -34,6 +39,7 @@ class IngestaDeTelemetriaTests {
     @BeforeEach
     void preparar() {
         when(flota.existe(any())).thenReturn(Mono.just(true));
+        when(cache.guardarSiEsMasNueva(any())).thenReturn(Mono.just(true));
     }
 
     @Test
@@ -74,19 +80,40 @@ class IngestaDeTelemetriaTests {
                 .verify();
     }
 
-    /*
-    ESQUELETO · pruebas de P11   (G-WPT-019)
-    Prepara   Mocks de UltimasPosiciones y EventosDeFlota, y el servicio con cuatro argumentos.
-    1 posicionNuevaSePublica: guardarSiEsMasNueva da true; se publica un evento POSICION.
-    2 posicionViejaNoSePublica: da false; ACEPTADA y nunca publicar.
-    3 duplicadaNoTocaRedis: historial da false; nunca guardarSiEsMasNueva.
-    */
     @Test
-    void posicionNuevaSePublica() {}
+    void posicionNuevaSePublica() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+        verify(eventos)
+                .publicar(
+                        argThat(
+                                evento ->
+                                        evento.tipo() == TipoDeEventoDeFlota.POSICION
+                                                && evento.vehicleId().equals(posicion.vehicleId())
+                                                && evento.datos().containsKey("lat")));
+    }
 
     @Test
-    void posicionViejaNoSePublica() {}
+    void posicionViejaNoSePublica() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
+        when(cache.guardarSiEsMasNueva(any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+        verify(eventos, never()).publicar(any());
+    }
 
     @Test
-    void duplicadaNoTocaRedis() {}
+    void duplicadaNoTocaRedis() {
+        when(historial.guardar(any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.DUPLICADA)
+                .verifyComplete();
+        verify(cache, never()).guardarSiEsMasNueva(any());
+    }
 }
