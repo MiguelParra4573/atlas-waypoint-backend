@@ -12,6 +12,7 @@ import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
 
+import com.promethea.atlas.waypoint.RedisDePrueba;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.security.domain.Permission;
@@ -33,6 +34,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.FluxExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.result.method.RequestMappingInfo;
 import org.springframework.web.reactive.result.method.annotation.RequestMappingHandlerMapping;
@@ -41,7 +43,7 @@ import org.springframework.web.reactive.result.method.annotation.RequestMappingH
  * Cada ruta de la API contra cada permiso. Los datos son inventados: lo que importa es si la
  * petición pasó la cadena de filtros, no lo que respondió el controlador.
  */
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, RedisDePrueba.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
 class AuthorizationMatrixTests {
@@ -99,7 +101,9 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/users/{id}/role", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/deactivate", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
-                new Regla(GET, "/users", GESTIONAR_USUARIOS));
+                new Regla(GET, "/users", GESTIONAR_USUARIOS),
+                new Regla(GET, "/fleet/snapshot", VER_OPERACION),
+                new Regla(GET, "/fleet/stream", VER_OPERACION));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -154,22 +158,24 @@ class AuthorizationMatrixTests {
 
     /** Devuelve el código HTTP de llamar a la ruta con ese token, o sin ninguno si es nulo. */
     private int llamar(Regla regla, @Nullable String token) {
-        return client.mutate()
-                .defaultHeaders(
-                        cabeceras -> {
-                            cabeceras.remove(HttpHeaders.AUTHORIZATION);
-                            if (token != null) {
-                                cabeceras.setBearerAuth(token);
-                            }
-                        })
-                .build()
-                .method(regla.metodo())
-                .uri(regla.ruta().replaceAll("\\{[^}]+}", ID))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{}")
-                .exchange()
-                .returnResult(Void.class)
-                .getStatus()
-                .value();
+        FluxExchangeResult<byte[]> resultado =
+                client.mutate()
+                        .defaultHeaders(
+                                cabeceras -> {
+                                    cabeceras.remove(HttpHeaders.AUTHORIZATION);
+                                    if (token != null) {
+                                        cabeceras.setBearerAuth(token);
+                                    }
+                                })
+                        .build()
+                        .method(regla.metodo())
+                        .uri(regla.ruta().replaceAll("\\{[^}]+}", ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue("{}")
+                        .exchange()
+                        .returnResult(byte[].class);
+        // Sin leer el cuerpo: el de /fleet/stream no termina. Cancelarlo cierra la conexión.
+        resultado.getResponseBody().subscribe().dispose();
+        return resultado.getStatus().value();
     }
 }

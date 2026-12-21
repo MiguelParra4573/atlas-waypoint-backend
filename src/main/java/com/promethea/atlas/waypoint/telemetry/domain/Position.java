@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.telemetry.domain;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
@@ -27,6 +28,12 @@ public record Position(
         @Nullable BigDecimal speedKmh,
         @Nullable Short headingDeg) {
 
+    /**
+     * Una lectura recién llegada de Kafka, todavía sin id ni hora de ingesta. El {@code ts} se
+     * recorta a microsegundos, la precisión de {@code timestamptz}: con más decimales Postgres lo
+     * redondea, la clave {@code (vehicleId, ts)} que devuelve el INSERT ya no coincide con la de la
+     * lectura y una posición nueva se tomaría por duplicada.
+     */
     public static Position deTelemetria(
             UUID vehicleId,
             OffsetDateTime ts,
@@ -34,7 +41,15 @@ public record Position(
             BigDecimal lon,
             @Nullable BigDecimal speedKmh,
             @Nullable Short headingDeg) {
-        return new Position(null, vehicleId, ts, null, lat, lon, speedKmh, headingDeg);
+        return new Position(
+                null,
+                vehicleId,
+                ts.truncatedTo(ChronoUnit.MICROS),
+                null,
+                lat,
+                lon,
+                speedKmh,
+                headingDeg);
     }
 
     /** Casi detenido: insumo de {@code LONG_STOP} y del KPI de tiempo detenido. */
