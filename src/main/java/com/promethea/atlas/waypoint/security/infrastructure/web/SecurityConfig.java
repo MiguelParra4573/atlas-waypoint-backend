@@ -55,15 +55,6 @@ public class SecurityConfig {
                 .build();
     }
 
-    /*
-    ESQUELETO · regla de /fleet/stream   (P11)
-    Hace      Agrega "/fleet/stream" a la lista de rutas GET que piden VER_OPERACION, junto a
-              "/geofences" y "/locations".
-    Por qué   El stream se autoriza igual que REST: el mismo token y la misma regla. Los tres roles
-              tienen VER_OPERACION, así que en el MVP lo abren todos y ven lo mismo.
-    Terminaste SecurityConfigTests y AuthorizationMatrixTests pasan con la fila nueva. Al terminar,
-              borra este comentario.
-    */
     private static void reglas(
             ServerHttpSecurity.AuthorizeExchangeSpec rutas, SecurityProperties properties) {
         rutas.pathMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh")
@@ -101,6 +92,8 @@ public class SecurityConfig {
                 .pathMatchers("/vehicles/**", "/drivers/**")
                 .hasAnyAuthority(Permission.GESTIONAR_FLOTA.name())
                 .pathMatchers(HttpMethod.GET, "/fleet/snapshot")
+                .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers(HttpMethod.GET, "/fleet/stream")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .anyExchange()
                 .denyAll();

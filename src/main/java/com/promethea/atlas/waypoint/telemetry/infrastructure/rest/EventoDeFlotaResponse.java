@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.telemetry.domain.EventoDeFlota;
 import java.util.Map;
 import java.util.UUID;
 
@@ -11,16 +12,8 @@ import java.util.UUID;
 public record EventoDeFlotaResponse(
         int schemaVersion, String tipo, UUID vehicleId, Map<String, Object> datos) {
 
-    /*
-    ESQUELETO · EventoDeFlotaResponse
-    Ya está    Los componentes.
-    Orden      1 desde.
-    Terminaste FleetStreamControllerTests.cadaEventoLlegaConSuId pasa. Al terminar, borra este
-               comentario.
-
-    1 · desde
-    Firma     public static EventoDeFlotaResponse desde(EventoDeFlota evento)
-    Hace      schemaVersion: 1; tipo: evento.tipo().nombre(); vehicleId y datos tal cual.
-    Por qué   Un controlador nunca devuelve una entidad de dominio: lo verifica ArchUnit.
-    */
+    public static EventoDeFlotaResponse desde(EventoDeFlota evento) {
+        return new EventoDeFlotaResponse(
+                1, evento.tipo().nombre(), evento.vehicleId(), evento.datos());
+    }
 }

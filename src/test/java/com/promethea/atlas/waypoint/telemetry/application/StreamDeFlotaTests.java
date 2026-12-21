@@ -1,43 +1,60 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
+import com.promethea.atlas.waypoint.telemetry.domain.EventoDeFlota;
+import com.promethea.atlas.waypoint.telemetry.domain.TipoDeEventoDeFlota;
+import com.promethea.atlas.waypoint.telemetry.infrastructure.messaging.SinkDeFlotaEnMemoria;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import reactor.test.StepVerifier;
 
-/*
-ESQUELETO · StreamDeFlotaTests
-Qué es     Prueba unitaria del caso de uso con un sink real en memoria, sin Spring.
-Corre con  `./mvnw test -Dtest=StreamDeFlotaTests`
-Terminaste Las tres pruebas pasan. Al terminar, borra este comentario.
-Igual a    SinkDeFlotaEnMemoriaTests, para StepVerifier con un Flux que no termina.
-*/
+/** El caso de uso con un sink real en memoria, sin Spring. */
 class StreamDeFlotaTests {
 
-    /*
-    0 · Preparación común
-    Campos    Un SinkDeFlotaEnMemoria con new y el StreamDeFlota con él.
-    */
+    private static final Duration TOPE = Duration.ofSeconds(5);
 
-    /*
-    1 · sinLastEventIdEntregaLoQueLlegaDesdeAhora   (etapa 3)
-    Ejecuta   Publicar un evento, abrir con null y publicar otro.
-    Comprueba Llega solo el segundo.
-    */
-    @Test
-    void sinLastEventIdEntregaLoQueLlegaDesdeAhora() {}
+    private final SinkDeFlotaEnMemoria sink = new SinkDeFlotaEnMemoria();
+    private final StreamDeFlota stream = new StreamDeFlota(sink);
 
-    /*
-    2 · conLastEventIdNoRepiteLoYaVisto   (criterio 6)
-    Ejecuta   Publicar siete eventos (ids del 1 al 7) y después abrir(5L).
-    Comprueba Llegan el 6 y el 7, reenviados desde la ventana del sink, y ninguno ya visto.
-    */
-    @Test
-    void conLastEventIdNoRepiteLoYaVisto() {}
+    private void publicar(int veces) {
+        for (int i = 0; i < veces; i++) {
+            sink.publicar(
+                    EventoDeFlota.nuevo(
+                            TipoDeEventoDeFlota.POSICION, UUID.randomUUID(), Map.of("lat", i)));
+        }
+    }
 
-    /*
-    3 · unClienteLentoRecibeElUltimo   (criterio 3)
-    Prepara   StepVerifier.create(stream.degradar(sink.suscribir()), 0): sin pedir nada.
-    Ejecuta   Publicar cinco eventos y después pedir uno con .thenRequest(1).
-    Comprueba Recibe el quinto, no el primero.
-    */
     @Test
-    void unClienteLentoRecibeElUltimo() {}
+    void sinLastEventIdEntregaLoQueLlegaDesdeAhora() {
+        publicar(1);
+
+        StepVerifier.create(stream.abrir(null))
+                .then(() -> publicar(1))
+                .expectNextMatches(evento -> evento.id() == 2)
+                .thenCancel()
+                .verify(TOPE);
+    }
+
+    @Test
+    void conLastEventIdNoRepiteLoYaVisto() {
+        publicar(7);
+
+        StepVerifier.create(stream.abrir(5L))
+                .expectNextMatches(evento -> evento.id() == 6)
+                .expectNextMatches(evento -> evento.id() == 7)
+                .expectNoEvent(Duration.ofMillis(200))
+                .thenCancel()
+                .verify(TOPE);
+    }
+
+    @Test
+    void unClienteLentoRecibeElUltimo() {
+        StepVerifier.create(stream.degradar(sink.suscribir(null)), 0)
+                .then(() -> publicar(5))
+                .thenRequest(1)
+                .expectNextMatches(evento -> evento.id() == 5)
+                .thenCancel()
+                .verify(TOPE);
+    }
 }
