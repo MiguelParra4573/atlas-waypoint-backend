@@ -34,6 +34,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.FluxExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.result.method.RequestMappingInfo;
 import org.springframework.web.reactive.result.method.annotation.RequestMappingHandlerMapping;
@@ -106,7 +107,8 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/users/{id}/deactivate", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
                 new Regla(GET, "/users", GESTIONAR_USUARIOS),
-                new Regla(GET, "/fleet/snapshot", VER_OPERACION));
+                new Regla(GET, "/fleet/snapshot", VER_OPERACION),
+                new Regla(GET, "/fleet/stream", VER_OPERACION));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -161,22 +163,24 @@ class AuthorizationMatrixTests {
 
     /** Devuelve el código HTTP de llamar a la ruta con ese token, o sin ninguno si es nulo. */
     private int llamar(Regla regla, @Nullable String token) {
-        return client.mutate()
-                .defaultHeaders(
-                        cabeceras -> {
-                            cabeceras.remove(HttpHeaders.AUTHORIZATION);
-                            if (token != null) {
-                                cabeceras.setBearerAuth(token);
-                            }
-                        })
-                .build()
-                .method(regla.metodo())
-                .uri(regla.ruta().replaceAll("\\{[^}]+}", ID))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue("{}")
-                .exchange()
-                .returnResult(Void.class)
-                .getStatus()
-                .value();
+        FluxExchangeResult<byte[]> resultado =
+                client.mutate()
+                        .defaultHeaders(
+                                cabeceras -> {
+                                    cabeceras.remove(HttpHeaders.AUTHORIZATION);
+                                    if (token != null) {
+                                        cabeceras.setBearerAuth(token);
+                                    }
+                                })
+                        .build()
+                        .method(regla.metodo())
+                        .uri(regla.ruta().replaceAll("\\{[^}]+}", ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue("{}")
+                        .exchange()
+                        .returnResult(byte[].class);
+        // Sin leer el cuerpo: el de /fleet/stream no termina. Cancelarlo cierra la conexión.
+        resultado.getResponseBody().subscribe().dispose();
+        return resultado.getStatus().value();
     }
 }

@@ -9,4 +9,6 @@ public interface UltimasPosiciones {
     Flux<UltimaPosicion> todas();
 
     Mono<Void> guardarTodas(List<UltimaPosicion> posiciones);
+
+    Mono<Boolean> guardarSiEsMasNueva(UltimaPosicion posicion);
 }
