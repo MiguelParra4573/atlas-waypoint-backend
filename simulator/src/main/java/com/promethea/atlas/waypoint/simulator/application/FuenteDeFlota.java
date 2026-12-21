@@ -5,9 +5,8 @@ import java.util.List;
 /**
  * Puerto de salida: de dónde salen los vehículos y sus rutas (etapa 2 de P08).
  *
- * <p>Sin adaptador: depende de G-WPT-033, que decide entre Postgres con un usuario de solo lectura,
- * la API REST del backend o un archivo. Hasta entonces la aplicación no arranca contra Kafka; las
- * pruebas usan una fuente escrita a mano.
+ * <p>Lo implementa FuenteDeFlotaPostgres, que lee la base del backend con un usuario de solo
+ * lectura (G-WPT-033, opción a). Las pruebas de la simulación usan una fuente escrita a mano.
  */
 public interface FuenteDeFlota {
 

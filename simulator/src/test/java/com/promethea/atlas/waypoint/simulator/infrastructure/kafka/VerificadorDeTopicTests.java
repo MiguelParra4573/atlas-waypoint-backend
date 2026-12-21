@@ -27,7 +27,7 @@ class VerificadorDeTopicTests {
 
     @Autowired KafkaAdmin admin;
 
-    /** No hay adaptador real (G-WPT-033), y Simulacion lo pide al arrancar Spring. */
+    /** La fuente real lee Postgres (G-WPT-033): aquí no hace falta. */
     @MockitoBean FuenteDeFlota fuente;
 
     @Test

@@ -11,6 +11,7 @@ import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,7 +74,8 @@ class PositionRepositoryTests {
                 .assertNext(
                         guardada -> {
                             assertThat(guardada.id()).isNotNull();
-                            assertThat(guardada.ts()).isEqualTo(tsDispositivo);
+                            assertThat(guardada.ts())
+                                    .isEqualTo(tsDispositivo.truncatedTo(ChronoUnit.MICROS));
                             assertThat(guardada.ingestedAt()).isAfter(tsDispositivo);
                         })
                 .verifyComplete();
