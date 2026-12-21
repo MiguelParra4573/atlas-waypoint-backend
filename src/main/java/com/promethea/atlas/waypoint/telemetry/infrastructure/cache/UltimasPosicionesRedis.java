@@ -3,15 +3,21 @@ package com.promethea.atlas.waypoint.telemetry.infrastructure.cache;
 import com.promethea.atlas.waypoint.telemetry.application.TelemetriaProperties;
 import com.promethea.atlas.waypoint.telemetry.application.UltimaPosicion;
 import com.promethea.atlas.waypoint.telemetry.application.UltimasPosiciones;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -19,44 +25,26 @@ import reactor.core.publisher.Mono;
 @Component
 public class UltimasPosicionesRedis implements UltimasPosiciones {
 
-    /*
-    1 · Campos y constructor
-    Campos    private final ReactiveStringRedisTemplate redis;  lo crea Spring Boot
-              private final Duration ttl;  de TelemetriaProperties.ttlUltimaPosicion()
-              private static final String PATRON = "vehicle:*:last";
-    */
+    private static final Logger log = LoggerFactory.getLogger(UltimasPosicionesRedis.class);
+    private static final String PATRON = "vehicle:*:last";
 
     private final ReactiveStringRedisTemplate redis;
     private final Duration ttl;
-    private static final String PATRON = "vehicle:*:last";
+    private final Counter errores;
 
     public UltimasPosicionesRedis(
-            ReactiveStringRedisTemplate redis, TelemetriaProperties properties) {
+            ReactiveStringRedisTemplate redis,
+            TelemetriaProperties properties,
+            MeterRegistry metricas) {
         this.redis = redis;
         this.ttl = properties.ttlUltimaPosicion();
+        this.errores = metricas.counter("telemetria.redis.errores");
     }
-
-    /*
-    2 · clave
-    Firma     static String clave(UUID vehicleId)
-    Devuelve  "vehicle:" + vehicleId + ":last".
-    */
 
     static String clave(UUID vehicleId) {
         return "vehicle:" + vehicleId + ":last";
     }
 
-    /*
-    3 · todas
-    Firma     @Override public Flux<UltimaPosicion> todas()
-    Hace      1. Flux<String> claves: redis.scan con ScanOptions.scanOptions().match(PATRON)
-                 .count(500).build().
-              2. Por cada clave, Map<Object, Object> campos: redis.opsForHash().entries(clave)
-                 .collectMap(Map.Entry::getKey, Map.Entry::getValue).
-              3. Si campos viene vacío (la clave venció entre el scan y la lectura), se salta.
-              4. Arma la UltimaPosicion con desdeCampos; el vehicleId sale de la clave.
-    Ojo       Nunca KEYS: recorre todo Redis de una vez y lo bloquea para todos. SCAN va por partes.
-    */
     @Override
     public Flux<UltimaPosicion> todas() {
         return redis.scan(ScanOptions.scanOptions().match(PATRON).count(500).build())
@@ -77,38 +65,52 @@ public class UltimasPosicionesRedis implements UltimasPosiciones {
                                                                 campos)));
     }
 
-    /*
-    4 · guardarTodas
-    Firma     @Override public Mono<Void> guardarTodas(List<UltimaPosicion> posiciones)
-    Hace      Por cada posición: redis.opsForHash().putAll(clave, aCampos(posicion)), después
-              redis.expire(clave, ttl). Termina cuando terminaron todas.
-    Pista     Flux.fromIterable(posiciones).flatMap(p -> putAll(clave de p, aCampos(p))
-                  .then(redis.expire(clave de p, ttl))).then()
-    Ojo       Sin el expire la clave no vence nunca, y el vehículo seguiría en el mapa aunque deje
-              de publicar: NO_SIGNAL no dispararía.
-    */
     @Override
     public Mono<Void> guardarTodas(List<UltimaPosicion> posiciones) {
-        return Flux.fromIterable(posiciones)
-                .flatMap(
-                        posicion ->
-                                redis.opsForHash()
-                                        .putAll(clave(posicion.vehicleId()), aCampos(posicion))
-                                        .then(redis.expire(clave(posicion.vehicleId()), ttl)))
-                .then();
+        return Flux.fromIterable(posiciones).concatMap(this::guardarSiEsMasNueva).then();
     }
 
-    /*
-    5 · aCampos y desdeCampos
-    Firma     static Map<String, String> aCampos(UltimaPosicion posicion)
-              static UltimaPosicion desdeCampos(UUID vehicleId, Map<Object, Object> campos)
-    Hace      aCampos: ts con toString(), lat y lon con toPlainString(); speedKmh y headingDeg solo
-              si no son nulos. desdeCampos: lo inverso, con OffsetDateTime.parse y new BigDecimal.
-    */
+    private static final String LUA =
+            """
+            local actual = redis.call('HGET', KEYS[1], 'epochMs')
+            if actual and tonumber(actual) >= tonumber(ARGV[1]) then return 0 end
+            redis.call('DEL', KEYS[1])
+            redis.call('HSET', KEYS[1], unpack(ARGV, 3))
+            redis.call('PEXPIRE', KEYS[1], ARGV[2])
+            return 1
+            """;
+
+    static final RedisScript<Long> SI_ES_MAS_NUEVA = RedisScript.of(LUA, Long.class);
+
+    @Override
+    public Mono<Boolean> guardarSiEsMasNueva(UltimaPosicion posicion) {
+        Map<String, String> campos = aCampos(posicion);
+        var args = new ArrayList<String>();
+        args.add(campos.get("epochMs"));
+        args.add(String.valueOf(ttl.toMillis()));
+        campos.forEach(
+                (campo, valor) -> {
+                    args.add(campo);
+                    args.add(valor);
+                });
+        return redis.execute(SI_ES_MAS_NUEVA, List.of(clave(posicion.vehicleId())), args)
+                .next()
+                .map(resultado -> resultado == 1L)
+                .onErrorResume(
+                        error -> {
+                            log.warn(
+                                    "Redis falló al guardar la posición de {}",
+                                    posicion.vehicleId(),
+                                    error);
+                            errores.increment();
+                            return Mono.just(true);
+                        });
+    }
 
     static Map<String, String> aCampos(UltimaPosicion posicion) {
         var campos = new HashMap<String, String>();
         campos.put("ts", posicion.ts().toString());
+        campos.put("epochMs", String.valueOf(posicion.ts().toInstant().toEpochMilli()));
         campos.put("lat", posicion.lat().toPlainString());
         campos.put("lon", posicion.lon().toPlainString());
         if (posicion.speedKmh() != null) {
