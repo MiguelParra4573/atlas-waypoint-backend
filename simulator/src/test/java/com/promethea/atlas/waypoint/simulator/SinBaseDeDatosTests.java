@@ -6,14 +6,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.util.ClassUtils;
 
 /**
- * El simulador no puede escribir en Postgres ni en Redis (P08, criterio 6): ni siquiera tiene los
- * drivers. Si alguien agrega una de esas dependencias al pom, esta prueba lo detiene.
+ * El simulador no escribe en Postgres ni en Redis (P08, criterio 6). De Postgres solo lee la flota
+ * por JDBC, con un usuario de solo lectura y la conexión read-only (G-WPT-033, opción a; lo prueba
+ * FuenteDeFlotaPostgresTests). Si alguien agrega el driver reactivo o el de Redis, esta prueba lo
+ * detiene.
  */
 class SinBaseDeDatosTests {
 
     @Test
-    void noHayDriversDeBaseNiDeRedis() {
-        assertThat(ClassUtils.isPresent("org.postgresql.Driver", null)).isFalse();
+    void noHayDriverReactivoNiDeRedis() {
         assertThat(ClassUtils.isPresent("io.r2dbc.postgresql.PostgresqlConnectionFactory", null))
                 .isFalse();
         assertThat(ClassUtils.isPresent("io.lettuce.core.RedisClient", null)).isFalse();
