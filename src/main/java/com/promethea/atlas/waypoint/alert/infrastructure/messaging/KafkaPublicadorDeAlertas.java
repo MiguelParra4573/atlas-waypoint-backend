@@ -1,42 +1,45 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.messaging;
 
+import com.promethea.atlas.waypoint.alert.application.AlertasProperties;
+import com.promethea.atlas.waypoint.alert.application.PublicadorDeAlertas;
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
+import tools.jackson.databind.json.JsonMapper;
 
-/*
-ESQUELETO · KafkaPublicadorDeAlertas
-Qué es     Adaptador de PublicadorDeAlertas: manda cada alerta nueva al topic alerts.events
-           (etapa 7 de P14).
-Declara    `@Component public class KafkaPublicadorDeAlertas implements PublicadorDeAlertas`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 publicar.
-Terminaste KafkaPublicadorDeAlertasTests pasa entera. Al terminar, borra este comentario.
-Contrato   El mensaje es el JSON de contracts/events/alert/alerts.events.v1.json: schemaVersion,
-           alertId, vehicleId, type, severity, triggeredAt y deliveryId (nulo si no es
-           DELIVERY_DELAYED).
-*/
+/**
+ * Adaptador de {@link PublicadorDeAlertas}: manda cada alerta nueva a {@code alerts.events}. La
+ * clave es el {@code vehicleId}, para conservar el orden por vehículo.
+ *
+ * <p>Sin decidir G-WPT-046: si el envío falla, la alerta ya está guardada y no se vuelve a
+ * publicar. G-WPT-022: hoy ningún proceso lee este topic.
+ */
 @Component
-public class KafkaPublicadorDeAlertas {
+public class KafkaPublicadorDeAlertas implements PublicadorDeAlertas {
 
-    /*
-    1 · Campos y constructor
-    Campos    private final KafkaTemplate<String, String> kafka, ObjectMapper json (o JsonMapper,
-              según lo que declare Spring Boot 4) y AlertasProperties propiedades.
-    */
+    private final KafkaTemplate<String, String> kafka;
+    private final JsonMapper json;
+    private final AlertasProperties propiedades;
 
-    /*
-    2 · publicar
-    Firma     @Override public Mono<Void> publicar(Alert alerta)
-    Tipo      Método reactivo que envuelve una llamada con futuro: KafkaTemplate no es reactivo.
-    Hace      1. String cuerpo: el JSON del contrato, con schemaVersion en 1.
-              2. kafka.send(propiedades.topic(), alerta.vehicleId().toString(), cuerpo).
-              3. Convierte el futuro en Mono y descarta el resultado.
-    Operadores
-      Mono.fromFuture(() -> kafka.send(...))
-          Mono.fromFuture espera un CompletableFuture. Con el supplier el envío se hace al
-          suscribirse y no antes.
-      .then()
-          Vacío cuando Kafka confirmó; el error tal cual si falló.
-    Ojo       La clave es el vehicleId: conserva el orden de los mensajes por vehículo.
-    Sin decidir G-WPT-046: si el envío falla, la alerta ya está guardada y no se vuelve a publicar.
-              G-WPT-022: hoy ningún proceso lee este topic.
-    */
+    public KafkaPublicadorDeAlertas(
+            KafkaTemplate<String, String> kafka, JsonMapper json, AlertasProperties propiedades) {
+        this.kafka = kafka;
+        this.json = json;
+        this.propiedades = propiedades;
+    }
+
+    @Override
+    public Mono<Void> publicar(Alert alerta) {
+        return Mono.fromCallable(() -> json.writeValueAsString(AlertaCreadaEvent.de(alerta)))
+                .flatMap(
+                        cuerpo ->
+                                Mono.fromFuture(
+                                        () ->
+                                                kafka.send(
+                                                        propiedades.topic(),
+                                                        alerta.vehicleId().toString(),
+                                                        cuerpo)))
+                .then();
+    }
 }

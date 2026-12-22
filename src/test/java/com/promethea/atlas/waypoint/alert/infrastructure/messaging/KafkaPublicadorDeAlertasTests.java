@@ -1,38 +1,125 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.messaging;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
-/*
-ESQUELETO · KafkaPublicadorDeAlertasTests
-Qué es     Prueba de integración con Kafka embebido: publica una alerta y la lee del topic.
-Corre con  `./mvnw verify`, con Podman encendido por Postgres. Kafka va embebido, nunca en
-           Testcontainers.
-Terminaste Las dos pruebas pasan. Al terminar, borra este comentario.
-Igual a    TelemetriaConsumerTests, en telemetry/infrastructure/messaging.
-*/
+import com.promethea.atlas.waypoint.KafkaDePrueba;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
+import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.core.ConsumerFactory;
+import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Publica una alerta en un Kafka embebido y la lee del topic. */
+@Import({
+    TestcontainersConfiguration.class,
+    KafkaDePrueba.class,
+    KafkaPublicadorDeAlertasTests.Topics.class
+})
+@SpringBootTest
 class KafkaPublicadorDeAlertasTests {
 
-    /*
-    0 · Preparación común
-    Anota     @Import({TestcontainersConfiguration.class, KafkaDePrueba.class}) y @SpringBootTest.
-    Campos    @Autowired KafkaPublicadorDeAlertas, KafkaAdmin y ConsumerFactory<String, String>.
-    @BeforeEach  Crea alerts.events con 6 particiones.
-    */
+    private static final Duration LIMITE = Duration.ofSeconds(20);
 
-    /*
-    1 · publicaConLaClaveVehicleId   (criterio 1)
-    Ejecuta   publicar con una Alert de SPEEDING.
-    Comprueba El registro leído tiene como clave el vehicleId.
-    */
-    @Test
-    void publicaConLaClaveVehicleId() {}
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Topics {
 
-    /*
-    2 · elCuerpoCumpleElContrato
-    Ejecuta   publicar con una Alert de DELIVERY_DELAYED y otra de SPEEDING.
-    Comprueba Los dos JSON tienen schemaVersion 1 y los siete campos de
-              contracts/events/alert/alerts.events.v1.json; deliveryId es nulo en el segundo.
-    */
+        @Bean
+        NewTopic alertas() {
+            return TopicBuilder.name("alerts.events").partitions(6).build();
+        }
+    }
+
+    @Autowired KafkaPublicadorDeAlertas publicador;
+
+    @Autowired ConsumerFactory<String, String> consumidores;
+
+    @Autowired JsonMapper json;
+
+    private static Alert guardada(UUID vehicleId, AlertType tipo, UUID deliveryId) {
+        OffsetDateTime ahora = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+        return new Alert(
+                UUID.randomUUID(),
+                vehicleId,
+                deliveryId,
+                tipo,
+                AlertSeverity.HIGH,
+                AlertStatus.ACTIVE,
+                ahora,
+                ahora,
+                null,
+                null,
+                null);
+    }
+
+    /* Lee alerts.events desde el principio hasta encontrar el registro de ese vehículo. */
+    private ConsumerRecord<String, String> leer(UUID vehicleId) {
+        List<ConsumerRecord<String, String>> encontrados = new ArrayList<>();
+        try (Consumer<String, String> consumidor =
+                consumidores.createConsumer("alertas-" + UUID.randomUUID(), null)) {
+            consumidor.subscribe(List.of("alerts.events"));
+            await().atMost(LIMITE)
+                    .untilAsserted(
+                            () -> {
+                                for (ConsumerRecord<String, String> registro :
+                                        consumidor.poll(Duration.ofMillis(500))) {
+                                    if (vehicleId.toString().equals(registro.key())) {
+                                        encontrados.add(registro);
+                                    }
+                                }
+                                assertThat(encontrados).isNotEmpty();
+                            });
+        }
+        return encontrados.get(0);
+    }
+
     @Test
-    void elCuerpoCumpleElContrato() {}
+    void publicaConLaClaveVehicleId() {
+        UUID vehicleId = UUID.randomUUID();
+
+        StepVerifier.create(publicador.publicar(guardada(vehicleId, AlertType.SPEEDING, null)))
+                .verifyComplete();
+
+        assertThat(leer(vehicleId).key()).isEqualTo(vehicleId.toString());
+    }
+
+    @Test
+    void elCuerpoCumpleElContrato() {
+        UUID conEntrega = UUID.randomUUID();
+        UUID sinEntrega = UUID.randomUUID();
+        UUID entrega = UUID.randomUUID();
+
+        StepVerifier.create(
+                        publicador.publicar(
+                                guardada(conEntrega, AlertType.DELIVERY_DELAYED, entrega)))
+                .verifyComplete();
+        StepVerifier.create(publicador.publicar(guardada(sinEntrega, AlertType.SPEEDING, null)))
+                .verifyComplete();
+
+        var primero = json.readTree(leer(conEntrega).value());
+        var segundo = json.readTree(leer(sinEntrega).value());
+        assertThat(primero.get("schemaVersion").asInt()).isEqualTo(1);
+        assertThat(primero.get("deliveryId").asString()).isEqualTo(entrega.toString());
+        assertThat(segundo.get("schemaVersion").asInt()).isEqualTo(1);
+        assertThat(segundo.get("deliveryId").isNull()).isTrue();
+        assertThat(segundo.size()).isEqualTo(7);
+    }
 }
