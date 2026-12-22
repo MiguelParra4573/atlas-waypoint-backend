@@ -38,7 +38,7 @@ class RoleControllerTests {
     }
 
     @Test
-    void permisosDevuelveLosSiete() {
+    void permisosDevuelveLosOcho() {
         client.get()
                 .uri("/permissions")
                 .exchange()
@@ -46,7 +46,7 @@ class RoleControllerTests {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.length()")
-                .isEqualTo(7);
+                .isEqualTo(8);
     }
 
     @Test

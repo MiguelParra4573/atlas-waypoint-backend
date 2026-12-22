@@ -1,0 +1,61 @@
+# P18: reglas de alerta editables. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 012-01-alert-rule-config
+      author: miguel
+      comment: P18. Un registro por tipo de alerta con su activacion, severidad y parametros. Sembrado con los valores de waypoint.alertas.* de application.properties.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE alert_rule_config (
+                type varchar(20) NOT NULL,
+                enabled boolean NOT NULL DEFAULT true,
+                severity varchar(10) NOT NULL,
+                lecturas_de_exceso integer,
+                parada_minima_s integer,
+                limite_global_kmh integer,
+                sin_senal_s integer,
+                updated_at timestamp with time zone NOT NULL DEFAULT now(),
+                updated_by uuid,
+                CONSTRAINT pk_alert_rule_config PRIMARY KEY (type),
+                CONSTRAINT fk_alert_rule_config_updated_by FOREIGN KEY (updated_by) REFERENCES app_user (id),
+                CONSTRAINT ck_alert_rule_config_type
+                  CHECK (type IN ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED')),
+                CONSTRAINT ck_alert_rule_config_severity CHECK (severity IN ('LOW','MEDIUM','HIGH')),
+                CONSTRAINT ck_alert_rule_config_lecturas
+                  CHECK (lecturas_de_exceso IS NULL OR lecturas_de_exceso BETWEEN 1 AND 20),
+                CONSTRAINT ck_alert_rule_config_parada
+                  CHECK (parada_minima_s IS NULL OR parada_minima_s BETWEEN 30 AND 7200),
+                CONSTRAINT ck_alert_rule_config_limite
+                  CHECK (limite_global_kmh IS NULL OR limite_global_kmh BETWEEN 5 AND 200),
+                CONSTRAINT ck_alert_rule_config_sin_senal
+                  CHECK (sin_senal_s IS NULL OR sin_senal_s BETWEEN 15 AND 3600)
+              );
+              INSERT INTO alert_rule_config
+                (type, enabled, severity, lecturas_de_exceso, parada_minima_s, limite_global_kmh, sin_senal_s)
+              VALUES
+                ('SPEEDING', true, 'MEDIUM', 3, NULL, 90, NULL),
+                ('GEOFENCE_EXIT', true, 'MEDIUM', NULL, NULL, NULL, NULL),
+                ('LONG_STOP', true, 'MEDIUM', NULL, 120, NULL, NULL),
+                ('NO_SIGNAL', true, 'MEDIUM', NULL, NULL, NULL, 60),
+                ('DELIVERY_DELAYED', true, 'MEDIUM', NULL, NULL, NULL, NULL);
+      rollback:
+        - sql:
+            sql: DROP TABLE alert_rule_config;
+
+  - changeSet:
+      id: 012-02-permiso-gestionar-alertas
+      author: miguel
+      comment: P18. Quien edita las reglas de alerta. Coincide con el enum security.domain.Permission.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO permission (code, description) VALUES
+                ('GESTIONAR_ALERTAS', 'Gestionar las reglas de alerta');
+              INSERT INTO role_permission (role_code, permission_code) VALUES
+                ('ADMIN', 'GESTIONAR_ALERTAS');
+      rollback:
+        - sql:
+            sql: |
+              DELETE FROM role_permission WHERE permission_code = 'GESTIONAR_ALERTAS';
+              DELETE FROM permission WHERE code = 'GESTIONAR_ALERTAS';

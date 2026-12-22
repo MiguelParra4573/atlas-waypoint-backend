@@ -28,7 +28,9 @@ public enum Permission {
     /** Gestionar geocercas y puntos de entrega (G-WPT-017). */
     GESTIONAR_GEOCERCAS,
     /** Confirmar una entrega como entregada (G-WPT-017); la usará P13. */
-    CONFIRMAR_ENTREGAS;
+    CONFIRMAR_ENTREGAS,
+    /** Editar las reglas de alerta: activación, severidad y umbrales (P18). */
+    GESTIONAR_ALERTAS;
 
     public static Permission desde(String codigo) {
         return Arrays.stream(values())

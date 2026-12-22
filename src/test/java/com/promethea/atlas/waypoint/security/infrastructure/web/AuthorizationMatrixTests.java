@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.security.infrastructure.web;
 
 import static com.promethea.atlas.waypoint.security.domain.Permission.CONFIRMAR_ENTREGAS;
+import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_ALERTAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_ENTREGAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_FLOTA;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_GEOCERCAS;
@@ -116,6 +117,8 @@ class AuthorizationMatrixTests {
                 new Regla(GET, "/fleet/snapshot", VER_OPERACION),
                 new Regla(GET, "/fleet/stream", VER_OPERACION),
                 new Regla(GET, "/alerts", VER_OPERACION),
+                new Regla(GET, "/alert-rules", GESTIONAR_ALERTAS),
+                new Regla(PUT, "/alert-rules/{type}", GESTIONAR_ALERTAS),
                 new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS));
     }
 
