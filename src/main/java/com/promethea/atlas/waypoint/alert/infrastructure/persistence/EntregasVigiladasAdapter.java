@@ -1,38 +1,59 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.alert.application.EntregaVigilada;
+import com.promethea.atlas.waypoint.alert.application.EntregasVigiladas;
+import com.promethea.atlas.waypoint.alert.domain.PuntoDeEntrega;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · EntregasVigiladasAdapter
-Qué es     Adaptador de EntregasVigiladas: dos consultas sobre delivery y location.
-Declara    `@Component public class EntregasVigiladasAdapter implements EntregasVigiladas`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 activaDe, 3 puntosActivos.
-Terminaste EntregasVigiladasAdapterTests pasa entera. Al terminar, borra este comentario.
-Por qué    SQL directo y no las clases de delivery: alert no puede importar su dominio
-           (ArquitecturaTests), y solo hacen falta cuatro columnas. Igual que FlotaConocidaAdapter.
-*/
+/**
+ * Adaptador de {@link EntregasVigiladas}: dos consultas sobre {@code delivery} y {@code location}.
+ * SQL directo y no las clases de delivery, porque alert no puede importar su dominio
+ * (ArquitecturaTests) y solo hacen falta cuatro columnas.
+ */
 @Component
-public class EntregasVigiladasAdapter {
+public class EntregasVigiladasAdapter implements EntregasVigiladas {
 
-    /*
-    1 · Campos y constructor
-    Campos    private final DatabaseClient db;
-    */
+    private final DatabaseClient db;
 
-    /*
-    2 · activaDe
-    Firma     @Override public Mono<EntregaVigilada> activaDe(UUID vehicleId)
-    Hace      1. SELECT id, planned_end, status FROM delivery WHERE vehicle_id = :vehiculo AND
-                 status IN ('IN_TRANSIT', 'DELAYED') ORDER BY planned_end LIMIT 1.
-              2. Con la fila: new EntregaVigilada(id, planned_end, "DELIVERED".equals(status)).
-    Pista     fila.get("planned_end", OffsetDateTime.class); .one() para una sola fila.
-    */
+    public EntregasVigiladasAdapter(DatabaseClient db) {
+        this.db = db;
+    }
 
-    /*
-    3 · puntosActivos
-    Firma     @Override public Flux<PuntoDeEntrega> puntosActivos()
-    Hace      SELECT lat, lon, radius_m FROM location WHERE active, y cada fila a
-              new PuntoDeEntrega(new PuntoGeo(lat, lon), radius_m).
-    Pista     lat y lon son numeric: léelos como BigDecimal y usa doubleValue().
-    */
+    @Override
+    public Mono<EntregaVigilada> activaDe(UUID vehicleId) {
+        return db.sql(
+                        """
+                        SELECT id, planned_end, status FROM delivery
+                        WHERE vehicle_id = :vehiculo AND status IN ('IN_TRANSIT', 'DELAYED')
+                        ORDER BY planned_end LIMIT 1
+                        """)
+                .bind("vehiculo", vehicleId)
+                .map(
+                        fila ->
+                                new EntregaVigilada(
+                                        fila.get("id", UUID.class),
+                                        fila.get("planned_end", OffsetDateTime.class),
+                                        "DELIVERED".equals(fila.get("status", String.class))))
+                .one();
+    }
+
+    @Override
+    public Flux<PuntoDeEntrega> puntosActivos() {
+        return db.sql("SELECT lat, lon, radius_m FROM location WHERE active")
+                .map(
+                        fila ->
+                                new PuntoDeEntrega(
+                                        new PuntoGeo(
+                                                fila.get("lat", BigDecimal.class).doubleValue(),
+                                                fila.get("lon", BigDecimal.class).doubleValue()),
+                                        fila.get("radius_m", Integer.class)))
+                .all();
+    }
 }
