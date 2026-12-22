@@ -1,27 +1,25 @@
 package com.promethea.atlas.waypoint.common.observabilidad;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/*
-ESQUELETO · CorrelationIdTests
-Qué es     Prueba unitaria de la validación del correlationId, sin Spring.
-Corre con  `./mvnw test -Dtest=CorrelationIdTests`
-Terminaste Las dos pruebas pasan. Al terminar, borra este comentario.
-*/
+/** Validación del correlationId, sin Spring. */
 class CorrelationIdTests {
 
-    /*
-    1 · unUuidEsValido
-    Comprueba esValido(UUID.randomUUID().toString()) y esValido("pedido-42") son true.
-    */
     @Test
-    void unUuidEsValido() {}
+    void unUuidEsValido() {
+        assertThat(CorrelationId.esValido(UUID.randomUUID().toString())).isTrue();
+        assertThat(CorrelationId.esValido("pedido-42")).isTrue();
+    }
 
-    /*
-    2 · rechazaLoQuePodriaEnsuciarElLog
-    Comprueba false con null, con "", con 65 letras ("a".repeat(65)), con "a\nINFO falso" y con
-              "id con espacios".
-    */
     @Test
-    void rechazaLoQuePodriaEnsuciarElLog() {}
+    void rechazaLoQuePodriaEnsuciarElLog() {
+        assertThat(CorrelationId.esValido(null)).isFalse();
+        assertThat(CorrelationId.esValido("")).isFalse();
+        assertThat(CorrelationId.esValido("a".repeat(65))).isFalse();
+        assertThat(CorrelationId.esValido("a\nINFO falso")).isFalse();
+        assertThat(CorrelationId.esValido("id con espacios")).isFalse();
+    }
 }

@@ -1,8 +1,9 @@
 package com.promethea.atlas.waypoint.common.observabilidad;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * El identificador que sigue a una petición, o a una posición, por todos los logs (P17, regla 4).
- * Los nombres están escritos; falta la validación.
  */
 public final class CorrelationId {
 
@@ -17,18 +18,11 @@ public final class CorrelationId {
 
     private CorrelationId() {}
 
-    /*
-    ESQUELETO · CorrelationId
-    Qué es     Constantes del correlationId y una validación.
-    Ya está    Las tres constantes y el constructor privado.
-    Orden      1 esValido.
-    Terminaste CorrelationIdTests pasa entera. Al terminar, borra este comentario.
-
-    1 · esValido
-    Firma     public static boolean esValido(@Nullable String valor)
-    Devuelve  true solo si no es nulo, tiene de 1 a 64 caracteres y son letras, dígitos o guiones.
-    Pista     valor.matches("[A-Za-z0-9-]{1,64}")
-    Por qué   El valor viene del cliente y termina en cada línea de log. Sin validar, alguien
-              mandaría un salto de línea y fabricaría líneas falsas en el log. Un UUID pasa.
-    */
+    /**
+     * Indica si el valor sirve como correlationId: de 1 a 64 letras, dígitos o guiones. Se valida
+     * porque viene del cliente y termina en cada línea de log.
+     */
+    public static boolean esValido(@Nullable String valor) {
+        return valor != null && valor.matches("[A-Za-z0-9-]{1,64}");
+    }
 }
