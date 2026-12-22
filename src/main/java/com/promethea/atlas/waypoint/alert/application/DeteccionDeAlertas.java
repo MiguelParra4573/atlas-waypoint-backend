@@ -66,9 +66,9 @@ public class DeteccionDeAlertas {
      * Crea la alerta y la publica. Si dos lecturas llegan a la vez, la segunda choca con el índice
      * único y se trata como repetición de la que ganó.
      *
-     * <p>Sin decidir G-WPT-035: sin severidad configurada para el tipo, la alerta no se crea.
-     * G-WPT-046: si publicar falla después de guardar, la alerta queda sin publicar. G-WPT-023: el
-     * empuje al sink del SSE.
+     * <p>G-WPT-035: sin severidad configurada para el tipo, la alerta no se crea. G-WPT-046: si
+     * publicar falla después de guardar, la alerta queda sin publicar. G-WPT-023: el empuje al sink
+     * del SSE.
      */
     private Mono<Void> crear(Candidata candidata) {
         AlertSeverity severidad = propiedades.severidades().get(candidata.type());

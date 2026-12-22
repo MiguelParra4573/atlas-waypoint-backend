@@ -34,7 +34,7 @@ public class SpeedingRule implements AlertRule {
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
         Double velocidad = posicion.speedKmh();
         Integer lecturasDeExceso = propiedades.lecturasDeExceso();
-        // Sin decidir G-WPT-034: sin N configurado la regla no se evalúa.
+        // G-WPT-034: sin N configurado la regla no se evalúa.
         if (velocidad == null || lecturasDeExceso == null) {
             return Mono.empty();
         }
@@ -43,7 +43,7 @@ public class SpeedingRule implements AlertRule {
                         situacion -> {
                             Integer limite = situacion.limiteKmh();
                             if (limite == null) {
-                                // Sin decidir G-WPT-006: el límite global no tiene valor.
+                                // G-WPT-006: sin límite global configurado no hay con qué comparar.
                                 limite = propiedades.limiteGlobalKmh();
                             }
                             if (limite == null) {

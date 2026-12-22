@@ -32,7 +32,7 @@ public class LongStopRule implements AlertRule {
     @Override
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
         Duration paradaMinima = propiedades.paradaMinima();
-        // Sin decidir G-WPT-034: sin X configurado la regla no se evalúa.
+        // G-WPT-034: sin X configurado la regla no se evalúa.
         if (paradaMinima == null) {
             return Mono.empty();
         }

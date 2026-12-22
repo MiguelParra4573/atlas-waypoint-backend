@@ -10,6 +10,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -18,16 +20,24 @@ import reactor.core.publisher.Sinks;
 @Component
 public class LoteDePosiciones implements HistorialDePosiciones {
 
+    private static final Logger log = LoggerFactory.getLogger(LoteDePosiciones.class);
+
     private final DatabaseClient db;
     private final Sinks.Many<Pendiente> entrada;
 
     public LoteDePosiciones(DatabaseClient db, TelemetriaProperties propiedades) {
         this.db = db;
         this.entrada = Sinks.many().unicast().onBackpressureBuffer();
+        // fairBackpressure = true: sin él, el temporizador de bufferTimeout emite un lote aunque
+        // concatMap no lo haya pedido (escritura anterior en curso y cola llena, p. ej. con el
+        // backlog de Kafka al reiniciar), falla con OverflowException y este flujo muere: la
+        // ingesta deja de guardar sin volver a intentarlo.
         entrada.asFlux()
-                .bufferTimeout(propiedades.tamanoLote(), propiedades.ventanaLote())
+                .bufferTimeout(propiedades.tamanoLote(), propiedades.ventanaLote(), true)
                 .concatMap(this::escribir)
-                .subscribe();
+                .subscribe(
+                        lote -> {},
+                        error -> log.error("El flujo del lote de posiciones terminó", error));
     }
 
     public record Pendiente(Position posicion, Sinks.One<Boolean> respuesta) {}

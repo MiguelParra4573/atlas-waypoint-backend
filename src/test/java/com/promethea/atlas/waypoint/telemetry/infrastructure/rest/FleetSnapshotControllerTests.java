@@ -10,6 +10,7 @@ import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepo
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
 import com.promethea.atlas.waypoint.security.domain.Permission;
+import com.promethea.atlas.waypoint.telemetry.application.MarcadorDeFlota;
 import com.promethea.atlas.waypoint.telemetry.application.UltimaPosicion;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.infrastructure.cache.UltimasPosicionesRedis;
@@ -100,7 +101,9 @@ class FleetSnapshotControllerTests {
         List<UltimaPosicion> guardadas = List.of(posicion(0), posicion(1));
         cache.guardarTodas(guardadas).block();
         List<UltimaPosicionResponse> esperadas =
-                guardadas.stream().map(UltimaPosicionResponse::desde).toList();
+                guardadas.stream()
+                        .map(p -> UltimaPosicionResponse.desde(new MarcadorDeFlota(p, null, null)))
+                        .toList();
 
         for (int vez = 0; vez < 3; vez++) {
             assertThat(pedir(tokens.con(EnumSet.of(Permission.VER_OPERACION))))
@@ -133,6 +136,8 @@ class FleetSnapshotControllerTests {
             assertThat(respuesta).hasSize(1);
             assertThat(respuesta.get(0).ts().toInstant())
                     .isEqualTo(BASE.plusMinutes(7).toInstant());
+            assertThat(respuesta.get(0).plate()).isEqualTo("SNP001");
+            assertThat(respuesta.get(0).status()).isEqualTo(vehiculo.status().name());
         }
     }
 
