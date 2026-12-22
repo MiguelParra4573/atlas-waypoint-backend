@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.telemetry.application;
 
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.RangoDeRecorrido;
+import com.promethea.atlas.waypoint.telemetry.domain.SimplificadorDeRecorrido;
 import com.promethea.atlas.waypoint.telemetry.domain.VehiculoInexistenteException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -56,7 +57,8 @@ public class DetalleDeVehiculoService {
     }
 
     /**
-     * El recorrido del rango; sin rango, las últimas horas por defecto. Sin reducción de puntos.
+     * El recorrido del rango; sin rango, las últimas horas por defecto. Si hay más puntos que el
+     * tope, los reduce con Douglas-Peucker (G-WPT-041).
      */
     public Mono<RecorridoDeVehiculo> recorrido(
             UUID vehicleId, @Nullable OffsetDateTime desde, @Nullable OffsetDateTime hasta) {
@@ -77,15 +79,11 @@ public class DetalleDeVehiculoService {
                                                         () ->
                                                                 posiciones
                                                                         .recorrido(
-                                                                                vehicleId, rango,
-                                                                                limite())
+                                                                                vehicleId,
+                                                                                rango,
+                                                                                Integer.MAX_VALUE)
                                                                         .collectList()))
-                                        .map(
-                                                (List<Position> puntos) ->
-                                                        new RecorridoDeVehiculo(
-                                                                rango.desde(),
-                                                                rango.hasta(),
-                                                                puntos)));
+                                        .map(puntos -> reducir(rango, puntos)));
     }
 
     /** Las alertas del vehículo, abiertas y cerradas. */
@@ -98,8 +96,14 @@ public class DetalleDeVehiculoService {
                 .switchIfEmpty(Mono.error(() -> new VehiculoInexistenteException(vehicleId)));
     }
 
-    private int limite() {
+    private RecorridoDeVehiculo reducir(RangoDeRecorrido rango, List<Position> puntos) {
         Integer tope = propiedades.limiteDePuntos();
-        return tope != null ? tope : Integer.MAX_VALUE;
+        List<Position> salida =
+                tope == null
+                        ? puntos
+                        : SimplificadorDeRecorrido.reducir(
+                                puntos, tope, propiedades.toleranciaMetros());
+        return new RecorridoDeVehiculo(
+                rango.desde(), rango.hasta(), salida, puntos.size(), salida.size() < puntos.size());
     }
 }

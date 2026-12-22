@@ -21,7 +21,12 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
-    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16");
+    // Spring guarda un contexto por cada configuración de prueba distinta, y cada uno abre su
+    // propio pool de R2DBC: con los 100 clientes por defecto de Postgres, la suite completa se
+    // quedaba sin conexiones ("too many clients already").
+    private static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer("postgres:16")
+                    .withCommand("postgres", "-c", "max_connections=400");
 
     @Bean
     @ServiceConnection

@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.common.outbox;
 
+import com.promethea.atlas.waypoint.common.observabilidad.NombresDeMetricas;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -7,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +47,7 @@ public class RelevoDeOutbox implements SmartLifecycle {
     private final TransactionalOperator transaccion;
     private final OutboxProperties propiedades;
     private final Clock reloj;
+    private final AtomicLong pendientes = new AtomicLong();
 
     private @Nullable Disposable suscripcion;
     private volatile Instant ultimaPurga = Instant.EPOCH;
@@ -53,7 +57,9 @@ public class RelevoDeOutbox implements SmartLifecycle {
             EnvioDeOutbox envio,
             TransactionalOperator transaccion,
             OutboxProperties propiedades,
-            Clock reloj) {
+            Clock reloj,
+            MeterRegistry metricas) {
+        metricas.gauge(NombresDeMetricas.OUTBOX_PENDIENTES, pendientes);
         this.store = store;
         this.envio = envio;
         this.transaccion = transaccion;
@@ -67,7 +73,13 @@ public class RelevoDeOutbox implements SmartLifecycle {
                 store.pendientes(propiedades.tamanoLote())
                         .collectList()
                         .flatMap(this::publicar)
-                        .flatMap(n -> purgar().thenReturn(n)));
+                        .flatMap(n -> purgar().thenReturn(n))
+                        .flatMap(n -> actualizarPendientes().thenReturn(n)));
+    }
+
+    /** Un COUNT por pasada: deja en el gauge cuántas filas siguen sin publicar. */
+    private Mono<Void> actualizarPendientes() {
+        return store.contarPendientes().doOnNext(pendientes::set).then();
     }
 
     private Mono<Integer> publicar(List<OutboxMensaje> filas) {

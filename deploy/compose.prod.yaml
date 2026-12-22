@@ -1,0 +1,176 @@
+# Despliegue en un VPS: Postgres, Redis, Kafka, backend, frontend y Caddy (HTTPS automatico).
+#
+#   cd deploy
+#   cp .env.example .env     # y rellenarlo
+#   docker compose -f compose.prod.yaml up -d --build
+#
+# Solo Caddy publica puertos (80 y 443). Todo lo demas vive en la red interna.
+# El repo del frontend se espera clonado al lado de este (FRONTEND_CONTEXT).
+
+name: waypoint-prod
+
+networks:
+  interna:
+
+volumes:
+  pgdata:
+  redisdata:
+  kafkadata:
+  caddy_data:
+  caddy_config:
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-waypoint}
+      POSTGRES_USER: ${POSTGRES_USER:-waypoint}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts:/scripts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [interna]
+
+  redis:
+    image: docker.io/library/redis:7.4.1-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?define REDIS_PASSWORD en deploy/.env}
+    command:
+      - redis-server
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [interna]
+
+  kafka:
+    image: docker.io/apache/kafka:3.9.0
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks: [interna]
+
+  # Crea los topics (idempotente) y termina. Mismos topics y particiones que platform/kafka/init-topics.sh.
+  kafka-init:
+    image: docker.io/apache/kafka:3.9.0
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "/init-topics.sh"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:19092
+    volumes:
+      - ./init-topics.sh:/init-topics.sh:ro
+    networks: [interna]
+
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-waypoint}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      WAYPOINT_R2DBC_URL: r2dbc:postgresql://postgres:5432/${POSTGRES_DB:-waypoint}
+      WAYPOINT_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-waypoint}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      WAYPOINT_JWT_SECRET: ${WAYPOINT_JWT_SECRET:?define WAYPOINT_JWT_SECRET en deploy/.env}
+      WAYPOINT_FRONTEND_ORIGIN: https://${DOMINIO:?define DOMINIO en deploy/.env}
+      WAYPOINT_COOKIE_SECURE: "true"
+      JAVA_OPTS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError}
+    networks: [interna]
+
+  # Opcional: docker compose -f compose.prod.yaml --profile simulador up simulador
+  # Necesita el usuario de solo lectura (ver README) y el backend ya arrancado una vez.
+  simulador:
+    profiles: [simulador]
+    build:
+      context: ../simulator
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SIMULADOR_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-waypoint}
+      SIMULADOR_DB_PASSWORD: ${SIMULADOR_DB_PASSWORD:?define SIMULADOR_DB_PASSWORD en deploy/.env}
+      JAVA_OPTS: -XX:MaxRAMPercentage=60
+    networks: [interna]
+
+  frontend:
+    build:
+      context: ${FRONTEND_CONTEXT:-../../atlas-waypoint-frontend}
+      dockerfile: Dockerfile
+      args:
+        # Se incrusta en el bundle al construir: cambiar DOMINIO exige --build.
+        VITE_API_URL: https://api.${DOMINIO}
+    restart: unless-stopped
+    networks: [interna]
+
+  caddy:
+    image: docker.io/library/caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [backend, frontend]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: ${DOMINIO}
+      ACME_EMAIL: ${ACME_EMAIL:?define ACME_EMAIL en deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [interna]

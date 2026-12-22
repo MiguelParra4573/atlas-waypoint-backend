@@ -8,23 +8,17 @@ import reactor.core.publisher.Mono;
 public class SnapshotDeFlota {
 
     private final UltimasPosiciones cache;
-    private final UltimasDelHistorial historial;
+    private final ReconstruccionDeUltimas reconstruccion;
 
-    public SnapshotDeFlota(UltimasPosiciones cache, UltimasDelHistorial historial) {
+    public SnapshotDeFlota(UltimasPosiciones cache, ReconstruccionDeUltimas reconstruccion) {
         this.cache = cache;
-        this.historial = historial;
+        this.reconstruccion = reconstruccion;
     }
 
     public Mono<List<UltimaPosicion>> snapshot() {
         return cache.todas()
                 .collectList()
-                .flatMap(lista -> lista.isEmpty() ? reconstruir() : Mono.just(lista));
-    }
-
-    private Mono<List<UltimaPosicion>> reconstruir() {
-        return historial
-                .ultimaPorVehiculo()
-                .collectList()
-                .flatMap(lista -> cache.guardarTodas(lista).thenReturn(lista));
+                .flatMap(
+                        lista -> lista.isEmpty() ? reconstruccion.reconstruir() : Mono.just(lista));
     }
 }

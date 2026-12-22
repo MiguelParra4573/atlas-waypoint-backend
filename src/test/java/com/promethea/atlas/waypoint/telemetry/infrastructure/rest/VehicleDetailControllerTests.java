@@ -194,4 +194,35 @@ class VehicleDetailControllerTests {
                     .isUnauthorized();
         }
     }
+
+    @Test
+    void unRangoDeMasDeVeinticuatroHorasDa422() {
+        get(
+                        "/vehicles/"
+                                + vehiculo
+                                + "/track?from=2026-12-14T09:00:00Z&to=2026-12-15T11:00:00Z",
+                        token)
+                .expectStatus()
+                .isEqualTo(422);
+    }
+
+    @Test
+    void laRespuestaTraeTruncatedYOriginalPoints() {
+        OffsetDateTime base = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+        guardar(base);
+        guardar(base.plusMinutes(1));
+
+        get(
+                        "/vehicles/"
+                                + vehiculo
+                                + "/track?from=2026-12-15T09:00:00Z&to=2026-12-15T11:00:00Z",
+                        token)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.truncated")
+                .isEqualTo(false)
+                .jsonPath("$.originalPoints")
+                .isEqualTo(2);
+    }
 }

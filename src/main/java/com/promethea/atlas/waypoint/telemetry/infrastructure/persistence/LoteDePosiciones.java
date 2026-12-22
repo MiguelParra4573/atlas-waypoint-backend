@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.telemetry.application.HistorialDePosiciones;
+import com.promethea.atlas.waypoint.telemetry.application.IngestaProperties;
 import com.promethea.atlas.waypoint.telemetry.application.TelemetriaProperties;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import java.math.BigDecimal;
@@ -24,9 +25,12 @@ public class LoteDePosiciones implements HistorialDePosiciones {
 
     private final DatabaseClient db;
     private final Sinks.Many<Pendiente> entrada;
+    private final Duration timeoutEscritura;
 
-    public LoteDePosiciones(DatabaseClient db, TelemetriaProperties propiedades) {
+    public LoteDePosiciones(
+            DatabaseClient db, TelemetriaProperties propiedades, IngestaProperties ingesta) {
         this.db = db;
+        this.timeoutEscritura = ingesta.timeoutEscritura();
         this.entrada = Sinks.many().unicast().onBackpressureBuffer();
         // fairBackpressure = true: sin él, el temporizador de bufferTimeout emite un lote aunque
         // concatMap no lo haya pedido (escritura anterior en curso y cola llena, p. ej. con el
@@ -52,6 +56,11 @@ public class LoteDePosiciones implements HistorialDePosiciones {
                             Sinks.EmitFailureHandler.busyLooping(Duration.ofSeconds(1)));
                     respuesta.asMono().subscribe(sink::success, sink::error);
                 });
+    }
+
+    /** Cero es sin tope: el comportamiento de antes de G-WPT-020. */
+    private <T> Mono<T> conTimeout(Mono<T> escritura) {
+        return timeoutEscritura.isZero() ? escritura : escritura.timeout(timeoutEscritura);
     }
 
     private Mono<Void> escribir(List<Pendiente> lote) {
@@ -93,6 +102,7 @@ public class LoteDePosiciones implements HistorialDePosiciones {
                 .fetch()
                 .all()
                 .collectList()
+                .transform(this::conTimeout)
                 .flatMap(
                         rows -> {
                             Set<String> nuevos = new HashSet<>();
