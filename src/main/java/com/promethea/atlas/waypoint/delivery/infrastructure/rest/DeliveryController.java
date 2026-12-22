@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
 import com.promethea.atlas.waypoint.delivery.application.DeliveryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -20,9 +21,12 @@ import reactor.core.publisher.Mono;
 public class DeliveryController {
 
     private final DeliveryService deliveryService;
+    private final CicloDeEntregaService cicloDeEntrega;
 
-    public DeliveryController(DeliveryService deliveryService) {
+    public DeliveryController(
+            DeliveryService deliveryService, CicloDeEntregaService cicloDeEntrega) {
         this.deliveryService = deliveryService;
+        this.cicloDeEntrega = cicloDeEntrega;
     }
 
     @PostMapping("/deliveries")
@@ -87,5 +91,21 @@ public class DeliveryController {
             @PathVariable UUID vehicleId) {
         return ResponseEntity.ok(
                 deliveryService.delVehiculo(vehicleId).map(VehicleDeliveriesResponse::desde));
+    }
+
+    @PostMapping("/deliveries/{id}/confirm")
+    @Operation(
+            summary = "Confirmar la entrega",
+            description =
+                    "El despachador confirma que el vehículo llegó: exige que esté dentro del"
+                            + " radio del destino y la entrega IN_TRANSIT o DELAYED.")
+    @ApiResponse(responseCode = "200", description = "Entrega confirmada como DELIVERED")
+    @ApiResponse(responseCode = "403", description = "Sin permiso para confirmar entregas")
+    @ApiResponse(responseCode = "404", description = "Entrega no encontrada")
+    @ApiResponse(
+            responseCode = "409",
+            description = "Vehículo fuera del radio del destino o estado que no admite confirmar")
+    public ResponseEntity<Mono<DeliveryResponse>> confirmar(@PathVariable UUID id) {
+        return ResponseEntity.ok(cicloDeEntrega.confirmar(id).map(DeliveryResponse::desde));
     }
 }

@@ -14,7 +14,8 @@ public record DeliveryResponse(
         OffsetDateTime plannedStart,
         OffsetDateTime plannedEnd,
         @Nullable Integer cargoKg,
-        String status) {
+        String status,
+        @Nullable OffsetDateTime actualArrivalAt) {
 
     public static DeliveryResponse desde(Delivery entrega) {
         return new DeliveryResponse(
@@ -25,6 +26,7 @@ public record DeliveryResponse(
                 entrega.plannedStart(),
                 entrega.plannedEnd(),
                 entrega.cargoKg(),
-                entrega.status().name());
+                entrega.status().name(),
+                entrega.actualArrivalAt());
     }
 }
