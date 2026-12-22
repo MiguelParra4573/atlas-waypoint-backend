@@ -57,4 +57,9 @@ public class AlertStoreAdapter implements AlertStore {
     public Flux<Alert> historialDe(UUID vehicleId) {
         return repositorio.findByVehicleIdOrderByTriggeredAtDesc(vehicleId);
     }
+
+    @Override
+    public Flux<Alert> abiertasDeEntrega(UUID deliveryId) {
+        return repositorio.findAbiertasDeEntrega(deliveryId);
+    }
 }

@@ -49,4 +49,8 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
 
     @Query("SELECT count(*) FROM alert WHERE status <> 'RESOLVED'")
     Mono<Long> contarAbiertas();
+
+    /** Las alertas no resueltas de una entrega: las cierra P13 al entregar (G-WPT-037). */
+    @Query("SELECT * FROM alert WHERE delivery_id = :deliveryId AND status <> 'RESOLVED'")
+    Flux<Alert> findAbiertasDeEntrega(UUID deliveryId);
 }

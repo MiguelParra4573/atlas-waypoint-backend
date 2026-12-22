@@ -94,4 +94,15 @@ class LongStopRuleTests {
         StepVerifier.create(sinX.evaluar(detenidoA(LEJOS, 0d))).verifyComplete();
         verifyNoInteractions(entregas, ventanas);
     }
+
+    @Test
+    void cesaAlMoverseYNoMientrasSigaDetenido() {
+        var enMarcha = new PosicionEvaluada(vehicleId, AHORA, -12.0, -77.0, 30d);
+        var detenido = new PosicionEvaluada(vehicleId, AHORA, -12.0, -77.0, 0d);
+        var sinVelocidad = new PosicionEvaluada(vehicleId, AHORA, -12.0, -77.0, null);
+
+        StepVerifier.create(regla.cesa(enMarcha)).expectNext(true).verifyComplete();
+        StepVerifier.create(regla.cesa(detenido)).expectNext(false).verifyComplete();
+        StepVerifier.create(regla.cesa(sinVelocidad)).expectNext(false).verifyComplete();
+    }
 }

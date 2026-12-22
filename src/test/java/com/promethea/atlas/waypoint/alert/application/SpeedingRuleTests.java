@@ -100,4 +100,28 @@ class SpeedingRuleTests {
                 .verifyComplete();
         verifyNoInteractions(zonas, ventanas);
     }
+
+    @Test
+    void cesaConUnaLecturaBajoElLimite() {
+        var lenta =
+                new PosicionEvaluada(vehicleId, posicion.ts(), posicion.lat(), posicion.lon(), 60d);
+
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).cesa(lenta))
+                .expectNext(true)
+                .verifyComplete();
+    }
+
+    @Test
+    void noCesaMientrasSigaSobreElLimiteNiSinDatos() {
+        var regla = new SpeedingRule(zonas, ventanas, propiedades(80));
+        var sinVelocidad =
+                new PosicionEvaluada(
+                        vehicleId, posicion.ts(), posicion.lat(), posicion.lon(), null);
+
+        StepVerifier.create(regla.cesa(posicion)).expectNext(false).verifyComplete();
+        StepVerifier.create(regla.cesa(sinVelocidad)).expectNext(false).verifyComplete();
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(null)).cesa(posicion))
+                .expectNext(false)
+                .verifyComplete();
+    }
 }

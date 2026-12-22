@@ -15,7 +15,10 @@ import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +45,13 @@ class DeteccionDeAlertasTests {
     void preparar() {
         when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(publicador.publicar(any())).thenReturn(Mono.empty());
+        when(regla.tipo()).thenReturn(AlertType.SPEEDING);
+        when(regla.cesa(any())).thenReturn(Mono.just(false));
+    }
+
+    private AlertService servicio() {
+        return new AlertService(
+                alertas, Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC));
     }
 
     private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
@@ -49,7 +59,8 @@ class DeteccionDeAlertasTests {
                 List.of(regla),
                 alertas,
                 publicador,
-                new AlertasProperties(null, null, null, severidades, "alerts.events"));
+                new AlertasProperties(null, null, null, severidades, "alerts.events"),
+                servicio());
     }
 
     private DeteccionDeAlertas conSeveridades() {
@@ -129,7 +140,8 @@ class DeteccionDeAlertasTests {
                                 Map.of(
                                         AlertType.SPEEDING, AlertSeverity.HIGH,
                                         AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM),
-                                "alerts.events"));
+                                "alerts.events"),
+                        servicio());
 
         StepVerifier.create(deteccion.evaluar(posicion)).verifyComplete();
 
@@ -170,5 +182,54 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(conSeveridades().evaluar(posicion))
                 .expectError(IllegalStateException.class)
                 .verify();
+    }
+
+    @Test
+    void alCesarLaCondicionResuelveLaAlertaAbierta() {
+        Alert existente = abierta(vehicleId);
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+        when(regla.cesa(posicion)).thenReturn(Mono.just(true));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.just(existente));
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
+        assertThat(captor.getValue().resolvedAt())
+                .isEqualTo(OffsetDateTime.parse("2026-12-15T10:05:00Z"));
+        verifyNoInteractions(publicador);
+    }
+
+    @Test
+    void alCesarSinAlertaAbiertaNoGuardaNada() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+        when(regla.cesa(posicion)).thenReturn(Mono.just(true));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(alertas, never()).guardar(any());
+    }
+
+    @Test
+    void sinCeseNiCandidataLaAlertaAbiertaSigueAbierta() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(alertas, never()).buscarAbierta(any(), any());
+        verify(alertas, never()).guardar(any());
+    }
+
+    @Test
+    void conCandidataNoPreguntaPorElCese() {
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(regla, never()).cesa(any());
     }
 }

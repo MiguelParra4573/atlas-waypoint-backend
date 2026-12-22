@@ -46,4 +46,20 @@ class GeofenceExitRuleTests {
 
         StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
     }
+
+    @Test
+    void cesaAlVolverDentroOSinGeocercas() {
+        situacion(new SituacionEnZona(true, true, null));
+        StepVerifier.create(regla.cesa(posicion)).expectNext(true).verifyComplete();
+
+        situacion(new SituacionEnZona(false, false, null));
+        StepVerifier.create(regla.cesa(posicion)).expectNext(true).verifyComplete();
+    }
+
+    @Test
+    void noCesaMientrasSigaFuera() {
+        situacion(new SituacionEnZona(true, false, null));
+
+        StepVerifier.create(regla.cesa(posicion)).expectNext(false).verifyComplete();
+    }
 }

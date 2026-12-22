@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.alert.application;
 import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertNotActiveException;
 import com.promethea.atlas.waypoint.alert.domain.AlertNotFoundException;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
 import java.time.Clock;
@@ -65,6 +66,24 @@ public class AlertService {
         return alertas.historialDe(vehicleId);
     }
 
-    // Sin decidir G-WPT-037: quién detecta que la condición cesó y llama a Alert.resuelta; no hay
-    // método resolver hasta decidirlo.
+    /**
+     * Cierra la alerta abierta de ese vehículo y tipo porque la condición cesó (G-WPT-037); lo
+     * llama el motor de reglas. Vacío si no había ninguna abierta: cerrar dos veces no cambia nada.
+     * Libera la deduplicación.
+     */
+    public Mono<Void> resolverAbierta(UUID vehicleId, AlertType type) {
+        return alertas.buscarAbierta(vehicleId, type).flatMap(this::resolver);
+    }
+
+    /**
+     * Cierra las alertas abiertas de una entrega: P13 lo llama al pasarla a {@code DELIVERED}
+     * (G-WPT-037). Vacío si no había ninguna abierta.
+     */
+    public Mono<Void> resolverPorEntrega(UUID deliveryId) {
+        return alertas.abiertasDeEntrega(deliveryId).concatMap(this::resolver).then();
+    }
+
+    private Mono<Void> resolver(Alert abierta) {
+        return alertas.guardar(abierta.resuelta(OffsetDateTime.now(reloj))).then();
+    }
 }
