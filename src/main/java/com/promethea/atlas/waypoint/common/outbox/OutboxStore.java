@@ -28,6 +28,9 @@ public interface OutboxStore {
     /** Anota el último fallo; la fila sigue pendiente. */
     Mono<Void> registrarError(UUID id, String error);
 
+    /** Cuántas filas siguen sin publicar. */
+    Mono<Long> contarPendientes();
+
     /** Borra las publicadas antes de {@code limite}; devuelve cuántas. */
     Mono<Long> purgarPublicadasAntesDe(OffsetDateTime limite);
 }

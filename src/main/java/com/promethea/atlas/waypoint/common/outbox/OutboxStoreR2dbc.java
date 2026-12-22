@@ -88,6 +88,13 @@ public class OutboxStoreR2dbc implements OutboxStore {
     }
 
     @Override
+    public Mono<Long> contarPendientes() {
+        return client.sql("SELECT COUNT(*) AS total FROM outbox WHERE published_at IS NULL")
+                .map((fila, meta) -> Objects.requireNonNull(fila.get("total", Long.class)))
+                .one();
+    }
+
+    @Override
     public Mono<Long> purgarPublicadasAntesDe(OffsetDateTime limite) {
         return client.sql("DELETE FROM outbox WHERE published_at < :limite")
                 .bind("limite", limite)

@@ -27,5 +27,11 @@ public final class NombresDeMetricas {
     /** Contador de alertas creadas. Lo incrementa P14; el tablero lo muestra por minuto. */
     public static final String ALERTAS_CREADAS = "alertas.creadas";
 
+    /**
+     * Gauge de filas del outbox sin publicar ({@code published_at} nulo). Lo actualiza el relé al
+     * final de cada pasada; en Prometheus es {@code waypoint_outbox_pendientes}.
+     */
+    public static final String OUTBOX_PENDIENTES = "waypoint.outbox.pendientes";
+
     private NombresDeMetricas() {}
 }

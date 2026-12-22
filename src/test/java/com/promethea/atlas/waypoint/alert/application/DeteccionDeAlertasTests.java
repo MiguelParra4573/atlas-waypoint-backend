@@ -45,7 +45,8 @@ class DeteccionDeAlertasTests {
             new AlertService(
                     alertas,
                     notificador,
-                    Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC));
+                    Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC),
+                    new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 
     @BeforeEach
     void preparar() {

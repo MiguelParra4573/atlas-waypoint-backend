@@ -7,6 +7,8 @@ import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
+import com.promethea.atlas.waypoint.common.observabilidad.NombresDeMetricas;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -29,11 +31,17 @@ public class AlertService {
     private final AlertStore alertas;
     private final AlertChangeNotifier notificador;
     private final Clock reloj;
+    private final MeterRegistry metricas;
 
-    public AlertService(AlertStore alertas, AlertChangeNotifier notificador, Clock reloj) {
+    public AlertService(
+            AlertStore alertas,
+            AlertChangeNotifier notificador,
+            Clock reloj,
+            MeterRegistry metricas) {
         this.alertas = alertas;
         this.notificador = notificador;
         this.reloj = reloj;
+        this.metricas = metricas;
     }
 
     /**
@@ -42,7 +50,12 @@ public class AlertService {
      */
     @Transactional
     public Mono<Alert> crear(Alert nueva) {
-        return alertas.guardar(nueva).flatMap(this::avisar);
+        return alertas.guardar(nueva).flatMap(this::avisar).doOnNext(this::contarCreada);
+    }
+
+    private void contarCreada(Alert alerta) {
+        metricas.counter(NombresDeMetricas.ALERTAS_CREADAS, "tipo", alerta.type().name())
+                .increment();
     }
 
     /**
