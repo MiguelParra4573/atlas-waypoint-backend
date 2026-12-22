@@ -1,61 +1,156 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · AlertStoreAdapterTests
-Qué es     Prueba de integración del adaptador con Postgres real.
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las cinco pruebas pasan. Al terminar, borra este comentario.
-Igual a    La preparación de AlertRepositoryTests, en este mismo paquete.
-*/
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
+import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.r2dbc.core.DatabaseClient;
+import reactor.test.StepVerifier;
+
+/** Prueba de integración del adaptador con Postgres real. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
 class AlertStoreAdapterTests {
 
-    /*
-    0 · Preparación común
-    Anota     @Import(TestcontainersConfiguration.class) y @SpringBootTest.
-    Campos    @Autowired AlertStoreAdapter, AlertRepository, VehicleRepository y DatabaseCleaner.
-    @BeforeEach  limpiar y guardar un vehículo con VehicleRows.nueva: la alerta lo exige.
-    */
+    @Autowired AlertStoreAdapter adaptador;
+    @Autowired AlertRepository repositorio;
+    @Autowired VehicleRepository vehiculos;
+    @Autowired DatabaseCleaner limpiador;
+    @Autowired DatabaseClient db;
 
-    /*
-    1 · reconocerSoloSiEstaActiva   (camino de error 8, criterio 5)
-    Ejecuta   reconocerSiActiva dos veces sobre la misma alerta, con dos usuarios distintos.
-    Comprueba true y después false; en la base queda el primer usuario y su hora.
-    */
-    @Test
-    void reconocerSoloSiEstaActiva() {}
+    VehicleRow vehiculo;
 
-    /*
-    2 · reconocidaSigueBloqueandoOtraDelMismoTipo   (criterio 3, regla 4)
-    Ejecuta   Reconoce una SPEEDING y guarda otra SPEEDING del mismo vehículo.
-    Comprueba La segunda falla con DataIntegrityViolationException: reconocida sigue abierta.
-    */
-    @Test
-    void reconocidaSigueBloqueandoOtraDelMismoTipo() {}
+    @BeforeEach
+    void preparar() {
+        limpiador.limpiar();
+        vehiculo = vehiculos.save(VehicleRows.nueva("ADP001", "VAN", 1000)).block();
+    }
 
-    /*
-    3 · abiertasSinResueltasYPorFechaDescendente   (criterio 6)
-    Prepara   Tres alertas de tipos distintos, una ya resuelta con repositorio.save(a.resuelta(...)).
-    Comprueba abiertas(new PageParams(0, 50)) trae las dos abiertas, la más nueva primero;
-              contarAbiertas da 2.
-    */
     @Test
-    void abiertasSinResueltasYPorFechaDescendente() {}
+    void reconocerSoloSiEstaActiva() {
+        Alert alerta = guardar(AlertType.SPEEDING);
+        UUID primero = usuario("primero@flota.test");
+        UUID segundo = usuario("segundo@flota.test");
+        OffsetDateTime momento = OffsetDateTime.now(ZoneOffset.UTC);
 
-    /*
-    4 · historialIncluyeLasCerradas   (criterio 7)
-    Comprueba historialDe del vehículo trae las tres, y la resuelta con triggeredAt y resolvedAt.
-    */
-    @Test
-    void historialIncluyeLasCerradas() {}
+        StepVerifier.create(adaptador.reconocerSiActiva(alerta.id(), primero, momento))
+                .expectNext(true)
+                .verifyComplete();
+        StepVerifier.create(adaptador.reconocerSiActiva(alerta.id(), segundo, momento))
+                .expectNext(false)
+                .verifyComplete();
 
-    /*
-    5 · resolverLiberaLaDeduplicacion   (criterio 4, regla 4)
-    Ejecuta   Resuelve una SPEEDING con save(a.resuelta(ahora)) y guarda otra SPEEDING.
-    Comprueba La segunda se guarda: hay dos filas, una RESOLVED y una ACTIVE.
-    Ojo       Prueba el esquema, no quién resuelve: eso es G-WPT-037.
-    */
+        Alert enBase = Objects.requireNonNull(repositorio.findById(alerta.id()).block());
+        assertThat(enBase.status()).isEqualTo(AlertStatus.ACKNOWLEDGED);
+        assertThat(enBase.acknowledgedBy()).isEqualTo(primero);
+        assertThat(enBase.acknowledgedAt()).isNotNull();
+    }
+
     @Test
-    void resolverLiberaLaDeduplicacion() {}
+    void reconocidaSigueBloqueandoOtraDelMismoTipo() {
+        Alert alerta = guardar(AlertType.SPEEDING);
+        adaptador
+                .reconocerSiActiva(
+                        alerta.id(), usuario("op@flota.test"), OffsetDateTime.now(ZoneOffset.UTC))
+                .block();
+
+        StepVerifier.create(
+                        repositorio.save(
+                                Alert.nueva(vehiculo.id(), AlertType.SPEEDING, AlertSeverity.LOW)))
+                .expectError(DataIntegrityViolationException.class)
+                .verify();
+    }
+
+    @Test
+    void abiertasSinResueltasYPorFechaDescendente() {
+        Alert vieja = guardar(AlertType.SPEEDING);
+        Alert resuelta = guardar(AlertType.LONG_STOP);
+        repositorio.save(resuelta.resuelta(OffsetDateTime.now(ZoneOffset.UTC))).block();
+        Alert nueva = guardar(AlertType.NO_SIGNAL);
+
+        StepVerifier.create(adaptador.abiertas(new PageParams(0, 50)).collectList())
+                .assertNext(
+                        lista ->
+                                assertThat(lista)
+                                        .extracting(Alert::id)
+                                        .containsExactly(nueva.id(), vieja.id()))
+                .verifyComplete();
+        StepVerifier.create(adaptador.contarAbiertas()).expectNext(2L).verifyComplete();
+    }
+
+    @Test
+    void historialIncluyeLasCerradas() {
+        guardar(AlertType.SPEEDING);
+        Alert cerrada = guardar(AlertType.LONG_STOP);
+        guardar(AlertType.NO_SIGNAL);
+        repositorio.save(cerrada.resuelta(OffsetDateTime.now(ZoneOffset.UTC))).block();
+
+        StepVerifier.create(adaptador.historialDe(vehiculo.id()).collectList())
+                .assertNext(
+                        lista -> {
+                            assertThat(lista).hasSize(3);
+                            Alert resuelta =
+                                    lista.stream()
+                                            .filter(a -> a.status() == AlertStatus.RESOLVED)
+                                            .findFirst()
+                                            .orElseThrow();
+                            assertThat(resuelta.triggeredAt()).isNotNull();
+                            assertThat(resuelta.resolvedAt()).isNotNull();
+                        })
+                .verifyComplete();
+    }
+
+    @Test
+    void resolverLiberaLaDeduplicacion() {
+        Alert primera = guardar(AlertType.SPEEDING);
+        repositorio.save(primera.resuelta(OffsetDateTime.now(ZoneOffset.UTC))).block();
+
+        guardar(AlertType.SPEEDING);
+
+        List<Alert> todas =
+                repositorio
+                        .findByVehicleIdOrderByTriggeredAtDesc(vehiculo.id())
+                        .collectList()
+                        .block();
+        assertThat(todas)
+                .extracting(Alert::status)
+                .containsExactlyInAnyOrder(AlertStatus.RESOLVED, AlertStatus.ACTIVE);
+    }
+
+    private Alert guardar(AlertType tipo) {
+        return Objects.requireNonNull(
+                repositorio.save(Alert.nueva(vehiculo.id(), tipo, AlertSeverity.HIGH)).block());
+    }
+
+    /** Quien reconoce tiene que existir en {@code app_user}: lo exige fk_alert_acknowledged_by. */
+    private UUID usuario(String email) {
+        return Objects.requireNonNull(
+                db.sql(
+                                "INSERT INTO app_user (email, full_name, password_hash, role)"
+                                        + " VALUES ('"
+                                        + email
+                                        + "', 'Operador', 'x', 'DESPACHADOR') RETURNING id")
+                        .map(fila -> fila.get("id", UUID.class))
+                        .one()
+                        .block());
+    }
 }
