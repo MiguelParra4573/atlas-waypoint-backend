@@ -1,124 +1,258 @@
 package com.promethea.atlas.waypoint.delivery.application;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · CicloDeEntregaServiceTests
-Qué es     Prueba unitaria de la máquina de estados de la entrega, con los puertos simulados y la
-           hora fija.
-Corre con  `./mvnw test -Dtest=CicloDeEntregaServiceTests`
-Terminaste Las doce pruebas pasan. Al terminar, borra este comentario.
-Igual a    DeliveryServiceTests.java, en este mismo paquete, y AuthServiceTests para el
-           ArgumentCaptor y el Clock fijo.
-*/
+import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotConfirmableException;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryOutsideDestinationException;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
+import com.promethea.atlas.waypoint.delivery.domain.Location;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
 class CicloDeEntregaServiceTests {
 
-    /*
-    0 · Preparación común
-    Campos    mock de DeliveryStore, LocationStore, UltimaPosicion y AlertasDeEntrega, un
-              Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneOffset.UTC) y el servicio
-              con new.
-    @BeforeEach  guardar devuelve lo que recibe; alertas.retrasada devuelve Mono.empty().
-              ORIGEN y DESTINO: dos Location con id, a 10 km entre sí y radio de 150 m;
-              buscarPorId devuelve cada uno por su id.
-    Pista     Una entrega en un estado: Delivery.nueva(...).asignadaA(vehiculo) y después
-              enTransito(...) o retrasada(). Para darle id, el constructor completo del record.
-    */
+    private static final Instant AHORA = Instant.parse("2026-12-15T12:00:00Z");
+    private static final OffsetDateTime INICIO = OffsetDateTime.parse("2026-12-15T08:00:00Z");
+    private static final double LAT_ORIGEN = 4.75;
+    private static final double LAT_DESTINO = 4.84;
+    private static final double LON = -74.05;
 
-    /*
-    1 · salirDelOrigenPasaAEnTransito   (transición PENDING → IN_TRANSIT)
-    Prepara   Una entrega PENDING del vehículo; una posición a 1 km del origen.
-    Comprueba Lo guardado está IN_TRANSIT con actualDepartureAt igual al ts de la posición.
-    */
-    @Test
-    void salirDelOrigenPasaAEnTransito() {}
+    private final UUID vehiculo = UUID.randomUUID();
+    private final Location origen = punto(LAT_ORIGEN);
+    private final Location destino = punto(LAT_DESTINO);
 
-    /*
-    2 · dentroDelOrigenSigueEnPending
-    Prepara   La posición a 50 m del origen.
-    Comprueba Nunca se llamó a guardar.
-    */
-    @Test
-    void dentroDelOrigenSigueEnPending() {}
+    private DeliveryStore entregas;
+    private LocationStore puntos;
+    private UltimaPosicion posiciones;
+    private AlertasDeEntrega alertas;
+    private CicloDeEntregaService service;
 
-    /*
-    3 · unaSegundaPosicionNoReescribeLaSalida
-    Prepara   La entrega ya IN_TRANSIT con su hora de salida.
-    Comprueba Nunca se llamó a guardar.
-    */
-    @Test
-    void unaSegundaPosicionNoReescribeLaSalida() {}
+    @BeforeEach
+    void setUp() {
+        entregas = mock(DeliveryStore.class);
+        puntos = mock(LocationStore.class);
+        posiciones = mock(UltimaPosicion.class);
+        alertas = mock(AlertasDeEntrega.class);
+        service =
+                new CicloDeEntregaService(
+                        entregas, puntos, posiciones, alertas, Clock.fixed(AHORA, ZoneOffset.UTC));
 
-    /*
-    4 · vehiculoSinEntregaNoHaceNada   (camino de error 4, criterio 6)
-    Prepara   activasDelVehiculo devuelve Flux.empty(): así se ve, para este proceso, un vehículo
-              sin entrega, y también una entrega sin vehículo, que nunca aparece por vehículo.
-    Comprueba verifyComplete y nunca guardar.
-    */
-    @Test
-    void vehiculoSinEntregaNoHaceNada() {}
+        when(entregas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(alertas.retrasada(any())).thenReturn(Mono.empty());
+        when(puntos.buscarPorId(origen.id())).thenReturn(Mono.just(origen));
+        when(puntos.buscarPorId(destino.id())).thenReturn(Mono.just(destino));
+    }
 
-    /*
-    5 · tomaLaEntregaMasAntigua   (regla 5)
-    Prepara   Dos entregas PENDING del vehículo, la más antigua primero, como las da la consulta.
-    Comprueba Solo la primera pasa a IN_TRANSIT.
-    */
     @Test
-    void tomaLaEntregaMasAntigua() {}
+    void salirDelOrigenPasaAEnTransito() {
+        Delivery pendiente = pendiente(INICIO);
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente));
+        OffsetDateTime ts = INICIO.plusMinutes(5);
 
-    /*
-    6 · vencidaEnTransitoPasaADelayedYAvisa   (transición IN_TRANSIT → DELAYED, criterio 2)
-    Prepara   vencidasSinEntregar devuelve una IN_TRANSIT.
-    Comprueba marcarVencidas emite una DELAYED y verify(alertas).retrasada(...) una vez.
-    */
-    @Test
-    void vencidaEnTransitoPasaADelayedYAvisa() {}
+        StepVerifier.create(service.alLlegarPosicion(posicion(ts, LAT_ORIGEN + 0.009)))
+                .verifyComplete();
 
-    /*
-    7 · vencidaPendienteNoCambia   (G-WPT-024)
-    Prepara   vencidasSinEntregar devuelve una PENDING.
-    Comprueba No emite nada y nunca guardar ni avisar: esa transición está sin decidir.
-    */
-    @Test
-    void vencidaPendienteNoCambia() {}
+        var captor = ArgumentCaptor.forClass(Delivery.class);
+        verify(entregas).guardar(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(DeliveryStatus.IN_TRANSIT);
+        assertThat(captor.getValue().actualDepartureAt()).isEqualTo(ts);
+    }
 
-    /*
-    8 · confirmarDentroDelRadioEntrega   (transición IN_TRANSIT → DELIVERED)
-    Prepara   La entrega IN_TRANSIT; la última posición a 50 m del destino.
-    Comprueba DELIVERED con actualArrivalAt igual a la hora del Clock fijo.
-    */
     @Test
-    void confirmarDentroDelRadioEntrega() {}
+    void dentroDelOrigenSigueEnPending() {
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente(INICIO)));
 
-    /*
-    9 · confirmarRetrasadaQuedaFueraDeTiempo   (transición DELAYED → DELIVERED, criterio 3)
-    Prepara   La entrega DELAYED, con planned_end anterior a la hora del Clock.
-    Comprueba DELIVERED y aTiempo() es false.
-    */
-    @Test
-    void confirmarRetrasadaQuedaFueraDeTiempo() {}
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.00045)))
+                .verifyComplete();
 
-    /*
-    10 · confirmarFueraDelRadioFalla   (camino de error 1, criterio 4)
-    Prepara   La última posición a 5 km del destino.
-    Comprueba expectError(DeliveryOutsideDestinationException.class) y nunca guardar.
-    */
-    @Test
-    void confirmarFueraDelRadioFalla() {}
+        verify(entregas, never()).guardar(any());
+    }
 
-    /*
-    11 · confirmarSinPosicionFalla
-    Prepara   posiciones.de devuelve Mono.empty().
-    Comprueba DeliveryOutsideDestinationException.
-    */
     @Test
-    void confirmarSinPosicionFalla() {}
+    void unaSegundaPosicionNoReescribeLaSalida() {
+        Delivery enTransito = pendiente(INICIO).enTransito(INICIO.plusMinutes(5));
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(enTransito));
 
-    /*
-    12 · confirmarUnaEntregadaFalla   (camino de error 3, DELIVERED es terminal)
-    Prepara   La entrega ya DELIVERED; repite con una PENDING.
-    Comprueba DeliveryNotConfirmableException las dos veces, y nunca guardar.
-    */
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO.plusHours(1), LAT_DESTINO)))
+                .verifyComplete();
+
+        verify(entregas, never()).guardar(any());
+    }
+
     @Test
-    void confirmarUnaEntregadaFalla() {}
+    void vehiculoSinEntregaNoHaceNada() {
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.empty());
+
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_DESTINO)))
+                .verifyComplete();
+
+        verify(entregas, never()).guardar(any());
+    }
+
+    @Test
+    void tomaLaEntregaMasAntigua() {
+        Delivery antigua = pendiente(INICIO);
+        Delivery nueva = pendiente(INICIO.plusHours(3));
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(antigua, nueva));
+
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.009)))
+                .verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Delivery.class);
+        verify(entregas).guardar(captor.capture());
+        assertThat(captor.getValue().id()).isEqualTo(antigua.id());
+    }
+
+    @Test
+    void vencidaEnTransitoPasaADelayedYAvisa() {
+        Delivery vencida = pendiente(INICIO).enTransito(INICIO);
+        when(entregas.vencidasSinEntregar(OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC)))
+                .thenReturn(Flux.just(vencida));
+
+        StepVerifier.create(service.marcarVencidas())
+                .assertNext(e -> assertThat(e.status()).isEqualTo(DeliveryStatus.DELAYED))
+                .verifyComplete();
+
+        verify(alertas).retrasada(any());
+    }
+
+    @Test
+    void vencidaPendienteNoCambia() {
+        when(entregas.vencidasSinEntregar(any())).thenReturn(Flux.just(pendiente(INICIO)));
+
+        StepVerifier.create(service.marcarVencidas()).verifyComplete();
+
+        verify(entregas, never()).guardar(any());
+        verify(alertas, never()).retrasada(any());
+    }
+
+    @Test
+    void confirmarDentroDelRadioEntrega() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO);
+        cuandoSeBusca(entrega);
+        cuandoLaPosicionEs(LAT_DESTINO + 0.00045);
+
+        StepVerifier.create(service.confirmar(entrega.id()))
+                .assertNext(
+                        e -> {
+                            assertThat(e.status()).isEqualTo(DeliveryStatus.DELIVERED);
+                            assertThat(e.actualArrivalAt().toInstant()).isEqualTo(AHORA);
+                        })
+                .verifyComplete();
+    }
+
+    @Test
+    void confirmarRetrasadaQuedaFueraDeTiempo() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO).retrasada();
+        cuandoSeBusca(entrega);
+        cuandoLaPosicionEs(LAT_DESTINO);
+
+        StepVerifier.create(service.confirmar(entrega.id()))
+                .assertNext(
+                        e -> {
+                            assertThat(e.status()).isEqualTo(DeliveryStatus.DELIVERED);
+                            assertThat(e.aTiempo()).isFalse();
+                        })
+                .verifyComplete();
+    }
+
+    @Test
+    void confirmarFueraDelRadioFalla() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO);
+        cuandoSeBusca(entrega);
+        cuandoLaPosicionEs(LAT_DESTINO + 0.045);
+
+        StepVerifier.create(service.confirmar(entrega.id()))
+                .expectError(DeliveryOutsideDestinationException.class)
+                .verify();
+
+        verify(entregas, never()).guardar(any());
+    }
+
+    @Test
+    void confirmarSinPosicionFalla() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO);
+        cuandoSeBusca(entrega);
+        when(posiciones.de(vehiculo)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.confirmar(entrega.id()))
+                .expectError(DeliveryOutsideDestinationException.class)
+                .verify();
+    }
+
+    @Test
+    void confirmarUnaEntregadaFalla() {
+        Delivery entregada = pendiente(INICIO).enTransito(INICIO).entregada(INICIO.plusHours(1));
+        Delivery pendiente = pendiente(INICIO);
+        cuandoSeBusca(entregada);
+        cuandoSeBusca(pendiente);
+
+        StepVerifier.create(service.confirmar(entregada.id()))
+                .expectError(DeliveryNotConfirmableException.class)
+                .verify();
+        StepVerifier.create(service.confirmar(pendiente.id()))
+                .expectError(DeliveryNotConfirmableException.class)
+                .verify();
+
+        verify(entregas, never()).guardar(any());
+    }
+
+    private void cuandoSeBusca(Delivery entrega) {
+        when(entregas.buscarPorId(entrega.id())).thenReturn(Mono.just(entrega));
+    }
+
+    private void cuandoLaPosicionEs(double lat) {
+        when(posiciones.de(vehiculo)).thenReturn(Mono.just(posicion(INICIO, lat)));
+    }
+
+    private PosicionDeVehiculo posicion(OffsetDateTime ts, double lat) {
+        return new PosicionDeVehiculo(vehiculo, ts, lat, LON);
+    }
+
+    private Delivery pendiente(OffsetDateTime inicio) {
+        Delivery base =
+                Delivery.nueva(origen.id(), destino.id(), inicio, inicio.plusHours(2))
+                        .asignadaA(vehiculo);
+        return new Delivery(
+                UUID.randomUUID(),
+                base.vehicleId(),
+                base.originLocationId(),
+                base.destinationLocationId(),
+                base.plannedStart(),
+                base.plannedEnd(),
+                base.cargoKg(),
+                base.status(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private static Location punto(double lat) {
+        return new Location(
+                UUID.randomUUID(),
+                "Punto " + lat,
+                BigDecimal.valueOf(lat),
+                BigDecimal.valueOf(LON),
+                150,
+                true);
+    }
 }
