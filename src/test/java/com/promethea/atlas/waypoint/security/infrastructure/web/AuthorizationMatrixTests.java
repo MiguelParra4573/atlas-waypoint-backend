@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.security.infrastructure.web;
 
 import static com.promethea.atlas.waypoint.security.domain.Permission.CONFIRMAR_ENTREGAS;
+import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_ALERTAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_ENTREGAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_FLOTA;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_GEOCERCAS;
@@ -60,7 +61,11 @@ class AuthorizationMatrixTests {
 
     /** Las rutas de autenticación no piden permiso: el login no puede pedir un token. */
     private static final Set<String> SIN_PERMISO =
-            Set.of("POST /auth/login", "POST /auth/refresh", "POST /auth/logout");
+            Set.of(
+                    "POST /auth/login",
+                    "POST /auth/refresh",
+                    "POST /auth/logout",
+                    "POST /auth/password");
 
     private static final String ID = "00000000-0000-0000-0000-000000000000";
 
@@ -90,6 +95,12 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/geofences/{id}/deactivate", GESTIONAR_GEOCERCAS),
                 new Regla(PUT, "/vehicles/{vehicleId}/geofences/{geofenceId}", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/geofences", VER_OPERACION),
+                new Regla(POST, "/geofences/{id}/reactivate", GESTIONAR_GEOCERCAS),
+                new Regla(GET, "/geofences/{id}/vehicles", GESTIONAR_GEOCERCAS),
+                new Regla(
+                        DELETE,
+                        "/vehicles/{vehicleId}/geofences/{geofenceId}",
+                        GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/kpis", VER_OPERACION),
                 new Regla(POST, "/locations", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/locations", VER_OPERACION),
@@ -99,10 +110,21 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/deliveries/{id}/vehicle", GESTIONAR_ENTREGAS),
                 new Regla(POST, "/deliveries/{id}/confirm", CONFIRMAR_ENTREGAS),
                 new Regla(GET, "/deliveries/pending", VER_OPERACION),
+                new Regla(GET, "/deliveries", VER_OPERACION),
                 new Regla(GET, "/vehicles/{vehicleId}/deliveries", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/detail", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/track", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/alerts", VER_OPERACION),
+                new Regla(GET, "/vehicle-types", GESTIONAR_FLOTA),
+                new Regla(POST, "/vehicle-types", GESTIONAR_FLOTA),
+                new Regla(PUT, "/vehicle-types/{code}", GESTIONAR_FLOTA),
+                new Regla(PATCH, "/vehicle-types/{code}", GESTIONAR_FLOTA),
+                new Regla(GET, "/gps-devices", GESTIONAR_FLOTA),
+                new Regla(POST, "/gps-devices", GESTIONAR_FLOTA),
+                new Regla(PUT, "/gps-devices/{id}", GESTIONAR_FLOTA),
+                new Regla(PATCH, "/gps-devices/{id}", GESTIONAR_FLOTA),
+                new Regla(PUT, "/gps-devices/{id}/vehicle", GESTIONAR_FLOTA),
+                new Regla(DELETE, "/gps-devices/{id}/vehicle", GESTIONAR_FLOTA),
                 new Regla(GET, "/permissions", GESTIONAR_USUARIOS),
                 new Regla(GET, "/roles", GESTIONAR_USUARIOS),
                 new Regla(POST, "/roles", GESTIONAR_USUARIOS),
@@ -113,9 +135,20 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/users/{id}/deactivate", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
                 new Regla(GET, "/users", GESTIONAR_USUARIOS),
+                new Regla(GET, "/audit", GESTIONAR_USUARIOS),
                 new Regla(GET, "/fleet/snapshot", VER_OPERACION),
                 new Regla(GET, "/fleet/stream", VER_OPERACION),
                 new Regla(GET, "/alerts", VER_OPERACION),
+                new Regla(POST, "/distribution-centers", GESTIONAR_ENTREGAS),
+                new Regla(GET, "/distribution-centers", VER_OPERACION),
+                new Regla(PUT, "/distribution-centers/{id}", GESTIONAR_ENTREGAS),
+                new Regla(PATCH, "/distribution-centers/{id}", GESTIONAR_ENTREGAS),
+                new Regla(POST, "/delivery-window-templates", GESTIONAR_ENTREGAS),
+                new Regla(GET, "/delivery-window-templates", VER_OPERACION),
+                new Regla(PUT, "/delivery-window-templates/{id}", GESTIONAR_ENTREGAS),
+                new Regla(PATCH, "/delivery-window-templates/{id}", GESTIONAR_ENTREGAS),
+                new Regla(GET, "/alert-rules", GESTIONAR_ALERTAS),
+                new Regla(PUT, "/alert-rules/{type}", GESTIONAR_ALERTAS),
                 new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS));
     }
 

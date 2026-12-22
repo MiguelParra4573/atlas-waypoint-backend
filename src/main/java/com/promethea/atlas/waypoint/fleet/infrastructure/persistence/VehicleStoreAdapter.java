@@ -6,6 +6,7 @@ import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -42,10 +43,42 @@ public class VehicleStoreAdapter implements VehicleStore {
     }
 
     @Override
-    public Flux<Vehicle> listarOperativos(PageParams pagina) {
+    public Mono<Boolean> existePlacaDeOtro(String plate, UUID id) {
+        return vehicleRepository.existsByPlateAndIdNot(plate, id);
+    }
+
+    @Override
+    public Flux<Vehicle> listar(
+            @Nullable VehicleStatus status, @Nullable String q, PageParams pagina) {
         return vehicleRepository
-                .findOperativos(pagina.size(), pagina.desplazamiento())
+                .findFiltrados(
+                        status == null ? null : status.name(),
+                        q,
+                        pagina.size(),
+                        pagina.desplazamiento())
                 .map(VehicleMapper::aDominio);
+    }
+
+    @Override
+    public Mono<Long> contar(@Nullable VehicleStatus status, @Nullable String q) {
+        return vehicleRepository.countFiltrados(status == null ? null : status.name(), q);
+    }
+
+    @Override
+    public Mono<Boolean> existenNoRetiradosDeTipo(String code) {
+        return vehicleRepository.existsByTypeAndStatusNot(code, VehicleStatus.DECOMMISSIONED);
+    }
+
+    @Override
+    public Flux<Vehicle> listarAsignadosAGeocerca(UUID geofenceId, PageParams pagina) {
+        return vehicleRepository
+                .findAsignadosAGeocerca(geofenceId, pagina.size(), pagina.desplazamiento())
+                .map(VehicleMapper::aDominio);
+    }
+
+    @Override
+    public Mono<Long> contarAsignadosAGeocerca(UUID geofenceId) {
+        return vehicleRepository.countAsignadosAGeocerca(geofenceId);
     }
 
     @Override
@@ -53,10 +86,5 @@ public class VehicleStoreAdapter implements VehicleStore {
         return vehicleRepository
                 .actualizarEstadoSiEstaba(id, esperado.name(), nuevo.name())
                 .map(filas -> filas > 0);
-    }
-
-    @Override
-    public Mono<Long> contarOperativos() {
-        return vehicleRepository.countOperativos();
     }
 }

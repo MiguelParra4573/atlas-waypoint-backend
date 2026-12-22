@@ -45,6 +45,14 @@ public record Geofence(
         return new Geofence(id, name, polygon, speedLimitKmh, active, createdAt, fleetWide);
     }
 
+    public Geofence renombrada(String nuevoNombre) {
+        return new Geofence(id, nuevoNombre, polygon, speedLimitKmh, active, createdAt, fleetWide);
+    }
+
+    public Geofence conAlcance(boolean paraToda) {
+        return new Geofence(id, name, polygon, speedLimitKmh, active, createdAt, paraToda);
+    }
+
     public Geofence {
         if (name.isBlank()) {
             throw new IllegalArgumentException("name no puede estar en blanco");

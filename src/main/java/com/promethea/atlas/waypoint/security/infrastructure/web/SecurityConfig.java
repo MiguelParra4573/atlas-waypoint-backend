@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.security.infrastructure.web;
 
+import com.promethea.atlas.waypoint.common.auditoria.AuditoriaFilter;
+import com.promethea.atlas.waypoint.common.auditoria.RegistroDeAuditoria;
 import com.promethea.atlas.waypoint.security.application.SecurityProperties;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.util.List;
@@ -13,6 +15,7 @@ import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.authorization.ReactiveAuthorizationManager;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -36,10 +39,16 @@ public class SecurityConfig {
     public SecurityWebFilterChain cadena(
             ServerHttpSecurity http,
             SecurityProblemHandler problemas,
-            SecurityProperties propiedades) {
+            SecurityProperties propiedades,
+            RegistroDeAuditoria auditoria) {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(cors -> cors.configurationSource(origenes(propiedades)))
+                .addFilterAfter(
+                        new CambioDeClaveObligatorioFilter(problemas),
+                        SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(rutas -> reglas(rutas, propiedades))
+                .addFilterAfter(
+                        new AuditoriaFilter(auditoria), SecurityWebFiltersOrder.AUTHORIZATION)
                 .exceptionHandling(
                         errores ->
                                 errores.authenticationEntryPoint(problemas)
@@ -59,7 +68,7 @@ public class SecurityConfig {
             ServerHttpSecurity.AuthorizeExchangeSpec rutas, SecurityProperties properties) {
         rutas.pathMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh")
                 .permitAll()
-                .pathMatchers(HttpMethod.POST, "/auth/logout")
+                .pathMatchers(HttpMethod.POST, "/auth/logout", "/auth/password")
                 .authenticated()
                 .pathMatchers(
                         HttpMethod.GET,
@@ -73,7 +82,7 @@ public class SecurityConfig {
                 .permitAll()
                 .pathMatchers("/actuator/**")
                 .access(redInterna(properties.internalNetworks()))
-                .pathMatchers("/users/**", "/roles/**", "/permissions/**")
+                .pathMatchers("/users/**", "/roles/**", "/permissions/**", "/audit")
                 .hasAnyAuthority(Permission.GESTIONAR_USUARIOS.name())
                 .pathMatchers(
                         HttpMethod.GET,
@@ -84,13 +93,22 @@ public class SecurityConfig {
                         "/vehicles/{id}/track",
                         "/vehicles/{id}/alerts",
                         "/deliveries/pending",
+                        "/deliveries",
                         "/geofences",
                         "/locations",
                         "/kpis")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers(HttpMethod.GET, "/distribution-centers", "/delivery-window-templates")
+                .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers("/distribution-centers/**", "/delivery-window-templates/**")
+                .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
+                .pathMatchers("/alert-rules", "/alert-rules/**")
+                .hasAnyAuthority(Permission.GESTIONAR_ALERTAS.name())
                 .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
                 .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())
                 .pathMatchers(HttpMethod.PUT, "/vehicles/{id}/geofences/{geofenceId}")
+                .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
+                .pathMatchers(HttpMethod.DELETE, "/vehicles/{id}/geofences/{geofenceId}")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers("/geofences/**", "/locations/**")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
@@ -98,7 +116,7 @@ public class SecurityConfig {
                 .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
                 .pathMatchers("/deliveries/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
-                .pathMatchers("/vehicles/**", "/drivers/**")
+                .pathMatchers("/vehicles/**", "/drivers/**", "/vehicle-types/**", "/gps-devices/**")
                 .hasAnyAuthority(Permission.GESTIONAR_FLOTA.name())
                 .pathMatchers(HttpMethod.GET, "/fleet/snapshot")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())

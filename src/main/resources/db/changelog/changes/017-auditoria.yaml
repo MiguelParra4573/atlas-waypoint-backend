@@ -1,0 +1,69 @@
+# P21: registro de auditoria de las acciones de configuracion. Solo se agrega.
+databaseChangeLog:
+  - changeSet:
+      id: 017-01-auditoria
+      author: miguel
+      comment: P21. Quien hizo que sobre que y cuando; lo escribe un filtro transversal, sin tocar cada servicio.
+      changes:
+        - createTable:
+            tableName: audit_log
+            remarks: Una fila por accion de escritura exitosa en la configuracion. Sin UPDATE ni DELETE por la API
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  constraints: { primaryKey: true, primaryKeyName: pk_audit_log }
+              - column:
+                  name: actor_id
+                  type: uuid
+                  remarks: sub del JWT; nulo solo para acciones de sistema
+              - column:
+                  name: actor_email
+                  type: varchar(254)
+              - column:
+                  name: action
+                  type: varchar(40)
+                  constraints: { nullable: false }
+              - column:
+                  name: entity_type
+                  type: varchar(60)
+                  constraints: { nullable: false }
+              - column:
+                  name: entity_id
+                  type: uuid
+              - column:
+                  name: http_method
+                  type: varchar(10)
+                  constraints: { nullable: false }
+              - column:
+                  name: path
+                  type: varchar(300)
+                  constraints: { nullable: false }
+              - column:
+                  name: status
+                  type: smallint
+                  constraints: { nullable: false }
+              - column:
+                  name: at
+                  type: timestamp with time zone
+                  defaultValueComputed: now()
+                  constraints: { nullable: false }
+              - column:
+                  name: detail
+                  type: jsonb
+                  remarks: Datos de apoyo; nunca contrasenas, hashes ni tokens
+        - addForeignKeyConstraint:
+            constraintName: fk_audit_log_actor
+            baseTableName: audit_log
+            baseColumnNames: actor_id
+            referencedTableName: app_user
+            referencedColumnNames: id
+        - sql:
+            sql: |
+              CREATE INDEX ix_audit_log_at ON audit_log (at DESC);
+              CREATE INDEX ix_audit_log_entidad ON audit_log (entity_type, entity_id);
+              CREATE INDEX ix_audit_log_actor ON audit_log (actor_id, at DESC);
+      rollback:
+        - dropTable:
+            tableName: audit_log

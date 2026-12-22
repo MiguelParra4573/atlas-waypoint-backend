@@ -122,6 +122,69 @@ class UserControllerTests {
     }
 
     @Test
+    void correoSinDominioConPuntoOSoloEspaciosEnElNombreDan422() {
+        for (String malo : new String[] {"ana@flota", "ana@@flota.com", "ana flota@x.com"}) {
+            client.post()
+                    .uri("/users")
+                    .bodyValue(alta(malo, "ADMIN"))
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        }
+        client.post()
+                .uri("/users")
+                .bodyValue(Map.of("email", "ana@flota.com", "fullName", "   ", "role", "ADMIN"))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[0].field")
+                .isEqualTo("fullName");
+    }
+
+    @Test
+    void elCorreoSeGuardaSinEspaciosYEnMinusculas() {
+        CreatedUserResponse cuerpo = crear("  Ana@Flota.COM ", "ADMIN");
+
+        assertThat(cuerpo.user().email()).isEqualTo("ana@flota.com");
+        assertThat(usuarios.findByEmail("ana@flota.com").block()).isNotNull();
+    }
+
+    @Test
+    void alCrearConTemporalQuedaLaMarcaDeCambioObligatorio() {
+        UUID id = crear("ana@flota.com", "ADMIN").user().id();
+
+        assertThat(Objects.requireNonNull(usuarios.findById(id).block()).mustChangePassword())
+                .isTrue();
+    }
+
+    @Test
+    void listaFiltraPorRolActivoYTexto() {
+        UUID ana = crear("ana@flota.com", "ADMIN").user().id();
+        crear("zeta@flota.com", "ADMIN");
+        crear("beto@flota.com", "DESPACHADOR");
+        crear("carla_x@flota.com", "DESPACHADOR");
+        desactivar(ana);
+
+        assertThat(correos("?role=DESPACHADOR"))
+                .containsExactly("beto@flota.com", "carla_x@flota.com");
+        assertThat(correos("?active=false")).containsExactly("ana@flota.com");
+        assertThat(correos("?active=true&role=DESPACHADOR&q=BET"))
+                .containsExactly("beto@flota.com");
+        assertThat(correos("?q=_x")).containsExactly("carla_x@flota.com");
+        assertThat(correos("?q=%25")).isEmpty();
+        assertThat(correos("")).hasSize(4);
+        client.get()
+                .uri("/users?role=DESPACHADOR&size=1")
+                .exchange()
+                .expectBody()
+                .jsonPath("$.total")
+                .isEqualTo(2)
+                .jsonPath("$.items.length()")
+                .isEqualTo(1);
+    }
+
+    @Test
     void cambiarRolDevuelveElRolNuevo() {
         UUID id = crear("ana@flota.com", "DESPACHADOR").user().id();
 
@@ -291,6 +354,19 @@ class UserControllerTests {
                         .returnResult()
                         .getResponseBody();
         return Objects.requireNonNull(cuerpo);
+    }
+
+    private List<String> correos(String consulta) {
+        UserPageResponse pagina =
+                client.get()
+                        .uri("/users" + consulta)
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(UserPageResponse.class)
+                        .returnResult()
+                        .getResponseBody();
+        return Objects.requireNonNull(pagina).items().stream().map(UserResponse::email).toList();
     }
 
     private void desactivar(UUID id) {

@@ -2,12 +2,14 @@ package com.promethea.atlas.waypoint.security.application;
 
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.InvalidCredentialsException;
+import com.promethea.atlas.waypoint.security.domain.InvalidPasswordChangeException;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
 import com.promethea.atlas.waypoint.security.domain.RefreshToken;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
@@ -137,5 +139,42 @@ public class AuthService {
                 .buscarPorHuella(refreshTokenSecrets.huella(token))
                 .flatMap(fila -> refreshTokenStore.revocarFamilia(fila.familyId()))
                 .then();
+    }
+
+    /**
+     * Cambia la contraseña de quien la pide: valida la actual, exige una distinta, guarda el hash,
+     * baja la marca de cambio obligatorio y revoca todos sus refresh tokens.
+     */
+    @Transactional
+    public Mono<Void> cambiarContrasena(UUID userId, String actual, String nueva) {
+        return userStore
+                .buscarPorId(userId)
+                .filter(AppUser::active)
+                .switchIfEmpty(Mono.error(InvalidSessionException::new))
+                .flatMap(
+                        usuario ->
+                                passwordHasher
+                                        .coincide(actual, usuario.passwordHash())
+                                        .flatMap(
+                                                correcta ->
+                                                        correcta
+                                                                ? passwordHasher.coincide(
+                                                                        nueva,
+                                                                        usuario.passwordHash())
+                                                                : Mono.<Boolean>error(
+                                                                        InvalidPasswordChangeException
+                                                                                ::actualIncorrecta))
+                                        .flatMap(
+                                                igual ->
+                                                        igual
+                                                                ? Mono.<String>error(
+                                                                        InvalidPasswordChangeException
+                                                                                ::igualALaActual)
+                                                                : passwordHasher.hash(nueva))
+                                        .flatMap(
+                                                hash ->
+                                                        userStore.guardar(
+                                                                usuario.conContrasenaPropia(hash)))
+                                        .then(refreshTokenStore.revocarDelUsuario(userId)));
     }
 }

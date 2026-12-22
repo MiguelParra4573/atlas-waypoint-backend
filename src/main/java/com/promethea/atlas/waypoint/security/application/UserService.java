@@ -54,11 +54,12 @@ public class UserService {
                                                             .flatMap(
                                                                     hash ->
                                                                             usuarios.guardar(
-                                                                                    AppUser.nuevo(
-                                                                                            correo,
-                                                                                            fullName,
-                                                                                            hash,
-                                                                                            rol)))
+                                                                                    AppUser
+                                                                                            .nuevoConTemporal(
+                                                                                                    correo,
+                                                                                                    fullName,
+                                                                                                    hash,
+                                                                                                    rol)))
                                                             .map(
                                                                     guardado ->
                                                                             new UserWithTemporaryPassword(
@@ -124,10 +125,10 @@ public class UserService {
                         });
     }
 
-    public Mono<PagedResult<AppUser>> listar(PageParams pagina) {
+    public Mono<PagedResult<AppUser>> listar(UserFilter filtro, PageParams pagina) {
         return Mono.zip(
-                usuarios.listar(pagina).collectList(),
-                usuarios.contar(),
+                usuarios.listar(filtro, pagina).collectList(),
+                usuarios.contar(filtro),
                 (lista, total) -> new PagedResult<>(lista, pagina.page(), pagina.size(), total));
     }
 

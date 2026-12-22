@@ -197,7 +197,7 @@ class AuthControllerTests {
         client.post()
                 .uri("/vehicles")
                 .headers(cabeceras -> cabeceras.setBearerAuth(access))
-                .bodyValue(Map.of("plate", "ABC123", "type", "VAN", "capacityKg", 100))
+                .bodyValue(Map.of("plate", "ABC-123", "type", "VAN", "capacityKg", 100))
                 .exchange()
                 .expectStatus()
                 .isCreated();
@@ -208,6 +208,173 @@ class AuthControllerTests {
                         .one()
                         .block();
         assertThat(autor).isEqualTo(ana);
+    }
+
+    @Test
+    void elLoginDeUnUsuarioNormalNoPideCambiarLaClave() {
+        assertThat(Objects.requireNonNull(login().getResponseBody()).mustChangePassword())
+                .isFalse();
+    }
+
+    @Test
+    void conClaveTemporalElLoginAvisaYLasRutasProtegidasDan403() {
+        guardarConTemporal("beto@flota.com");
+
+        EntityExchangeResult<AccessTokenResponse> sesion = loginDe("beto@flota.com");
+
+        assertThat(Objects.requireNonNull(sesion.getResponseBody()).mustChangePassword()).isTrue();
+        client.get()
+                .uri("/users")
+                .headers(h -> h.setBearerAuth(accessDe(sesion)))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_REQUIRED");
+    }
+
+    @Test
+    void elRefreshTambienAvisaDelCambioObligatorio() {
+        guardarConTemporal("beto@flota.com");
+        EntityExchangeResult<AccessTokenResponse> sesion = loginDe("beto@flota.com");
+
+        EntityExchangeResult<AccessTokenResponse> nueva =
+                refrescar(cookie(sesion).getValue())
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(AccessTokenResponse.class)
+                        .returnResult();
+
+        assertThat(Objects.requireNonNull(nueva.getResponseBody()).mustChangePassword()).isTrue();
+    }
+
+    @Test
+    void cambiarLaClaveLevantaLaMarcaYRevocaLosRefreshViejos() {
+        guardarConTemporal("beto@flota.com");
+        EntityExchangeResult<AccessTokenResponse> sesion = loginDe("beto@flota.com");
+
+        cambiarClave(accessDe(sesion), CLAVE, "NuevaClave2026x").expectStatus().isNoContent();
+
+        refrescar(cookie(sesion).getValue()).expectStatus().isUnauthorized();
+        client.post()
+                .uri("/auth/login")
+                .bodyValue(Map.of("email", "beto@flota.com", "password", CLAVE))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized();
+        EntityExchangeResult<AccessTokenResponse> nueva =
+                client.post()
+                        .uri("/auth/login")
+                        .bodyValue(Map.of("email", "beto@flota.com", "password", "NuevaClave2026x"))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(AccessTokenResponse.class)
+                        .returnResult();
+        assertThat(Objects.requireNonNull(nueva.getResponseBody()).mustChangePassword()).isFalse();
+        client.get()
+                .uri("/users")
+                .headers(h -> h.setBearerAuth(accessDe(nueva)))
+                .exchange()
+                .expectStatus()
+                .isOk();
+    }
+
+    @Test
+    void cambiarLaClaveConLaActualIncorrectaDa422EnCurrentPassword() {
+        EntityExchangeResult<AccessTokenResponse> sesion = login();
+
+        cambiarClave(accessDe(sesion), "otra", "NuevaClave2026x")
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("currentPassword");
+    }
+
+    @Test
+    void cambiarLaClaveAUnaIgualALaActualDa422EnNewPassword() {
+        guardarConTemporal("beto@flota.com", "TempClave2026x");
+        EntityExchangeResult<AccessTokenResponse> sesion =
+                client.post()
+                        .uri("/auth/login")
+                        .bodyValue(Map.of("email", "beto@flota.com", "password", "TempClave2026x"))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(AccessTokenResponse.class)
+                        .returnResult();
+
+        cambiarClave(accessDe(sesion), "TempClave2026x", "TempClave2026x")
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("newPassword");
+    }
+
+    @Test
+    void laPoliticaDeClaveRechazaLasDebilesConSuCampo() {
+        EntityExchangeResult<AccessTokenResponse> sesion = login();
+
+        for (String debil :
+                new String[] {
+                    "Corta1a", "sinmayusculas123", "SINMINUSCULAS123", "SinDigitosAquiAbc"
+                }) {
+            cambiarClave(accessDe(sesion), CLAVE, debil)
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody()
+                    .jsonPath("$.errors[0].field")
+                    .isEqualTo("newPassword");
+        }
+    }
+
+    @Test
+    void cambiarLaClaveSinTokenDa401() {
+        client.mutate()
+                .defaultHeaders(h -> h.remove("Authorization"))
+                .build()
+                .post()
+                .uri("/auth/password")
+                .bodyValue(Map.of("currentPassword", CLAVE, "newPassword", "NuevaClave2026x"))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized();
+    }
+
+    private void guardarConTemporal(String email) {
+        guardarConTemporal(email, CLAVE);
+    }
+
+    private void guardarConTemporal(String email, String clave) {
+        usuarios.save(
+                        AppUser.nuevoConTemporal(
+                                email,
+                                "Beto",
+                                Objects.requireNonNull(hasher.hash(clave).block()),
+                                "ADMIN"))
+                .block();
+    }
+
+    private EntityExchangeResult<AccessTokenResponse> loginDe(String email) {
+        return client.post()
+                .uri("/auth/login")
+                .bodyValue(Map.of("email", email, "password", CLAVE))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(AccessTokenResponse.class)
+                .returnResult();
+    }
+
+    private WebTestClient.ResponseSpec cambiarClave(String access, String actual, String nueva) {
+        return client.post()
+                .uri("/auth/password")
+                .headers(h -> h.setBearerAuth(access))
+                .bodyValue(Map.of("currentPassword", actual, "newPassword", nueva))
+                .exchange();
     }
 
     private UUID guardarAdmin(String email, String hash) {
