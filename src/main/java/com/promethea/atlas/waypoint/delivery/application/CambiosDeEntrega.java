@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.delivery.application;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
@@ -18,12 +19,17 @@ public class CambiosDeEntrega {
     private final DeliveryStore entregas;
     private final DeliveryChangeNotifier notificador;
     private final AlertasDeEntrega alertas;
+    private final EstadoDelVehiculo vehiculos;
 
     public CambiosDeEntrega(
-            DeliveryStore entregas, DeliveryChangeNotifier notificador, AlertasDeEntrega alertas) {
+            DeliveryStore entregas,
+            DeliveryChangeNotifier notificador,
+            AlertasDeEntrega alertas,
+            EstadoDelVehiculo vehiculos) {
         this.entregas = entregas;
         this.notificador = notificador;
         this.alertas = alertas;
+        this.vehiculos = vehiculos;
     }
 
     /**
@@ -32,7 +38,9 @@ public class CambiosDeEntrega {
      * carrera y no se escribió nada.
      *
      * <p>Al pasar a {@code DELIVERED} cierra además las alertas abiertas de la entrega (G-WPT-037),
-     * dentro de la misma transacción.
+     * dentro de la misma transacción. También mueve el vehículo (G-WPT-016): IN_TRANSIT lo pasa de
+     * IDLE a ACTIVE y DELIVERED lo devuelve a IDLE si no le queda otra entrega en curso; DELAYED no
+     * lo toca.
      */
     @Transactional
     public Mono<Boolean> transicionar(Delivery nueva, Set<DeliveryStatus> previos) {
@@ -43,11 +51,35 @@ public class CambiosDeEntrega {
                                         ? notificador
                                                 .cambio(nueva)
                                                 .then(Mono.defer(() -> alAterrizar(nueva)))
+                                                .then(Mono.defer(() -> alMoverVehiculo(nueva)))
                                                 .thenReturn(Boolean.TRUE)
                                         : Mono.just(Boolean.FALSE));
     }
 
     private Mono<Void> alAterrizar(Delivery nueva) {
         return nueva.status() == DeliveryStatus.DELIVERED ? alertas.entregada(nueva) : Mono.empty();
+    }
+
+    private Mono<Void> alMoverVehiculo(Delivery nueva) {
+        UUID vehiculo = nueva.vehicleId();
+        if (vehiculo == null) {
+            return Mono.empty();
+        }
+        return switch (nueva.status()) {
+            case IN_TRANSIT -> vehiculos.activarSiLibre(vehiculo).then();
+            case DELIVERED ->
+                    entregas.activasDelVehiculo(vehiculo)
+                            .filter(
+                                    otra ->
+                                            otra.status() == DeliveryStatus.IN_TRANSIT
+                                                    || otra.status() == DeliveryStatus.DELAYED)
+                            .hasElements()
+                            .flatMap(
+                                    quedan ->
+                                            quedan
+                                                    ? Mono.<Void>empty()
+                                                    : vehiculos.liberarSiActivo(vehiculo).then());
+            default -> Mono.empty();
+        };
     }
 }
