@@ -1,44 +1,53 @@
 package com.promethea.atlas.waypoint.alert.application;
 
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import java.time.Duration;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · LongStopRule
-Qué es     Regla LONG_STOP (etapa 3 de P14): casi detenido más de X minutos y fuera del radio de
-           todo punto de entrega.
-Declara    `@Component public class LongStopRule implements AlertRule`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 tipo, 3 evaluar.
-Terminaste LongStopRuleTests pasa entera. Al terminar, borra este comentario.
-*/
+/**
+ * Regla {@code LONG_STOP}: casi detenido más de X tiempo y fuera del radio de todo punto de
+ * entrega. La marca de inicio de la parada vive en Redis.
+ */
 @Component
-public class LongStopRule {
+public class LongStopRule implements AlertRule {
 
-    /*
-    1 · Campos y constructor
-    Campos    EntregasVigiladas entregas, EstadoDeVentanas ventanas y AlertasProperties
-              propiedades, `private final`.
-    */
+    private final EntregasVigiladas entregas;
+    private final EstadoDeVentanas ventanas;
+    private final AlertasProperties propiedades;
 
-    /*
-    2 · tipo
-    Firma     @Override public AlertType tipo()
-    Hace      Devuelve AlertType.LONG_STOP.
-    */
+    public LongStopRule(
+            EntregasVigiladas entregas, EstadoDeVentanas ventanas, AlertasProperties propiedades) {
+        this.entregas = entregas;
+        this.ventanas = ventanas;
+        this.propiedades = propiedades;
+    }
 
-    /*
-    3 · evaluar
-    Firma     @Override public Mono<Candidata> evaluar(PosicionEvaluada posicion)
-    Hace      1. Si propiedades.paradaMinima() es nulo, Mono.empty().
-              2. Si no posicion.detenido(): ventanas.reiniciar(vehicleId, LONG_STOP) y vacío.
-              3. Boolean enUnPunto: entregas.puntosActivos().any(p -> p.cubre(posicion.punto())).
-              4. Si enUnPunto, vacío: es una parada legítima.
-              5. OffsetDateTime inicio: ventanas.inicioDeParada(vehicleId, posicion.ts()).
-              6. Si entre inicio y posicion.ts() pasó paradaMinima o más, Candidata.de(vehicleId,
-                 LONG_STOP); si no, vacío.
-    Operadores
-      Flux.any(condicion)
-          Devuelve un Mono<Boolean>: true apenas un elemento cumple, y deja de leer el resto.
-    Sin decidir G-WPT-034: X no tiene valor, y sin él la regla no se evalúa.
-    Pista     Duration.between(inicio, posicion.ts()).compareTo(paradaMinima) >= 0
-    */
+    @Override
+    public AlertType tipo() {
+        return AlertType.LONG_STOP;
+    }
+
+    @Override
+    public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
+        Duration paradaMinima = propiedades.paradaMinima();
+        // Sin decidir G-WPT-034: sin X configurado la regla no se evalúa.
+        if (paradaMinima == null) {
+            return Mono.empty();
+        }
+        if (!posicion.detenido()) {
+            return ventanas.reiniciar(posicion.vehicleId(), AlertType.LONG_STOP)
+                    .then(Mono.<Candidata>empty());
+        }
+        return entregas.puntosActivos()
+                .any(punto -> punto.cubre(posicion.punto()))
+                .filter(enUnPunto -> !enUnPunto)
+                .flatMap(sinPunto -> ventanas.inicioDeParada(posicion.vehicleId(), posicion.ts()))
+                .filter(
+                        inicio ->
+                                Duration.between(inicio, posicion.ts()).compareTo(paradaMinima)
+                                        >= 0)
+                .map(inicio -> Candidata.de(posicion.vehicleId(), tipo()));
+    }
 }

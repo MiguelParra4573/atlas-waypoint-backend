@@ -1,42 +1,49 @@
 package com.promethea.atlas.waypoint.alert.application;
 
-import org.junit.jupiter.api.Test;
+import static com.promethea.atlas.waypoint.alert.domain.AlertType.GEOFENCE_EXIT;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · GeofenceExitRuleTests
-Qué es     Prueba unitaria de la regla GEOFENCE_EXIT, con ZonasDelVehiculo simulado.
-Corre con  `./mvnw test -Dtest=GeofenceExitRuleTests`
-Terminaste Las tres pruebas pasan. Al terminar, borra este comentario.
-Igual a    IngestaDeTelemetriaTests, en telemetry/application.
-*/
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
 class GeofenceExitRuleTests {
 
-    /*
-    0 · Preparación común
-    Campos    mock(ZonasDelVehiculo.class) y la regla con new. Un PosicionEvaluada fijo.
-    */
+    private final ZonasDelVehiculo zonas = mock(ZonasDelVehiculo.class);
+    private final GeofenceExitRule regla = new GeofenceExitRule(zonas);
+    private final UUID vehicleId = UUID.randomUUID();
+    private final PosicionEvaluada posicion =
+            new PosicionEvaluada(
+                    vehicleId, OffsetDateTime.parse("2026-12-15T10:00:00Z"), -12.05, -77.04, 40d);
 
-    /*
-    1 · fueraDeTodasSusGeocercasHayCandidata   (criterio 1)
-    Prepara   zonas.situacion(...) devuelve SituacionEnZona(true, false, null).
-    Comprueba expectNextMatches(c -> c.type() == GEOFENCE_EXIT) y verifyComplete().
-    */
-    @Test
-    void fueraDeTodasSusGeocercasHayCandidata() {}
+    private void situacion(SituacionEnZona situacion) {
+        when(zonas.situacion(any(), any())).thenReturn(Mono.just(situacion));
+    }
 
-    /*
-    2 · dentroDeUnaGeocercaNoHayCandidata
-    Prepara   SituacionEnZona(true, true, null).
-    Comprueba verifyComplete() sin valores.
-    */
     @Test
-    void dentroDeUnaGeocercaNoHayCandidata() {}
+    void fueraDeTodasSusGeocercasHayCandidata() {
+        situacion(new SituacionEnZona(true, false, null));
 
-    /*
-    3 · sinGeocercasNoSeEvalua   (criterio 5, camino de error 5)
-    Prepara   SituacionEnZona(false, false, null): el vehículo se aleja cuanto quiera.
-    Comprueba verifyComplete() sin valores.
-    */
+        StepVerifier.create(regla.evaluar(posicion))
+                .expectNextMatches(c -> c.type() == GEOFENCE_EXIT && c.deliveryId() == null)
+                .verifyComplete();
+    }
+
     @Test
-    void sinGeocercasNoSeEvalua() {}
+    void dentroDeUnaGeocercaNoHayCandidata() {
+        situacion(new SituacionEnZona(true, true, null));
+
+        StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
+    }
+
+    @Test
+    void sinGeocercasNoSeEvalua() {
+        situacion(new SituacionEnZona(false, false, null));
+
+        StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
+    }
 }

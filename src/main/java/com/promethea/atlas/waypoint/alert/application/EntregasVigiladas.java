@@ -1,18 +1,16 @@
 package com.promethea.atlas.waypoint.alert.application;
 
-/*
-ESQUELETO · EntregasVigiladas
-Qué es     Puerto de salida: lo que las reglas necesitan de las entregas y de los puntos de
-           entrega.
-Lo usan    DeliveryDelayedRule y LongStopRule. Lo implementa EntregasVigiladasAdapter.
-Terminaste Compila con las firmas escritas. Al terminar, borra este comentario.
+import com.promethea.atlas.waypoint.alert.domain.PuntoDeEntrega;
+import java.util.UUID;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-1 · activaDe
-Firma     Mono<EntregaVigilada> activaDe(UUID vehicleId)
-Devuelve  La entrega en curso del vehículo, IN_TRANSIT o DELAYED; vacío si no tiene.
+/** Puerto de salida: lo que las reglas necesitan de las entregas y de sus puntos. */
+public interface EntregasVigiladas {
 
-2 · puntosActivos
-Firma     Flux<PuntoDeEntrega> puntosActivos()
-Devuelve  Los puntos de entrega con active = true, cada uno con su radio.
-*/
-public interface EntregasVigiladas {}
+    /** La entrega en curso del vehículo ({@code IN_TRANSIT} o {@code DELAYED}); vacío si no. */
+    Mono<EntregaVigilada> activaDe(UUID vehicleId);
+
+    /** Los puntos de entrega activos, cada uno con su radio. */
+    Flux<PuntoDeEntrega> puntosActivos();
+}

@@ -1,62 +1,103 @@
 package com.promethea.atlas.waypoint.alert.application;
 
-import org.junit.jupiter.api.Test;
+import static com.promethea.atlas.waypoint.alert.domain.AlertType.SPEEDING;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · SpeedingRuleTests
-Qué es     Prueba unitaria de la regla SPEEDING, con los puertos simulados.
-Corre con  `./mvnw test -Dtest=SpeedingRuleTests`
-Terminaste Las cinco pruebas pasan. Al terminar, borra este comentario.
-Igual a    IngestaDeTelemetriaTests, en telemetry/application.
-*/
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
 class SpeedingRuleTests {
 
-    /*
-    0 · Preparación común
-    Campos    mock(ZonasDelVehiculo.class), mock(EstadoDeVentanas.class) y la regla con new y un
-              AlertasProperties con lecturasDeExceso 3 y limiteGlobalKmh 80. Un PosicionEvaluada
-              con valores fijos y velocidad 100.
-    @BeforeEach  zonas.situacion(...) devuelve Mono.just(new SituacionEnZona(false, false, null)).
-    */
+    private final ZonasDelVehiculo zonas = mock(ZonasDelVehiculo.class);
+    private final EstadoDeVentanas ventanas = mock(EstadoDeVentanas.class);
+    private final UUID vehicleId = UUID.randomUUID();
+    private final PosicionEvaluada posicion =
+            new PosicionEvaluada(
+                    vehicleId, OffsetDateTime.parse("2026-12-15T10:00:00Z"), -12.05, -77.04, 100d);
 
-    /*
-    1 · lecturasSobreElLimiteHastaLlegarANDanUnaCandidata   (criterio 1)
-    Prepara   ventanas.sumarExceso(vehicleId) devuelve Mono.just(3L).
-    Comprueba StepVerifier: expectNextMatches(c -> c.type() == SPEEDING) y verifyComplete().
-    */
-    @Test
-    void lecturasSobreElLimiteHastaLlegarANDanUnaCandidata() {}
+    private static AlertasProperties propiedades(Integer limiteGlobal) {
+        return new AlertasProperties(3, null, limiteGlobal, Map.of(), "alerts.events");
+    }
 
-    /*
-    2 · conMenosDeNLecturasNoHayCandidata
-    Prepara   ventanas.sumarExceso(vehicleId) devuelve Mono.just(2L).
-    Comprueba StepVerifier: verifyComplete() sin ningún valor.
-    */
-    @Test
-    void conMenosDeNLecturasNoHayCandidata() {}
+    @BeforeEach
+    void preparar() {
+        when(zonas.situacion(any(), any()))
+                .thenReturn(Mono.just(new SituacionEnZona(false, false, null)));
+    }
 
-    /*
-    3 · bajarDelLimiteReiniciaLaVentana
-    Prepara   Velocidad 60 con límite global 80, y ventanas.reiniciar(...) devolviendo Mono.empty().
-    Comprueba verifyComplete() y verify(ventanas).reiniciar(vehicleId, SPEEDING).
-    */
     @Test
-    void bajarDelLimiteReiniciaLaVentana() {}
+    void lecturasSobreElLimiteHastaLlegarANDanUnaCandidata() {
+        when(ventanas.sumarExceso(vehicleId)).thenReturn(Mono.just(3L));
 
-    /*
-    4 · elLimiteDeLaGeocercaGanaAlGlobal   (camino de error 6, la mitad decidida)
-    Prepara   zonas.situacion(...) devuelve SituacionEnZona con limiteKmh 120 y velocidad 100.
-    Comprueba Reinicia la ventana: 100 no pasa 120, aunque pase el global de 80.
-    */
-    @Test
-    void elLimiteDeLaGeocercaGanaAlGlobal() {}
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
+                .expectNextMatches(c -> c.type() == SPEEDING && c.vehicleId().equals(vehicleId))
+                .verifyComplete();
+    }
 
-    /*
-    5 · sinLimiteNiGlobalNoSeEvalua   (camino de error 6)
-    Prepara   AlertasProperties con limiteGlobalKmh nulo y zona sin límite.
-    Comprueba verifyComplete() y verifyNoInteractions(ventanas).
-    Sin decidir G-WPT-006: el valor global no existe.
-    */
     @Test
-    void sinLimiteNiGlobalNoSeEvalua() {}
+    void conMenosDeNLecturasNoHayCandidata() {
+        when(ventanas.sumarExceso(vehicleId)).thenReturn(Mono.just(2L));
+
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
+                .verifyComplete();
+    }
+
+    @Test
+    void bajarDelLimiteReiniciaLaVentana() {
+        var lenta =
+                new PosicionEvaluada(vehicleId, posicion.ts(), posicion.lat(), posicion.lon(), 60d);
+        when(ventanas.reiniciar(vehicleId, SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(lenta))
+                .verifyComplete();
+        verify(ventanas).reiniciar(vehicleId, SPEEDING);
+    }
+
+    @Test
+    void elLimiteDeLaGeocercaGanaAlGlobal() {
+        when(zonas.situacion(any(), any()))
+                .thenReturn(Mono.just(new SituacionEnZona(true, true, 120)));
+        when(ventanas.reiniciar(vehicleId, SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
+                .verifyComplete();
+        verify(ventanas).reiniciar(vehicleId, SPEEDING);
+    }
+
+    @Test
+    void sinLimiteNiGlobalNoSeEvalua() {
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(null)).evaluar(posicion))
+                .verifyComplete();
+        verifyNoInteractions(ventanas);
+    }
+
+    @Test
+    void sinVelocidadONoSeEvalua() {
+        var sinVelocidad =
+                new PosicionEvaluada(
+                        vehicleId, posicion.ts(), posicion.lat(), posicion.lon(), null);
+
+        StepVerifier.create(
+                        new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(sinVelocidad))
+                .verifyComplete();
+        verifyNoInteractions(zonas, ventanas);
+    }
+
+    @Test
+    void sinNConfiguradoNoSeEvalua() {
+        var sinN = new AlertasProperties(null, null, 80, Map.of(), "alerts.events");
+
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, sinN).evaluar(posicion))
+                .verifyComplete();
+        verifyNoInteractions(zonas, ventanas);
+    }
 }

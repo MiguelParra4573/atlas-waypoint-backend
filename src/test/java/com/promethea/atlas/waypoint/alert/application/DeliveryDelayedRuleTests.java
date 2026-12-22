@@ -1,44 +1,57 @@
 package com.promethea.atlas.waypoint.alert.application;
 
-import org.junit.jupiter.api.Test;
+import static com.promethea.atlas.waypoint.alert.domain.AlertType.DELIVERY_DELAYED;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · DeliveryDelayedRuleTests
-Qué es     Prueba unitaria de la regla DELIVERY_DELAYED, con EntregasVigiladas simulado.
-Corre con  `./mvnw test -Dtest=DeliveryDelayedRuleTests`
-Terminaste Las tres pruebas pasan. Al terminar, borra este comentario.
-Igual a    IngestaDeTelemetriaTests, en telemetry/application.
-*/
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
 class DeliveryDelayedRuleTests {
 
-    /*
-    0 · Preparación común
-    Campos    mock(EntregasVigiladas.class) y la regla con new. Un PosicionEvaluada con ts fija.
-    */
+    private static final OffsetDateTime TS = OffsetDateTime.parse("2026-12-15T10:00:00Z");
 
-    /*
-    1 · ventanaVencidaDaCandidataConLaEntrega   (criterio 8)
-    Prepara   activaDe(vehicleId) devuelve una EntregaVigilada con plannedEnd una hora antes de
-              ts y entregada en false.
-    Comprueba La candidata es de tipo DELIVERY_DELAYED y su deliveryId es el de la entrega.
-    */
-    @Test
-    void ventanaVencidaDaCandidataConLaEntrega() {}
+    private final EntregasVigiladas entregas = mock(EntregasVigiladas.class);
+    private final DeliveryDelayedRule regla = new DeliveryDelayedRule(entregas);
+    private final UUID vehicleId = UUID.randomUUID();
+    private final UUID deliveryId = UUID.randomUUID();
+    private final PosicionEvaluada posicion =
+            new PosicionEvaluada(vehicleId, TS, -12.05, -77.04, 40d);
 
-    /*
-    2 · entregaDentroDeVentanaNoDaCandidata
-    Prepara   plannedEnd una hora después de ts.
-    Comprueba verifyComplete() sin valores.
-    */
     @Test
-    void entregaDentroDeVentanaNoDaCandidata() {}
+    void ventanaVencidaDaCandidataConLaEntrega() {
+        when(entregas.activaDe(vehicleId))
+                .thenReturn(Mono.just(new EntregaVigilada(deliveryId, TS.minusHours(1), false)));
 
-    /*
-    3 · sinEntregaActivaNoDaCandidata
-    Prepara   activaDe(vehicleId) devuelve Mono.empty().
-    Comprueba verifyComplete() sin valores.
-    Sin decidir G-WPT-024: una entrega PENDING cuyo vehículo no publica no llega a esta regla.
-    */
+        StepVerifier.create(regla.evaluar(posicion))
+                .expectNextMatches(
+                        c -> c.type() == DELIVERY_DELAYED && deliveryId.equals(c.deliveryId()))
+                .verifyComplete();
+    }
+
     @Test
-    void sinEntregaActivaNoDaCandidata() {}
+    void entregaDentroDeVentanaNoDaCandidata() {
+        when(entregas.activaDe(vehicleId))
+                .thenReturn(Mono.just(new EntregaVigilada(deliveryId, TS.plusHours(1), false)));
+
+        StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
+    }
+
+    @Test
+    void sinEntregaActivaNoDaCandidata() {
+        when(entregas.activaDe(vehicleId)).thenReturn(Mono.empty());
+
+        StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
+    }
+
+    @Test
+    void unaEntregaEntregadaNuncaEstaRetrasada() {
+        when(entregas.activaDe(vehicleId))
+                .thenReturn(Mono.just(new EntregaVigilada(deliveryId, TS.minusHours(1), true)));
+
+        StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
+    }
 }
