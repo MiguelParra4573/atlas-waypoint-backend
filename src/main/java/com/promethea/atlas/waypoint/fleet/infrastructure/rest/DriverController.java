@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.fleet.application.DriverService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -37,6 +38,7 @@ public class DriverController {
     @ApiResponse(responseCode = "422", description = "Datos inválidos o documento repetido")
     public Mono<ResponseEntity<DriverResponse>> crear(@Valid @RequestBody DriverRequest request) {
         return service.crear(request.fullName(), request.document())
+                .flatMap(service::conVehiculo)
                 .map(DriverResponse::desde)
                 .map(
                         driver ->
@@ -56,6 +58,7 @@ public class DriverController {
     public Mono<ResponseEntity<DriverResponse>> editar(
             @PathVariable UUID id, @Valid @RequestBody DriverRequest request) {
         return service.editar(id, request.fullName(), request.document())
+                .flatMap(service::conVehiculo)
                 .map(DriverResponse::desde)
                 .map(ResponseEntity::ok);
     }
@@ -69,7 +72,10 @@ public class DriverController {
     @ApiResponse(responseCode = "200", description = "Conductor desactivado")
     @ApiResponse(responseCode = "404", description = "Conductor no encontrado")
     public Mono<ResponseEntity<DriverResponse>> desactivar(@PathVariable UUID id) {
-        return service.desactivar(id).map(DriverResponse::desde).map(ResponseEntity::ok);
+        return service.desactivar(id)
+                .flatMap(service::conVehiculo)
+                .map(DriverResponse::desde)
+                .map(ResponseEntity::ok);
     }
 
     @PostMapping("/{id}/reactivate")
@@ -79,7 +85,10 @@ public class DriverController {
     @ApiResponse(responseCode = "200", description = "Conductor reactivado")
     @ApiResponse(responseCode = "404", description = "Conductor no encontrado")
     public Mono<ResponseEntity<DriverResponse>> reactivar(@PathVariable UUID id) {
-        return service.reactivar(id).map(DriverResponse::desde).map(ResponseEntity::ok);
+        return service.reactivar(id)
+                .flatMap(service::conVehiculo)
+                .map(DriverResponse::desde)
+                .map(ResponseEntity::ok);
     }
 
     @GetMapping
@@ -94,6 +103,16 @@ public class DriverController {
             @RequestParam(defaultValue = "50") int size,
             @RequestParam(required = false) @Nullable Boolean active) {
         return service.listar(new PageParams(page, size), active)
+                .flatMap(
+                        pagina ->
+                                service.conVehiculos(pagina.items())
+                                        .map(
+                                                items ->
+                                                        new PagedResult<>(
+                                                                items,
+                                                                pagina.page(),
+                                                                pagina.size(),
+                                                                pagina.total())))
                 .map(DriverPageResponse::desde)
                 .map(ResponseEntity::ok);
     }

@@ -1,0 +1,30 @@
+# P19: dispositivos GPS. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 015-01-gps-device
+      author: miguel
+      comment: P19. Un dispositivo se da de baja, nunca se borra. Un vehiculo tiene a lo sumo un dispositivo activo (indice unico parcial).
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE gps_device (
+                id uuid NOT NULL DEFAULT gen_random_uuid(),
+                imei varchar(15) NOT NULL,
+                model varchar(80) NOT NULL,
+                vehicle_id uuid,
+                active boolean NOT NULL DEFAULT true,
+                created_at timestamp with time zone NOT NULL DEFAULT now(),
+                created_by uuid,
+                updated_at timestamp with time zone,
+                updated_by uuid,
+                CONSTRAINT pk_gps_device PRIMARY KEY (id),
+                CONSTRAINT uk_gps_device_imei UNIQUE (imei),
+                CONSTRAINT ck_gps_device_imei CHECK (imei ~ '^[0-9]{15}$'),
+                CONSTRAINT ck_gps_device_model CHECK (length(btrim(model)) BETWEEN 1 AND 80),
+                CONSTRAINT fk_gps_device_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle (id)
+              );
+              CREATE UNIQUE INDEX uk_gps_device_vehicle_activo
+                ON gps_device (vehicle_id) WHERE active AND vehicle_id IS NOT NULL;
+      rollback:
+        - sql:
+            sql: DROP TABLE gps_device;

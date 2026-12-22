@@ -24,6 +24,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # El wrapper descarga Maven con wget y a veces falla: se cachea la distribucion.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: mvn-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -70,6 +76,12 @@ jobs:
         working-directory: simulator
     steps:
       - uses: actions/checkout@v4
+      # El wrapper descarga Maven con wget y a veces falla: se cachea la distribucion.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: mvn-wrapper-${{ hashFiles('simulator/.mvn/wrapper/maven-wrapper.properties') }}
+
       - uses: actions/setup-java@v4
         with:
           java-version: 21
