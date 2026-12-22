@@ -85,7 +85,8 @@ class MigracionesTests {
                             new DirectoryResourceAccessor(directorio),
                             base);
 
-            assertThatThrownBy(liquibase::validate).isInstanceOf(ValidationFailedException.class);
+            assertThatThrownBy(liquibase::validate)
+                    .hasRootCauseInstanceOf(ValidationFailedException.class);
         }
     }
 
