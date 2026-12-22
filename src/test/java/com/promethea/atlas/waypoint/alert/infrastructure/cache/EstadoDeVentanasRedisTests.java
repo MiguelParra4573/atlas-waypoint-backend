@@ -1,53 +1,82 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.cache;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · EstadoDeVentanasRedisTests
-Qué es     Prueba de integración del adaptador contra un Redis real en Testcontainers.
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las cuatro pruebas pasan. Al terminar, borra este comentario.
-Concepto   Sobrevivir a un reinicio. Se prueba creando un segundo adaptador sobre el mismo Redis
-           y viendo que lee lo que escribió el primero: el estado no estaba en su memoria.
-Antes      Un contenedor de Redis en TestcontainersConfiguration, con @ServiceConnection.
-*/
+import com.promethea.atlas.waypoint.RedisDePrueba;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+
+/**
+ * El estado de ventanas contra un Redis real: sobrevive a un adaptador nuevo sobre el mismo Redis.
+ */
+@Import({TestcontainersConfiguration.class, RedisDePrueba.class})
+@SpringBootTest
 class EstadoDeVentanasRedisTests {
 
-    /*
-    0 · Preparación común
-    Campos    @Autowired ReactiveStringRedisTemplate y un EstadoDeVentanasRedis con new sobre él.
-    @BeforeEach  Borra las claves de la prueba.
-    */
+    @Autowired ReactiveStringRedisTemplate redis;
 
-    /*
-    1 · sumarExcesoCuentaLecturasSeguidas
-    Ejecuta   Tres llamadas seguidas para el mismo vehículo.
-    Comprueba Devuelven 1, 2 y 3.
-    */
-    @Test
-    void sumarExcesoCuentaLecturasSeguidas() {}
+    EstadoDeVentanasRedis estado;
+    UUID vehicleId;
 
-    /*
-    2 · inicioDeParadaConservaLaPrimeraMarca
-    Ejecuta   Dos llamadas con horas distintas.
-    Comprueba La segunda devuelve la hora de la primera.
-    */
-    @Test
-    void inicioDeParadaConservaLaPrimeraMarca() {}
+    @BeforeEach
+    void preparar() {
+        redis.execute(conexion -> conexion.serverCommands().flushAll()).blockLast();
+        estado = new EstadoDeVentanasRedis(redis);
+        vehicleId = UUID.randomUUID();
+    }
 
-    /*
-    3 · reiniciarBorraLaVentana
-    Ejecuta   sumarExceso, reiniciar(vehicleId, SPEEDING) y sumarExceso otra vez.
-    Comprueba La última devuelve 1.
-    */
     @Test
-    void reiniciarBorraLaVentana() {}
+    void sumarExcesoCuentaLecturasSeguidas() {
+        assertThat(estado.sumarExceso(vehicleId).block()).isEqualTo(1L);
+        assertThat(estado.sumarExceso(vehicleId).block()).isEqualTo(2L);
+        assertThat(estado.sumarExceso(vehicleId).block()).isEqualTo(3L);
+    }
 
-    /*
-    4 · laVentanaSobreviveAUnaInstanciaNueva   (criterio 7)
-    Ejecuta   Dos sumarExceso con un adaptador, y uno con un adaptador nuevo.
-    Comprueba El tercero devuelve 3.
-    */
     @Test
-    void laVentanaSobreviveAUnaInstanciaNueva() {}
+    void inicioDeParadaConservaLaPrimeraMarca() {
+        OffsetDateTime primera = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+
+        assertThat(estado.inicioDeParada(vehicleId, primera).block()).isEqualTo(primera);
+        assertThat(estado.inicioDeParada(vehicleId, primera.plusMinutes(5)).block())
+                .isEqualTo(primera);
+    }
+
+    @Test
+    void reiniciarBorraLaVentana() {
+        estado.sumarExceso(vehicleId).block();
+        estado.sumarExceso(vehicleId).block();
+
+        estado.reiniciar(vehicleId, AlertType.SPEEDING).block();
+
+        assertThat(estado.sumarExceso(vehicleId).block()).isEqualTo(1L);
+    }
+
+    @Test
+    void reiniciarLaParadaBorraLaMarca() {
+        OffsetDateTime primera = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+        estado.inicioDeParada(vehicleId, primera).block();
+
+        estado.reiniciar(vehicleId, AlertType.LONG_STOP).block();
+
+        OffsetDateTime nueva = primera.plusMinutes(30);
+        assertThat(estado.inicioDeParada(vehicleId, nueva).block()).isEqualTo(nueva);
+    }
+
+    @Test
+    void laVentanaSobreviveAUnaInstanciaNueva() {
+        estado.sumarExceso(vehicleId).block();
+        estado.sumarExceso(vehicleId).block();
+
+        var despuesDelReinicio = new EstadoDeVentanasRedis(redis);
+
+        assertThat(despuesDelReinicio.sumarExceso(vehicleId).block()).isEqualTo(3L);
+    }
 }
