@@ -18,16 +18,25 @@ public final class Placas {
 
     private Placas() {}
 
-    /** Recorta y pasa a mayúsculas; deja el nulo como nulo. */
-    public static @Nullable String normalizar(@Nullable String placa) {
-        return placa == null ? null : placa.strip().toUpperCase(Locale.ROOT);
+    /** Recorta y pasa a mayúsculas. */
+    public static String normalizar(String placa) {
+        return placa.strip().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Como {@link #normalizar(String)}, pero deja el nulo como nulo: para DTO con campo opcional.
+     */
+    public static @Nullable String normalizarONulo(@Nullable String placa) {
+        return placa == null ? null : normalizar(placa);
     }
 
     /** Verdadero si la placa, ya normalizada, cumple el formato y la letra de provincia. */
     public static boolean esValida(@Nullable String placa) {
+        if (placa == null) {
+            return false;
+        }
         String normalizada = normalizar(placa);
-        return normalizada != null
-                && FORMATO.matcher(normalizada).matches()
+        return FORMATO.matcher(normalizada).matches()
                 && PROVINCIAS.indexOf(normalizada.charAt(0)) >= 0;
     }
 }

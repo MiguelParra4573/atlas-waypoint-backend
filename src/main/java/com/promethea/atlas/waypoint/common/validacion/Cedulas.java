@@ -12,14 +12,28 @@ public final class Cedulas {
 
     private Cedulas() {}
 
-    /** Quita espacios y guiones, que el usuario suele escribir al copiar; el nulo sigue nulo. */
-    public static @Nullable String normalizar(@Nullable String cedula) {
-        return cedula == null ? null : cedula.replaceAll("[\\s-]", "");
+    /** Quita espacios y guiones, que el usuario suele escribir al copiar. */
+    public static String normalizar(String cedula) {
+        return cedula.replaceAll("[\\s-]", "");
+    }
+
+    /**
+     * Como {@link #normalizar(String)}, pero un nulo o un blanco queda como nulo (campo opcional).
+     */
+    public static @Nullable String normalizarONulo(@Nullable String cedula) {
+        if (cedula == null) {
+            return null;
+        }
+        String limpia = normalizar(cedula);
+        return limpia.isEmpty() ? null : limpia;
     }
 
     public static boolean esValida(@Nullable String cedula) {
+        if (cedula == null) {
+            return false;
+        }
         String digitos = normalizar(cedula);
-        if (digitos == null || digitos.length() != 10 || !soloDigitos(digitos)) {
+        if (digitos.length() != 10 || !soloDigitos(digitos)) {
             return false;
         }
         int provincia = Integer.parseInt(digitos.substring(0, 2));

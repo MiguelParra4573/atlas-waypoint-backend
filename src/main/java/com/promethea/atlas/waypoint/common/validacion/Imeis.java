@@ -7,16 +7,17 @@ public final class Imeis {
 
     private Imeis() {}
 
-    /** Quita espacios y guiones; el nulo sigue nulo. */
-    public static @Nullable String normalizar(@Nullable String imei) {
-        return imei == null ? null : imei.replaceAll("[\\s-]", "");
+    /** Quita espacios y guiones. */
+    public static String normalizar(String imei) {
+        return imei.replaceAll("[\\s-]", "");
     }
 
     public static boolean esValido(@Nullable String imei) {
+        if (imei == null) {
+            return false;
+        }
         String digitos = normalizar(imei);
-        if (digitos == null
-                || digitos.length() != 15
-                || !digitos.chars().allMatch(c -> c >= '0' && c <= '9')) {
+        if (digitos.length() != 15 || !digitos.chars().allMatch(c -> c >= '0' && c <= '9')) {
             return false;
         }
         int suma = 0;

@@ -44,6 +44,6 @@ class PlacasTests {
     @ParameterizedTest
     @NullSource
     void normalizarNuloDevuelveNulo(String placa) {
-        assertThat(Placas.normalizar(placa)).isNull();
+        assertThat(Placas.normalizarONulo(placa)).isNull();
     }
 }
