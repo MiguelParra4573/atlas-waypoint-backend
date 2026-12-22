@@ -1,41 +1,96 @@
 package com.promethea.atlas.waypoint.kpi.infrastructure.persistence;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · EntregasCerradasAdapterTests
-Qué es     Prueba de integración del KPI 1 contra un Postgres de verdad (contenedor de pruebas).
-Corre con  `./mvnw test -Dtest=EntregasCerradasAdapterTests` (necesita Podman encendido)
-Terminaste Las tres pruebas pasan. Al terminar, borra este comentario.
-Igual a    VehicleRepositoryTests, en fleet: mismo arranque de base y misma forma de insertar filas.
-*/
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.kpi.domain.RangoDeKpis;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.r2dbc.core.DatabaseClient;
+
+/** El KPI 1 contra un Postgres real. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
 class EntregasCerradasAdapterTests {
 
-    /*
-    1 · calculaElCumplimientoDeEntregas   (criterios 1 y 3, regla 4)
-    Prepara   Tres entregas DELIVERED dentro del rango: dos con actual_arrival_at <= planned_end y
-              una que pasó por DELAYED y llegó después de planned_end.
-    Ejecuta   cumplimiento(rango).block().
-    Comprueba aTiempo es 2 y cerradas es 3: la retrasada no cuenta en el numerador.
-    */
-    @Test
-    void calculaElCumplimientoDeEntregas() {}
+    private static final OffsetDateTime BASE = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+    private static final RangoDeKpis RANGO =
+            new RangoDeKpis(
+                    OffsetDateTime.parse("2026-12-15T00:00:00Z"),
+                    OffsetDateTime.parse("2026-12-16T00:00:00Z"));
 
-    /*
-    2 · ignoraLasAbiertasYLasDeFueraDelRango
-    Prepara   Una entrega IN_TRANSIT y una DELIVERED con llegada antes de `desde`.
-    Ejecuta   cumplimiento(rango).block().
-    Comprueba cerradas no las cuenta.
-    */
-    @Test
-    void ignoraLasAbiertasYLasDeFueraDelRango() {}
+    @Autowired DatabaseCleaner limpiador;
+    @Autowired DatabaseClient db;
+    @Autowired EntregasCerradasAdapter adapter;
 
-    /*
-    3 · sinEntregasDevuelveCeros   (criterio 4)
-    Prepara   Ninguna fila en delivery.
-    Ejecuta   cumplimiento(rango).block().
-    Comprueba (0, 0) y no un Mono vacío: count(*) siempre devuelve una fila.
-    */
+    private UUID ubicacion;
+
+    @BeforeEach
+    void preparar() {
+        limpiador.limpiar();
+        ubicacion =
+                db.sql(
+                                "INSERT INTO location (name, lat, lon) VALUES ('Bodega', 4.7,"
+                                        + " -74.0) RETURNING id")
+                        .map((fila, meta) -> fila.get("id", UUID.class))
+                        .one()
+                        .block();
+    }
+
+    private void entrega(String estado, OffsetDateTime finPlaneado, OffsetDateTime llegada) {
+        db.sql(
+                        """
+                        INSERT INTO delivery (origin_location_id, destination_location_id,
+                                              planned_start, planned_end, status, actual_arrival_at)
+                        VALUES (:loc, :loc, :inicio, :fin, :estado, :llegada)
+                        """)
+                .bind("loc", ubicacion)
+                .bind("inicio", finPlaneado.minusHours(2))
+                .bind("fin", finPlaneado)
+                .bind("estado", estado)
+                .bind("llegada", llegada)
+                .fetch()
+                .rowsUpdated()
+                .block();
+    }
+
     @Test
-    void sinEntregasDevuelveCeros() {}
+    void calculaElCumplimientoDeEntregas() {
+        entrega("DELIVERED", BASE, BASE.minusMinutes(5));
+        entrega("DELIVERED", BASE, BASE);
+        // Pasó por DELAYED y llegó después de planned_end: cerrada, pero no a tiempo.
+        entrega("DELIVERED", BASE, BASE.plusMinutes(20));
+
+        var resultado = adapter.cumplimiento(RANGO).block();
+
+        assertThat(resultado).isNotNull();
+        assertThat(resultado.aTiempo()).isEqualTo(2);
+        assertThat(resultado.cerradas()).isEqualTo(3);
+    }
+
+    @Test
+    void ignoraLasAbiertasYLasDeFueraDelRango() {
+        entrega("IN_TRANSIT", BASE, null);
+        entrega("DELIVERED", RANGO.desde().minusHours(5), RANGO.desde().minusHours(6));
+
+        var resultado = adapter.cumplimiento(RANGO).block();
+
+        assertThat(resultado).isNotNull();
+        assertThat(resultado.cerradas()).isZero();
+    }
+
+    @Test
+    void sinEntregasDevuelveCeros() {
+        var resultado = adapter.cumplimiento(RANGO).block();
+
+        assertThat(resultado).isNotNull();
+        assertThat(resultado.aTiempo()).isZero();
+        assertThat(resultado.cerradas()).isZero();
+    }
 }

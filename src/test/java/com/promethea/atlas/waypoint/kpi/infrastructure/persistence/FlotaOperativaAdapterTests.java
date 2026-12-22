@@ -1,31 +1,59 @@
 package com.promethea.atlas.waypoint.kpi.infrastructure.persistence;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · FlotaOperativaAdapterTests
-Qué es     Prueba de integración del KPI 4 contra un Postgres de verdad (contenedor de pruebas).
-Corre con  `./mvnw test -Dtest=FlotaOperativaAdapterTests` (necesita Podman encendido)
-Terminaste Las dos pruebas pasan. Al terminar, borra este comentario.
-Igual a    VehicleRepositoryTests, en fleet.
-*/
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.r2dbc.core.DatabaseClient;
+
+/** El KPI 4 contra un Postgres real. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
 class FlotaOperativaAdapterTests {
 
-    /*
-    1 · findOperativosExcluyeLosRetirados   (criterio 5, regla 3)
-    Prepara   Cuatro vehículos: dos ACTIVE, uno IDLE y uno DECOMMISSIONED.
-    Ejecuta   utilizacion().block().
-    Comprueba enUso es 2 y operativos es 3: el retirado no entra en el denominador.
-    */
-    @Test
-    void findOperativosExcluyeLosRetirados() {}
+    @Autowired DatabaseCleaner limpiador;
+    @Autowired DatabaseClient db;
+    @Autowired FlotaOperativaAdapter adapter;
 
-    /*
-    2 · sinVehiculosDevuelveCeros
-    Prepara   La tabla vehicle vacía.
-    Ejecuta   utilizacion().block().
-    Comprueba (0, 0): count(*) siempre devuelve una fila.
-    */
+    @BeforeEach
+    void limpiar() {
+        limpiador.limpiar();
+    }
+
+    private void vehiculo(String placa, String estado) {
+        db.sql("INSERT INTO vehicle (plate, type, status) VALUES (:placa, 'VAN', :estado)")
+                .bind("placa", placa)
+                .bind("estado", estado)
+                .fetch()
+                .rowsUpdated()
+                .block();
+    }
+
     @Test
-    void sinVehiculosDevuelveCeros() {}
+    void findOperativosExcluyeLosRetirados() {
+        vehiculo("KPI001", "ACTIVE");
+        vehiculo("KPI002", "ACTIVE");
+        vehiculo("KPI003", "IDLE");
+        vehiculo("KPI004", "DECOMMISSIONED");
+
+        var resultado = adapter.utilizacion().block();
+
+        assertThat(resultado).isNotNull();
+        assertThat(resultado.enUso()).isEqualTo(2);
+        assertThat(resultado.operativos()).isEqualTo(3);
+    }
+
+    @Test
+    void sinVehiculosDevuelveCeros() {
+        var resultado = adapter.utilizacion().block();
+
+        assertThat(resultado).isNotNull();
+        assertThat(resultado.enUso()).isZero();
+        assertThat(resultado.operativos()).isZero();
+    }
 }

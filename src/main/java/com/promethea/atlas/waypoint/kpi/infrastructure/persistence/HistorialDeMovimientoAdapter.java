@@ -1,38 +1,54 @@
 package com.promethea.atlas.waypoint.kpi.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.kpi.application.HistorialDeMovimiento;
+import com.promethea.atlas.waypoint.kpi.domain.MuestraDePosicion;
+import com.promethea.atlas.waypoint.kpi.domain.RangoDeKpis;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 
-/*
-ESQUELETO · HistorialDeMovimientoAdapter
-Qué es     Adaptador de HistorialDeMovimiento: las posiciones del rango, de toda la flota.
-Declara    `@Component public class HistorialDeMovimientoAdapter implements HistorialDeMovimiento`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 muestras.
-Terminaste HistorialDeMovimientoAdapterTests pasa entera. Al terminar, borra este comentario.
-Igual a    EntregasCerradasAdapter, en este mismo paquete, para DatabaseClient.
-*/
+/** Las posiciones del rango, de toda la flota, leídas de {@code position}. */
 @Component
-public class HistorialDeMovimientoAdapter {
+public class HistorialDeMovimientoAdapter implements HistorialDeMovimiento {
 
-    /*
-    1 · Campos y constructor
-    Campos    private final DatabaseClient db;
-    */
+    private static final String SQL =
+            """
+            SELECT vehicle_id, ts, lat, lon, speed_kmh FROM position
+            WHERE ts >= :desde AND ts < :hasta
+            ORDER BY vehicle_id, ts
+            """;
 
-    /*
-    2 · muestras
-    Firma     @Override public Flux<MuestraDePosicion> muestras(RangoDeKpis rango)
-    Hace      1. La consulta:
-                 SELECT vehicle_id, ts, lat, lon, speed_kmh FROM position
-                 WHERE ts >= :desde AND ts < :hasta
-                 ORDER BY vehicle_id, ts
-              2. bind de desde y hasta.
-              3. Cada fila a MuestraDePosicion: vehicle_id como UUID, ts como OffsetDateTime,
-                 lat y lon como BigDecimal pasados a double, y speed_kmh como BigDecimal que
-                 puede venir nulo.
-              4. .all() en vez de .one(): son muchas filas.
-    Pista     BigDecimal velocidad = fila.get("speed_kmh", BigDecimal.class);
-              velocidad == null ? null : velocidad.doubleValue()
-    Sin decidir G-WPT-043 y G-WPT-008: con un rango largo la consulta recorre todo lo acumulado en
-              position, que no está particionada. No pongas un tope por tu cuenta.
-    */
+    private final DatabaseClient db;
+
+    public HistorialDeMovimientoAdapter(DatabaseClient db) {
+        this.db = db;
+    }
+
+    /**
+     * Sin decidir G-WPT-043 y G-WPT-008: con un rango largo la consulta recorre todo lo acumulado
+     * en {@code position}; no se pone un tope.
+     */
+    @Override
+    public Flux<MuestraDePosicion> muestras(RangoDeKpis rango) {
+        return db.sql(SQL)
+                .bind("desde", rango.desde())
+                .bind("hasta", rango.hasta())
+                .map(
+                        (fila, meta) -> {
+                            BigDecimal velocidad = fila.get("speed_kmh", BigDecimal.class);
+                            return new MuestraDePosicion(
+                                    Objects.requireNonNull(fila.get("vehicle_id", UUID.class)),
+                                    Objects.requireNonNull(fila.get("ts", OffsetDateTime.class)),
+                                    Objects.requireNonNull(fila.get("lat", BigDecimal.class))
+                                            .doubleValue(),
+                                    Objects.requireNonNull(fila.get("lon", BigDecimal.class))
+                                            .doubleValue(),
+                                    velocidad == null ? null : velocidad.doubleValue());
+                        })
+                .all();
+    }
 }
