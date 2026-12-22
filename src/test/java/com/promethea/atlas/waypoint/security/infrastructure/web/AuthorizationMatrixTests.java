@@ -21,6 +21,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -127,7 +128,8 @@ class AuthorizationMatrixTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("reglas")
     void soloConElPermisoPasa(Regla regla) {
-        int estado = llamar(regla, tokens.con(EnumSet.of(regla.permiso())));
+        int estado =
+                llamar(regla, tokens.deUsuario(UUID.fromString(ID), EnumSet.of(regla.permiso())));
 
         assertThat(estado).isNotIn(401, 403).isLessThan(500);
     }
