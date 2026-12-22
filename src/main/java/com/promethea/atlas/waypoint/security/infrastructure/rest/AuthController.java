@@ -8,10 +8,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.time.Duration;
+import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -95,6 +99,34 @@ public class AuthController {
                         Mono.fromSupplier(
                                 () ->
                                         ResponseEntity.ok()
+                                                .header(
+                                                        HttpHeaders.SET_COOKIE,
+                                                        cookie("", Duration.ZERO).toString())
+                                                .build()));
+    }
+
+    @PostMapping("/password")
+    @Operation(
+            summary = "Cambiar la contraseña propia",
+            description =
+                    "Valida la contraseña actual, aplica la política (12 o más caracteres con"
+                            + " mayúscula, minúscula y dígito), baja la marca de cambio obligatorio"
+                            + " y revoca los refresh tokens: hay que iniciar sesión de nuevo.")
+    @ApiResponse(responseCode = "204", description = "Contraseña cambiada")
+    @ApiResponse(responseCode = "401", description = "Falta el token de acceso")
+    @ApiResponse(
+            responseCode = "422",
+            description = "Actual incorrecta, política incumplida o igual a la actual")
+    public Mono<ResponseEntity<Void>> cambiarContrasena(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PasswordChangeRequest request) {
+        return service.cambiarContrasena(
+                        UUID.fromString(Objects.requireNonNull(jwt.getSubject())),
+                        request.currentPassword(),
+                        request.newPassword())
+                .then(
+                        Mono.fromSupplier(
+                                () ->
+                                        ResponseEntity.noContent()
                                                 .header(
                                                         HttpHeaders.SET_COOKIE,
                                                         cookie("", Duration.ZERO).toString())

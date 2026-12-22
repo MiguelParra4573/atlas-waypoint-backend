@@ -54,11 +54,12 @@ public class UserService {
                                                             .flatMap(
                                                                     hash ->
                                                                             usuarios.guardar(
-                                                                                    AppUser.nuevo(
-                                                                                            correo,
-                                                                                            fullName,
-                                                                                            hash,
-                                                                                            rol)))
+                                                                                    AppUser
+                                                                                            .nuevoConTemporal(
+                                                                                                    correo,
+                                                                                                    fullName,
+                                                                                                    hash,
+                                                                                                    rol)))
                                                             .map(
                                                                     guardado ->
                                                                             new UserWithTemporaryPassword(

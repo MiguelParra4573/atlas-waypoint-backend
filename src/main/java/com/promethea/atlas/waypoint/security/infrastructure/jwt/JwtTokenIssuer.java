@@ -36,16 +36,19 @@ public class JwtTokenIssuer implements TokenIssuer {
         Instant ahora = reloj.instant();
         Instant vence = ahora.plus(propiedades.accessTtl());
         List<String> nombres = permisos.stream().map(Permission::name).sorted().toList();
-        JwtClaimsSet claims =
+        JwtClaimsSet.Builder claims =
                 JwtClaimsSet.builder()
                         .subject(String.valueOf(usuario.id()))
                         .issuedAt(ahora)
                         .expiresAt(vence)
                         .claim("role", usuario.role())
-                        .claim("permissions", nombres)
-                        .build();
+                        .claim("permissions", nombres);
+        if (usuario.mustChangePassword()) {
+            claims.claim(CLAIM_CAMBIO_DE_CLAVE, true);
+        }
         JwsHeader encabezado = JwsHeader.with(MacAlgorithm.HS256).build();
-        Jwt jwt = encoder.encode(JwtEncoderParameters.from(encabezado, claims));
-        return new AccessToken(jwt.getTokenValue(), vence.atOffset(ZoneOffset.UTC));
+        Jwt jwt = encoder.encode(JwtEncoderParameters.from(encabezado, claims.build()));
+        return new AccessToken(
+                jwt.getTokenValue(), vence.atOffset(ZoneOffset.UTC), usuario.mustChangePassword());
     }
 }

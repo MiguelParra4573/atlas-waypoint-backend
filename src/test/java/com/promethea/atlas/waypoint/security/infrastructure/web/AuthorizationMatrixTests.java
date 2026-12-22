@@ -60,7 +60,11 @@ class AuthorizationMatrixTests {
 
     /** Las rutas de autenticación no piden permiso: el login no puede pedir un token. */
     private static final Set<String> SIN_PERMISO =
-            Set.of("POST /auth/login", "POST /auth/refresh", "POST /auth/logout");
+            Set.of(
+                    "POST /auth/login",
+                    "POST /auth/refresh",
+                    "POST /auth/logout",
+                    "POST /auth/password");
 
     private static final String ID = "00000000-0000-0000-0000-000000000000";
 
