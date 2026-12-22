@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.security.infrastructure.web;
 
+import com.promethea.atlas.waypoint.common.auditoria.AuditoriaFilter;
+import com.promethea.atlas.waypoint.common.auditoria.RegistroDeAuditoria;
 import com.promethea.atlas.waypoint.security.application.SecurityProperties;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.util.List;
@@ -37,13 +39,16 @@ public class SecurityConfig {
     public SecurityWebFilterChain cadena(
             ServerHttpSecurity http,
             SecurityProblemHandler problemas,
-            SecurityProperties propiedades) {
+            SecurityProperties propiedades,
+            RegistroDeAuditoria auditoria) {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(cors -> cors.configurationSource(origenes(propiedades)))
                 .addFilterAfter(
                         new CambioDeClaveObligatorioFilter(problemas),
                         SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(rutas -> reglas(rutas, propiedades))
+                .addFilterAfter(
+                        new AuditoriaFilter(auditoria), SecurityWebFiltersOrder.AUTHORIZATION)
                 .exceptionHandling(
                         errores ->
                                 errores.authenticationEntryPoint(problemas)
@@ -77,7 +82,7 @@ public class SecurityConfig {
                 .permitAll()
                 .pathMatchers("/actuator/**")
                 .access(redInterna(properties.internalNetworks()))
-                .pathMatchers("/users/**", "/roles/**", "/permissions/**")
+                .pathMatchers("/users/**", "/roles/**", "/permissions/**", "/audit")
                 .hasAnyAuthority(Permission.GESTIONAR_USUARIOS.name())
                 .pathMatchers(
                         HttpMethod.GET,
@@ -93,6 +98,10 @@ public class SecurityConfig {
                         "/locations",
                         "/kpis")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers(HttpMethod.GET, "/distribution-centers", "/delivery-window-templates")
+                .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers("/distribution-centers/**", "/delivery-window-templates/**")
+                .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/alert-rules", "/alert-rules/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ALERTAS.name())
                 .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
@@ -107,7 +116,7 @@ public class SecurityConfig {
                 .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
                 .pathMatchers("/deliveries/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
-                .pathMatchers("/vehicles/**", "/drivers/**")
+                .pathMatchers("/vehicles/**", "/drivers/**", "/vehicle-types/**", "/gps-devices/**")
                 .hasAnyAuthority(Permission.GESTIONAR_FLOTA.name())
                 .pathMatchers(HttpMethod.GET, "/fleet/snapshot")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())

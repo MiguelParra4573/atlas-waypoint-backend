@@ -61,6 +61,8 @@ public interface VehicleRepository
     @Query("SELECT count(*) FROM vehicle_geofence WHERE geofence_id = :geofenceId")
     Mono<Long> countAsignadosAGeocerca(UUID geofenceId);
 
+    Mono<Boolean> existsByTypeAndStatusNot(String type, VehicleStatus status);
+
     Mono<Boolean> existsByPlateAndIdNot(String plate, UUID id);
 
     /** UPDATE condicional: escribe solo si el vehículo sigue en {@code esperado}. */

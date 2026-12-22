@@ -1,0 +1,179 @@
+package com.promethea.atlas.waypoint.common.auditoria;
+
+import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_FLOTA;
+import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_USUARIOS;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.TokensDePrueba;
+import java.time.Duration;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Import;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/** P21: la auditoría transversal y el autor de las columnas created_by/updated_by. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
+class AuditoriaIntegracionTests {
+
+    @Autowired WebTestClient client;
+    @Autowired TokensDePrueba tokens;
+    @Autowired DatabaseCleaner limpiador;
+    @Autowired DatabaseClient db;
+
+    UUID admin;
+
+    @BeforeEach
+    void preparar() {
+        limpiador.limpiar();
+        admin =
+                Objects.requireNonNull(
+                        db.sql(
+                                        "INSERT INTO app_user (email, full_name, password_hash,"
+                                                + " role) VALUES ('admin@flota.test', 'Admin', 'x',"
+                                                + " 'ADMIN') RETURNING id")
+                                .map(fila -> fila.get("id", UUID.class))
+                                .one()
+                                .block());
+    }
+
+    @AfterEach
+    void limpiar() {
+        limpiador.limpiar();
+    }
+
+    private String token() {
+        return tokens.deUsuario(admin, EnumSet.of(GESTIONAR_FLOTA, GESTIONAR_USUARIOS));
+    }
+
+    private UUID crearVehiculo(String placa) {
+        String id =
+                client.post()
+                        .uri("/vehicles")
+                        .headers(c -> c.setBearerAuth(token()))
+                        .bodyValue(Map.of("plate", placa, "type", "TRUCK", "capacityKg", 1000))
+                        .exchange()
+                        .expectStatus()
+                        .isCreated()
+                        .expectBody(Map.class)
+                        .returnResult()
+                        .getResponseBody()
+                        .get("id")
+                        .toString();
+        return UUID.fromString(id);
+    }
+
+    private long filas(String where) {
+        return Objects.requireNonNull(
+                db.sql("SELECT count(*) AS n FROM audit_log WHERE " + where)
+                        .map(fila -> fila.get("n", Long.class))
+                        .one()
+                        .block());
+    }
+
+    /** La escritura ocurre después de responder, así que se espera a que aparezca. */
+    private void esperarFilas(String where, long esperadas) {
+        long limite = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (filas(where) != esperadas && System.nanoTime() < limite) {
+            Thread.onSpinWait();
+        }
+        assertThat(filas(where)).isEqualTo(esperadas);
+    }
+
+    @Test
+    void crearUnVehiculoDejaUnaFilaConElActor() {
+        UUID id = crearVehiculo("ABC-123");
+
+        esperarFilas("action = 'CREAR' AND entity_type = 'vehicles'", 1);
+        var fila =
+                db.sql(
+                                "SELECT actor_id, actor_email, status, http_method FROM audit_log"
+                                        + " WHERE entity_type = 'vehicles'")
+                        .fetch()
+                        .one()
+                        .block();
+        assertThat(fila)
+                .containsEntry("actor_id", admin)
+                .containsEntry("actor_email", "admin@flota.test")
+                .containsEntry("http_method", "POST");
+        assertThat(((Number) Objects.requireNonNull(fila).get("status")).intValue()).isEqualTo(201);
+        assertThat(id).isNotNull();
+    }
+
+    @Test
+    void createdByQuedaConElUsuarioAutenticado() {
+        UUID id = crearVehiculo("ABC-124");
+
+        UUID creador =
+                db.sql("SELECT created_by FROM vehicle WHERE id = :id")
+                        .bind("id", id)
+                        .map(fila -> fila.get("created_by", UUID.class))
+                        .one()
+                        .block();
+        assertThat(creador).isEqualTo(admin);
+    }
+
+    @Test
+    void unaPeticionRechazadaNoDejaFila() throws InterruptedException {
+        client.post()
+                .uri("/vehicles")
+                .headers(c -> c.setBearerAuth(token()))
+                .bodyValue(Map.of("plate", "", "type", "TRUCK"))
+                .exchange()
+                .expectStatus()
+                .is4xxClientError();
+        Thread.sleep(500);
+
+        assertThat(filas("true")).isZero();
+    }
+
+    @Test
+    void autenticacionNoSeAudita() throws InterruptedException {
+        client.post()
+                .uri("/auth/login")
+                .bodyValue(Map.of("email", "admin@flota.test", "password", "mala"))
+                .exchange()
+                .expectStatus()
+                .is4xxClientError();
+        Thread.sleep(500);
+
+        assertThat(filas("true")).isZero();
+    }
+
+    @Test
+    void consultaPaginadaYFiltradaLaMasRecientePrimero() {
+        crearVehiculo("ABC-125");
+        crearVehiculo("ABC-126");
+        esperarFilas("entity_type = 'vehicles'", 2);
+
+        client.get()
+                .uri("/audit?entityType=vehicles&size=1")
+                .headers(c -> c.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.items.length()")
+                .isEqualTo(1)
+                .jsonPath("$.total")
+                .isEqualTo(2)
+                .jsonPath("$.size")
+                .isEqualTo(1)
+                .jsonPath("$.items[0].action")
+                .isEqualTo("CREAR")
+                .jsonPath("$.items[0].actorEmail")
+                .isEqualTo("admin@flota.test");
+    }
+}

@@ -47,7 +47,13 @@ class DeliveryServiceTests {
         entregas = mock(DeliveryStore.class);
         puntos = mock(LocationStore.class);
         vehiculos = mock(FleetVehicles.class);
-        service = new DeliveryService(entregas, puntos, vehiculos);
+        service =
+                new DeliveryService(
+                        entregas,
+                        puntos,
+                        vehiculos,
+                        mock(DistributionCenterStore.class),
+                        mock(DeliveryWindowTemplateStore.class));
 
         when(puntos.buscarPorId(any())).thenReturn(Mono.just(punto));
         when(entregas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));

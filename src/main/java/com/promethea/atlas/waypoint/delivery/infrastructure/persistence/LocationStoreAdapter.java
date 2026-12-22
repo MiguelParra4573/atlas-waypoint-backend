@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.delivery.application.LocationStore;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import com.promethea.atlas.waypoint.delivery.domain.LocationInUseException;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -40,6 +41,11 @@ public class LocationStoreAdapter implements LocationStore {
     @Override
     public Mono<Long> contar(@Nullable Boolean activo) {
         return puntos.contarPorActivo(activo);
+    }
+
+    @Override
+    public Mono<Location> buscarActivoPorCoordenadas(String name, BigDecimal lat, BigDecimal lon) {
+        return puntos.findFirstByNameAndLatAndLonAndActiveTrue(name, lat, lon);
     }
 
     @Override
