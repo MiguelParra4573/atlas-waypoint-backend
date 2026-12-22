@@ -39,12 +39,14 @@ class AlertasPorVehiculoAdapterTests {
                 .block();
     }
 
-    private void alerta(UUID vehiculo, String estado, int horasAtras) {
+    private void alerta(UUID vehiculo, String tipo, String estado, int horasAtras) {
         db.sql(
                         "INSERT INTO alert (vehicle_id, type, severity, status, triggered_at,"
                                 + " last_seen_at) VALUES ('"
                                 + vehiculo
-                                + "','SPEEDING','HIGH','"
+                                + "','"
+                                + tipo
+                                + "','HIGH','"
                                 + estado
                                 + "', now() - interval '"
                                 + horasAtras
@@ -58,10 +60,10 @@ class AlertasPorVehiculoAdapterTests {
     void ordenadasDeLaMasNuevaALaMasVieja() {
         UUID mio = vehiculo("ALE001");
         UUID otro = vehiculo("ALE002");
-        alerta(mio, "RESOLVED", 5);
-        alerta(mio, "ACTIVE", 1);
-        alerta(mio, "ACKNOWLEDGED", 3);
-        alerta(otro, "ACTIVE", 2);
+        alerta(mio, "SPEEDING", "RESOLVED", 5);
+        alerta(mio, "SPEEDING", "ACTIVE", 1);
+        alerta(mio, "LONG_STOP", "ACKNOWLEDGED", 3);
+        alerta(otro, "SPEEDING", "ACTIVE", 2);
 
         List<AlertaDelVehiculo> lista = adaptador.delVehiculo(mio).collectList().block();
 
