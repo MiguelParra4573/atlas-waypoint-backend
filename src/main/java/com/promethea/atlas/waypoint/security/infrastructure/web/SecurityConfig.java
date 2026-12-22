@@ -79,6 +79,9 @@ public class SecurityConfig {
                         HttpMethod.GET,
                         "/vehicles/{id}/driver",
                         "/vehicles/{id}/deliveries",
+                        "/vehicles/{id}/detail",
+                        "/vehicles/{id}/track",
+                        "/vehicles/{id}/alerts",
                         "/deliveries/pending",
                         "/geofences",
                         "/locations")
