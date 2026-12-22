@@ -29,6 +29,7 @@ public class CicloDeEntregaService {
             Set.of(DeliveryStatus.IN_TRANSIT, DeliveryStatus.DELAYED);
 
     private final DeliveryStore entregas;
+    private final CambiosDeEntrega cambios;
     private final LocationStore puntos;
     private final UltimaPosicion posiciones;
     private final AlertasDeEntrega alertas;
@@ -36,11 +37,13 @@ public class CicloDeEntregaService {
 
     public CicloDeEntregaService(
             DeliveryStore entregas,
+            CambiosDeEntrega cambios,
             LocationStore puntos,
             UltimaPosicion posiciones,
             AlertasDeEntrega alertas,
             Clock reloj) {
         this.entregas = entregas;
+        this.cambios = cambios;
         this.puntos = puntos;
         this.posiciones = posiciones;
         this.alertas = alertas;
@@ -61,7 +64,7 @@ public class CicloDeEntregaService {
                                                                 posicion.lat(), posicion.lon()))
                                         .flatMap(
                                                 origen ->
-                                                        entregas.transicionar(
+                                                        cambios.transicionar(
                                                                 entrega.enTransito(posicion.ts()),
                                                                 Set.of(DeliveryStatus.PENDING))))
                 .then();
@@ -74,7 +77,7 @@ public class CicloDeEntregaService {
                 .filter(entrega -> entrega.status() == DeliveryStatus.IN_TRANSIT)
                 .concatMap(
                         entrega ->
-                                entregas.transicionar(
+                                cambios.transicionar(
                                                 entrega.retrasada(),
                                                 Set.of(DeliveryStatus.IN_TRANSIT))
                                         .filter(cambio -> cambio)
@@ -121,7 +124,7 @@ public class CicloDeEntregaService {
     private Mono<Delivery> entregar(Delivery entrega) {
         UUID id = Objects.requireNonNull(entrega.id());
         Delivery entregada = entrega.entregada(OffsetDateTime.now(reloj));
-        return entregas.transicionar(entregada, EN_CURSO)
+        return cambios.transicionar(entregada, EN_CURSO)
                 .filter(cambio -> cambio)
                 .map(cambio -> entregada)
                 .switchIfEmpty(

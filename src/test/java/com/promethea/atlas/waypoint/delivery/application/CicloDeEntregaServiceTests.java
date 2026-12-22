@@ -43,6 +43,7 @@ class CicloDeEntregaServiceTests {
     private LocationStore puntos;
     private UltimaPosicion posiciones;
     private AlertasDeEntrega alertas;
+    private DeliveryChangeNotifier notificador;
     private CicloDeEntregaService service;
 
     @BeforeEach
@@ -51,9 +52,16 @@ class CicloDeEntregaServiceTests {
         puntos = mock(LocationStore.class);
         posiciones = mock(UltimaPosicion.class);
         alertas = mock(AlertasDeEntrega.class);
+        notificador = mock(DeliveryChangeNotifier.class);
+        when(notificador.cambio(any())).thenReturn(Mono.empty());
         service =
                 new CicloDeEntregaService(
-                        entregas, puntos, posiciones, alertas, Clock.fixed(AHORA, ZoneOffset.UTC));
+                        entregas,
+                        new CambiosDeEntrega(entregas, notificador),
+                        puntos,
+                        posiciones,
+                        alertas,
+                        Clock.fixed(AHORA, ZoneOffset.UTC));
 
         when(entregas.transicionar(any(), any())).thenReturn(Mono.just(true));
         when(alertas.retrasada(any())).thenReturn(Mono.empty());
@@ -132,6 +140,43 @@ class CicloDeEntregaServiceTests {
                 .verifyComplete();
 
         verify(alertas).retrasada(any());
+    }
+
+    @Test
+    void cadaCambioDeEstadoRegistraSuEvento() {
+        Delivery vencida = pendiente(INICIO).enTransito(INICIO);
+        when(entregas.vencidasSinEntregar(any())).thenReturn(Flux.just(vencida));
+
+        StepVerifier.create(service.marcarVencidas()).expectNextCount(1).verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Delivery.class);
+        verify(notificador).cambio(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(DeliveryStatus.DELAYED);
+    }
+
+    @Test
+    void siLaTransicionPierdeLaCarreraNoHayEvento() {
+        Delivery vencida = pendiente(INICIO).enTransito(INICIO);
+        when(entregas.vencidasSinEntregar(any())).thenReturn(Flux.just(vencida));
+        when(entregas.transicionar(any(), any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.marcarVencidas()).verifyComplete();
+
+        verify(notificador, never()).cambio(any());
+        verify(alertas, never()).retrasada(any());
+    }
+
+    @Test
+    void siElEventoFallaElCambioFalla() {
+        Delivery vencida = pendiente(INICIO).enTransito(INICIO);
+        when(entregas.vencidasSinEntregar(any())).thenReturn(Flux.just(vencida));
+        when(notificador.cambio(any())).thenReturn(Mono.error(new IllegalStateException("outbox")));
+
+        StepVerifier.create(service.marcarVencidas())
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        verify(alertas, never()).retrasada(any());
     }
 
     @Test

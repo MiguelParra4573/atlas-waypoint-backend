@@ -1,0 +1,63 @@
+# T01: outbox transaccional de alertas y entregas. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 010-01-outbox
+      author: miguel
+      comment: G-WPT-046. El cambio de negocio y el evento se guardan en la misma transaccion; el rele publica las filas pendientes a Kafka.
+      changes:
+        - createTable:
+            tableName: outbox
+            remarks: Evento pendiente de publicar. published_at nulo significa pendiente
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  defaultValueComputed: gen_random_uuid()
+                  remarks: Viaja como cabecera eventId; el consumidor deduplica por ella
+                  constraints: { primaryKey: true, primaryKeyName: pk_outbox }
+              - column:
+                  name: aggregate_type
+                  type: varchar(20)
+                  remarks: ALERT o DELIVERY; decide el topic
+                  constraints: { nullable: false }
+              - column:
+                  name: aggregate_id
+                  type: uuid
+                  constraints: { nullable: false }
+              - column:
+                  name: event_type
+                  type: varchar(40)
+                  constraints: { nullable: false }
+              - column:
+                  name: message_key
+                  type: varchar(64)
+                  remarks: Clave del mensaje de Kafka. El vehicleId, o el id de la entrega si no tiene vehiculo
+                  constraints: { nullable: false }
+              - column:
+                  name: payload
+                  type: jsonb
+                  constraints: { nullable: false }
+              - column:
+                  name: created_at
+                  type: timestamp with time zone
+                  defaultValueComputed: clock_timestamp()
+                  remarks: clock_timestamp y no now, para que dos eventos de la misma transaccion queden en orden
+                  constraints: { nullable: false }
+              - column:
+                  name: published_at
+                  type: timestamp with time zone
+              - column:
+                  name: last_error
+                  type: text
+                  remarks: El ultimo fallo al publicar; se reintenta en la siguiente pasada
+        - sql:
+            sql: |
+              ALTER TABLE outbox ADD CONSTRAINT ck_outbox_aggregate_type
+                CHECK (aggregate_type IN ('ALERT', 'DELIVERY'));
+              ALTER TABLE outbox ADD CONSTRAINT ck_outbox_event_type
+                CHECK (event_type IN ('ALERT_CREATED', 'ALERT_ACKNOWLEDGED', 'ALERT_RESOLVED', 'DELIVERY_STATUS_CHANGED'));
+              CREATE INDEX ix_outbox_pendientes ON outbox (created_at, id) WHERE published_at IS NULL;
+              CREATE INDEX ix_outbox_publicadas ON outbox (published_at) WHERE published_at IS NOT NULL;
+      rollback:
+        - dropTable:
+            tableName: outbox

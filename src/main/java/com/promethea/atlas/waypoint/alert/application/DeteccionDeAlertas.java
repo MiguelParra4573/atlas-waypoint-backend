@@ -21,17 +21,17 @@ public class DeteccionDeAlertas {
 
     private final List<AlertRule> reglas;
     private final AlertStore alertas;
-    private final PublicadorDeAlertas publicador;
+    private final AlertService servicio;
     private final AlertasProperties propiedades;
 
     public DeteccionDeAlertas(
             List<AlertRule> reglas,
             AlertStore alertas,
-            PublicadorDeAlertas publicador,
+            AlertService servicio,
             AlertasProperties propiedades) {
         this.reglas = reglas;
         this.alertas = alertas;
-        this.publicador = publicador;
+        this.servicio = servicio;
         this.propiedades = propiedades;
     }
 
@@ -63,12 +63,11 @@ public class DeteccionDeAlertas {
     }
 
     /**
-     * Crea la alerta y la publica. Si dos lecturas llegan a la vez, la segunda choca con el índice
-     * único y se trata como repetición de la que ganó.
+     * Crea la alerta, con su evento en el outbox en la misma transacción (T01). Si dos lecturas
+     * llegan a la vez, la segunda choca con el índice único, no deja nada y se trata como
+     * repetición de la que ganó.
      *
-     * <p>G-WPT-035: sin severidad configurada para el tipo, la alerta no se crea. G-WPT-046: si
-     * publicar falla después de guardar, la alerta queda sin publicar. G-WPT-023: el empuje al sink
-     * del SSE.
+     * <p>G-WPT-035: sin severidad configurada para el tipo, la alerta no se crea.
      */
     private Mono<Void> crear(Candidata candidata) {
         AlertSeverity severidad = propiedades.severidades().get(candidata.type());
@@ -80,8 +79,8 @@ public class DeteccionDeAlertas {
                 entrega != null
                         ? Alert.deEntrega(candidata.vehicleId(), entrega, severidad)
                         : Alert.nueva(candidata.vehicleId(), candidata.type(), severidad);
-        return alertas.guardar(nueva)
-                .flatMap(publicador::publicar)
+        return servicio.crear(nueva)
+                .then()
                 .onErrorResume(
                         DuplicateKeyException.class,
                         error ->

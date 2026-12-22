@@ -7,9 +7,9 @@ package com.promethea.atlas.waypoint.telemetry.domain;
 public enum TipoDeEventoDeFlota {
     /** Posición nueva de un vehículo. La publica la ingesta, P09. */
     POSICION("position"),
-    /** Cambio de estado de una entrega. Lo publica P13. */
+    /** Cambio de estado de una entrega. Lo publica T01 desde el topic deliveries.events. */
     ENTREGA("delivery"),
-    /** Alerta creada o actualizada. La publican P14 y P15, desde el topic alerts.events. */
+    /** Alerta creada o actualizada. La publica T01 desde el topic alerts.events. */
     ALERTA("alert");
 
     private final String nombre;

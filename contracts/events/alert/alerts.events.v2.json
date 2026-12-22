@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MiguelParra4573/atlas-waypoint-backend/contracts/events/alert/alerts.events.v2.json",
+  "title": "AlertaEvento v2",
+  "description": "Una alerta creada, reconocida o resuelta, en el topic alerts.events. La escribe el outbox transaccional (T01) en la misma transacción que el cambio y la publica el relé con clave vehicleId y cabecera eventId (id de la fila de outbox). Entrega al menos una vez: el consumidor deduplica por eventId. El stream SSE la consume (G-WPT-022) y emite el evento alert con estos campos más plate. Reemplaza a v1, que solo anunciaba la creación y no tuvo consumidor.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "eventType", "id", "vehicleId", "deliveryId", "type", "severity", "status", "triggeredAt", "lastSeenAt", "acknowledgedBy", "acknowledgedAt", "resolvedAt"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "eventType": { "enum": ["ALERT_CREATED", "ALERT_ACKNOWLEDGED", "ALERT_RESOLVED"] },
+    "id": { "type": "string", "format": "uuid" },
+    "vehicleId": { "type": "string", "format": "uuid", "description": "Igual a la clave del mensaje" },
+    "deliveryId": { "type": ["string", "null"], "format": "uuid", "description": "Solo en DELIVERY_DELAYED; null en los demás tipos" },
+    "type": { "enum": ["SPEEDING", "GEOFENCE_EXIT", "LONG_STOP", "NO_SIGNAL", "DELIVERY_DELAYED"] },
+    "severity": { "enum": ["LOW", "MEDIUM", "HIGH"] },
+    "status": { "enum": ["ACTIVE", "ACKNOWLEDGED", "RESOLVED"] },
+    "triggeredAt": { "type": "string", "format": "date-time" },
+    "lastSeenAt": { "type": "string", "format": "date-time" },
+    "acknowledgedBy": { "type": ["string", "null"], "format": "uuid" },
+    "acknowledgedAt": { "type": ["string", "null"], "format": "date-time" },
+    "resolvedAt": { "type": ["string", "null"], "format": "date-time" }
+  }
+}
