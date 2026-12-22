@@ -2,7 +2,9 @@ package com.promethea.atlas.waypoint.delivery.application;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import java.time.OffsetDateTime;
+import java.util.Set;
 import java.util.UUID;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -20,6 +22,13 @@ public interface DeliveryStore {
     Flux<Delivery> delVehiculo(UUID vehicleId);
 
     Flux<Delivery> activasDelVehiculo(UUID vehicleId);
+
+    /**
+     * Guarda el nuevo estado de la entrega solo si en la base sigue en uno de {@code previos}: un
+     * UPDATE condicional, para que dos transiciones simultáneas no se pisen. Devuelve {@code false}
+     * si ya no estaba en ninguno de esos estados y no escribió nada.
+     */
+    Mono<Boolean> transicionar(Delivery nueva, Set<DeliveryStatus> previos);
 
     /**
      * Entregas con {@code planned_end} anterior a {@code momento} que siguen PENDING o IN_TRANSIT.
