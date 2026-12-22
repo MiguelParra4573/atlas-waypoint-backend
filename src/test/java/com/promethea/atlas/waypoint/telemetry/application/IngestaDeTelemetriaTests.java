@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.promethea.atlas.waypoint.alert.application.DeteccionDeAlertas;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.TipoDeEventoDeFlota;
 import com.promethea.atlas.waypoint.telemetry.domain.VehiculoDesconocidoException;
@@ -24,8 +25,9 @@ class IngestaDeTelemetriaTests {
     private final HistorialDePosiciones historial = mock(HistorialDePosiciones.class);
     private final UltimasPosiciones cache = mock(UltimasPosiciones.class);
     private final EventosDeFlota eventos = mock(EventosDeFlota.class);
+    private final DeteccionDeAlertas alertas = mock(DeteccionDeAlertas.class);
     private final IngestaDeTelemetria ingesta =
-            new IngestaDeTelemetria(flota, historial, cache, eventos);
+            new IngestaDeTelemetria(flota, historial, cache, eventos, alertas);
 
     private final Position posicion =
             Position.deTelemetria(
@@ -40,6 +42,7 @@ class IngestaDeTelemetriaTests {
     void preparar() {
         when(flota.existe(any())).thenReturn(Mono.just(true));
         when(cache.guardarSiEsMasNueva(any())).thenReturn(Mono.just(true));
+        when(alertas.evaluar(any())).thenReturn(Mono.empty());
     }
 
     @Test
@@ -49,6 +52,41 @@ class IngestaDeTelemetriaTests {
         StepVerifier.create(ingesta.ingerir(posicion))
                 .expectNext(ResultadoDeIngesta.ACEPTADA)
                 .verifyComplete();
+    }
+
+    @Test
+    void laLecturaNuevaPasaPorLaDeteccionDeAlertas() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+        verify(alertas)
+                .evaluar(
+                        argThat(
+                                evaluada ->
+                                        evaluada.vehicleId().equals(posicion.vehicleId())
+                                                && evaluada.speedKmh() == 40d));
+    }
+
+    @Test
+    void unFalloDeLaDeteccionNoTumbaLaIngesta() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
+        when(alertas.evaluar(any())).thenReturn(Mono.error(new IllegalStateException("redis")));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+    }
+
+    @Test
+    void unDuplicadoNoPasaPorLaDeteccionDeAlertas() {
+        when(historial.guardar(any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.DUPLICADA)
+                .verifyComplete();
+        verify(alertas, never()).evaluar(any());
     }
 
     @Test
