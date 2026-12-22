@@ -1,54 +1,65 @@
 package com.promethea.atlas.waypoint.fleet.application;
 
-import org.junit.jupiter.api.Test;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · ZonasDeVehiculosTests
-Qué es     Prueba unitaria del caso de uso de fleet, con GeocercasVigentesStore simulado.
-Corre con  `./mvnw test -Dtest=ZonasDeVehiculosTests`
-Terminaste Las cuatro pruebas pasan. Al terminar, borra este comentario.
-Igual a    GeofenceServiceTests, en fleet/application.
-*/
+import com.promethea.atlas.waypoint.fleet.domain.Geofence;
+import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.JacksonPolygonFormat;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Flux;
+import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
+
 class ZonasDeVehiculosTests {
 
-    /*
-    0 · Preparación común
-    Campos    mock(GeocercasVigentesStore.class), el PolygonFormat real y el servicio con new.
-              Una Geofence cuadrada de 0,01 grados de lado, con speedLimitKmh 60.
-    */
+    private static final String CUADRADO =
+            """
+            [{"lat":-12.00,"lon":-77.00},{"lat":-12.00,"lon":-76.99},
+             {"lat":-11.99,"lon":-76.99},{"lat":-11.99,"lon":-77.00}]
+            """;
 
-    /*
-    1 · sinGeocercasNoTieneZonas   (criterio 5)
-    Prepara   vigentesPara(vehicleId) devuelve Flux.empty().
-    Comprueba StepVerifier: expectNext(new SituacionEnZonas(false, false, null)).
-    */
-    @Test
-    void sinGeocercasNoTieneZonas() {}
+    private final GeocercasVigentesStore geocercas = mock(GeocercasVigentesStore.class);
+    private final ZonasDeVehiculos zonas =
+            new ZonasDeVehiculos(geocercas, new JacksonPolygonFormat(JsonMapper.builder().build()));
+    private final UUID vehicleId = UUID.randomUUID();
 
-    /*
-    2 · dentroDeUnaGeocercaDevuelveSuLimite
-    Prepara   Un punto en el centro del cuadrado.
-    Comprueba expectNext(new SituacionEnZonas(true, true, 60)).
-    */
     @Test
-    void dentroDeUnaGeocercaDevuelveSuLimite() {}
+    void sinGeocercasNoTieneZonas() {
+        when(geocercas.vigentesPara(vehicleId)).thenReturn(Flux.empty());
 
-    /*
-    3 · fueraDeTodasEstaFuera
-    Prepara   Un punto a un grado del cuadrado.
-    Comprueba expectNext(new SituacionEnZonas(true, false, null)).
-    */
-    @Test
-    void fueraDeTodasEstaFuera() {}
+        StepVerifier.create(zonas.situacion(vehicleId, -11.995, -76.995))
+                .expectNext(new SituacionEnZonas(false, false, null))
+                .verifyComplete();
+    }
 
-    /*
-    4 · unaGeocercaGlobalCubreAUnVehiculoSinFilas   (G-WPT-029)
-    Prepara   vigentesPara devuelve una geocerca con fleetWide en true, aunque el vehículo no
-              tenga filas en vehicle_geofence.
-    Comprueba tieneZonas es true.
-    Sin decidir G-WPT-029: qué significa asignar a toda la flota; esta prueba fija solo lo que el
-              adaptador ya hace.
-    */
     @Test
-    void unaGeocercaGlobalCubreAUnVehiculoSinFilas() {}
+    void dentroDeUnaGeocercaDevuelveSuLimite() {
+        when(geocercas.vigentesPara(vehicleId))
+                .thenReturn(Flux.just(Geofence.nueva("Centro", CUADRADO, 60)));
+
+        StepVerifier.create(zonas.situacion(vehicleId, -11.995, -76.995))
+                .expectNext(new SituacionEnZonas(true, true, 60))
+                .verifyComplete();
+    }
+
+    @Test
+    void fueraDeTodasEstaFuera() {
+        when(geocercas.vigentesPara(vehicleId))
+                .thenReturn(Flux.just(Geofence.nueva("Centro", CUADRADO, 60)));
+
+        StepVerifier.create(zonas.situacion(vehicleId, -10.995, -75.995))
+                .expectNext(new SituacionEnZonas(true, false, null))
+                .verifyComplete();
+    }
+
+    @Test
+    void unaGeocercaGlobalCubreAUnVehiculoSinFilas() {
+        when(geocercas.vigentesPara(vehicleId))
+                .thenReturn(Flux.just(Geofence.nueva("Flota", CUADRADO, null, true)));
+
+        StepVerifier.create(zonas.situacion(vehicleId, -11.995, -76.995))
+                .expectNextMatches(situacion -> situacion.tieneZonas() && situacion.dentro())
+                .verifyComplete();
+    }
 }

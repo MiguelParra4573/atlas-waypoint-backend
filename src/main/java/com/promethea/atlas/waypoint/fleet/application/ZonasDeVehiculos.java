@@ -1,38 +1,50 @@
 package com.promethea.atlas.waypoint.fleet.application;
 
+import com.promethea.atlas.waypoint.fleet.domain.Geofence;
+import com.promethea.atlas.waypoint.fleet.domain.Vertex;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · ZonasDeVehiculos
-Qué es     Caso de uso de fleet para P14: dónde está un punto respecto de las geocercas de un
-           vehículo. Reusa Polygon.contiene, el ray casting que ya escribiste en P03.
-Lo usan    ZonasDelVehiculoAdapter, de alert.
-Declara    `@Service public class ZonasDeVehiculos`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 situacion.
-Terminaste ZonasDeVehiculosTests pasa entera. Al terminar, borra este comentario.
-*/
+/**
+ * Caso de uso de fleet para P14: dónde está un punto respecto de las geocercas de un vehículo.
+ * Reusa {@code Polygon.contiene}, el ray casting de P03. Lo usa el adaptador de alert.
+ */
 @Service
 public class ZonasDeVehiculos {
 
-    /*
-    1 · Campos y constructor
-    Campos    GeocercasVigentesStore geocercas y PolygonFormat formato, `private final`.
-    */
+    private final GeocercasVigentesStore geocercas;
+    private final PolygonFormat formato;
 
-    /*
-    2 · situacion
-    Firma     public Mono<SituacionEnZonas> situacion(UUID vehicleId, double lat, double lon)
-    Hace      1. List<Geofence> vigentes: geocercas.vigentesPara(vehicleId), juntadas en una lista.
-              2. Si está vacía: new SituacionEnZonas(false, false, null).
-              3. Vertex punto: con lat y lon.
-              4. La primera geocerca cuyo formato.leer(polygon()).contiene(punto) sea true.
-              5. Si hay una: new SituacionEnZonas(true, true, su speedLimitKmh()). Si no hay
-                 ninguna: new SituacionEnZonas(true, false, null).
-    Operadores
-      .collectList().map(vigentes -> ...)
-          Junta el Flux en un Mono<List>: los pasos 2 a 5 son código común sobre la lista.
-    Sin decidir El motor no debe consultar Postgres por mensaje (regla 6 de P14): estas geocercas
-              irán a una caché en Redis que P03 invalida al escribir. El cliente de Redis llega con
-              la Fase 4; hasta entonces, cada llamada consulta la base.
-    */
+    public ZonasDeVehiculos(GeocercasVigentesStore geocercas, PolygonFormat formato) {
+        this.geocercas = geocercas;
+        this.formato = formato;
+    }
+
+    /**
+     * Sin geocercas vigentes: {@code (false, false, null)}. Con ellas, dentro si alguna contiene el
+     * punto, con el límite de la primera que lo contiene.
+     *
+     * <p>Sin decidir R6 de P14: el motor no debe consultar Postgres por mensaje; estas geocercas
+     * irán a una caché en Redis que P03 invalida al escribir. Hasta entonces cada llamada consulta
+     * la base.
+     */
+    public Mono<SituacionEnZonas> situacion(UUID vehicleId, double lat, double lon) {
+        return geocercas
+                .vigentesPara(vehicleId)
+                .collectList()
+                .map(vigentes -> situacionEn(vigentes, new Vertex(lat, lon)));
+    }
+
+    private SituacionEnZonas situacionEn(List<Geofence> vigentes, Vertex punto) {
+        if (vigentes.isEmpty()) {
+            return new SituacionEnZonas(false, false, null);
+        }
+        return vigentes.stream()
+                .filter(geocerca -> formato.leer(geocerca.polygon()).contiene(punto))
+                .findFirst()
+                .map(geocerca -> new SituacionEnZonas(true, true, geocerca.speedLimitKmh()))
+                .orElseGet(() -> new SituacionEnZonas(true, false, null));
+    }
 }
