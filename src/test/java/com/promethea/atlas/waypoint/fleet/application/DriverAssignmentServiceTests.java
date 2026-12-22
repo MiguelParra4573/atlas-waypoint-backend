@@ -52,7 +52,7 @@ class DriverAssignmentServiceTests {
                         conductores, vehiculos, asignaciones, Clock.fixed(AHORA, ZoneOffset.UTC));
 
         when(conductores.buscarPorId(conductorId))
-                .thenReturn(Mono.just(new Driver(conductorId, "Ana", null, null)));
+                .thenReturn(Mono.just(new Driver(conductorId, "Ana", null, null, true)));
         when(vehiculos.buscarPorId(vehiculoId))
                 .thenReturn(Mono.just(vehiculo(vehiculoId, VehicleStatus.IDLE)));
         when(asignaciones.vigenteDelConductor(any())).thenReturn(Mono.empty());
