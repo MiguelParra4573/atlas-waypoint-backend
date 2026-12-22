@@ -1,5 +1,10 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.telemetry.application.ConductorActual;
+import com.promethea.atlas.waypoint.telemetry.application.DetalleDeVehiculo;
+import com.promethea.atlas.waypoint.telemetry.application.EntregaActual;
+import com.promethea.atlas.waypoint.telemetry.application.FichaDeVehiculo;
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -28,18 +33,25 @@ public record VehicleDetailResponse(
         @Nullable UUID driverId,
         @Nullable String driverName) {
 
-    /*
-    ESQUELETO · VehicleDetailResponse
-    Ya está    Los componentes.
-    Orden      1 desde.
-    Terminaste VehicleDetailControllerTests pasa entera. Al terminar, borra este comentario.
-
-    1 · desde
-    Firma     public static VehicleDetailResponse desde(DetalleDeVehiculo detalle)
-    Tipo      Fábrica estática.
-    Hace      Copia los datos de detalle.ficha(); de ultimaPosicion, entrega y conductor solo si no
-              son nulos, y null en cada campo si lo son.
-    Pista     Una variable local por cada parte nula (Position p = detalle.ultimaPosicion()) y
-              después p == null ? null : p.ts(): NullAway acepta eso y no un acceso directo.
-    */
+    public static VehicleDetailResponse desde(DetalleDeVehiculo detalle) {
+        FichaDeVehiculo ficha = detalle.ficha();
+        Position p = detalle.ultimaPosicion();
+        EntregaActual entrega = ficha.entrega();
+        ConductorActual conductor = ficha.conductor();
+        return new VehicleDetailResponse(
+                ficha.vehicleId(),
+                ficha.plate(),
+                ficha.type(),
+                ficha.capacityKg(),
+                ficha.status(),
+                p == null ? null : p.ts(),
+                p == null ? null : p.lat(),
+                p == null ? null : p.lon(),
+                p == null ? null : p.speedKmh(),
+                p == null ? null : p.headingDeg(),
+                entrega == null ? null : entrega.id(),
+                entrega == null ? null : entrega.status(),
+                conductor == null ? null : conductor.driverId(),
+                conductor == null ? null : conductor.fullName());
+    }
 }

@@ -1,49 +1,72 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.telemetry.application.DetalleDeVehiculoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · VehicleDetailController
-Qué es     Controlador REST de P12: lo que el panel pide al hacer clic en un vehículo.
-Declara    `@RestController @RequestMapping("/vehicles/{id}") public class VehicleDetailController`
-Rutas      GET /vehicles/{id}/detail                 200 VehicleDetailResponse; 404
-           GET /vehicles/{id}/track?from=...&to=...  200 TrackResponse; 404; 422 rango inválido
-           GET /vehicles/{id}/alerts                 200 lista de VehicleAlertResponse; 404
-           Las tres: 401 sin sesión y 403 sin VER_OPERACION.
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 detalle, 3 recorrido, 4 alertas.
-Terminaste VehicleDetailControllerTests pasa entera, y la regla de SecurityConfig y las filas de
-           AuthorizationMatrixTests están escritas. Al terminar, borra este comentario.
-Ojo        Cada método con @Operation y un @ApiResponse por código, como en VehicleController.
-*/
+/** Controlador REST de P12: lo que el panel pide al hacer clic en un vehículo. */
 @RestController
 @RequestMapping("/vehicles/{id}")
 public class VehicleDetailController {
 
-    /*
-    1 · Campos y constructor
-    Campos    private final DetalleDeVehiculoService service;
-    */
+    private final DetalleDeVehiculoService service;
 
-    /*
-    2 · detalle
-    Firma     @GetMapping("/detail") public Mono<VehicleDetailResponse> detalle(@PathVariable UUID id)
-    Hace      service.detalle(id).map(VehicleDetailResponse::desde).
-    */
+    public VehicleDetailController(DetalleDeVehiculoService service) {
+        this.service = service;
+    }
 
-    /*
-    3 · recorrido
-    Firma     @GetMapping("/track") public Mono<TrackResponse> recorrido(@PathVariable UUID id,
-                  @RequestParam(required = false) @Nullable OffsetDateTime from,
-                  @RequestParam(required = false) @Nullable OffsetDateTime to)
-    Hace      service.recorrido(id, from, to).map(TrackResponse::desde).
-    Pista     Spring lee las fechas en formato ISO, como ?from=2026-12-15T08:00:00Z. Si el texto no
-              es una fecha, responde 400 solo.
-    */
+    @GetMapping("/detail")
+    @Operation(
+            summary = "Detalle de un vehículo",
+            description =
+                    "Ficha del vehículo, su última posición, su entrega activa y su conductor"
+                            + " actual. Lo que falta viene nulo.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
+    @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")
+    @ApiResponse(responseCode = "404", description = "El vehículo no existe")
+    public Mono<VehicleDetailResponse> detalle(@PathVariable UUID id) {
+        return service.detalle(id).map(VehicleDetailResponse::desde);
+    }
 
-    /*
-    4 · alertas
-    Firma     @GetMapping("/alerts") public Flux<VehicleAlertResponse> alertas(@PathVariable UUID id)
-    Hace      service.alertas(id).map(VehicleAlertResponse::desde).
-    */
+    @GetMapping("/track")
+    @Operation(
+            summary = "Recorrido de un vehículo",
+            description =
+                    "Puntos de la polilínea ordenados por la hora del dispositivo. Sin from ni to,"
+                            + " las últimas 2 horas. Sin telemetría en el rango, 200 con la lista"
+                            + " vacía.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
+    @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")
+    @ApiResponse(responseCode = "404", description = "El vehículo no existe")
+    @ApiResponse(responseCode = "422", description = "Rango invertido o demasiado amplio")
+    public Mono<TrackResponse> recorrido(
+            @PathVariable UUID id,
+            @RequestParam(required = false) @Nullable OffsetDateTime from,
+            @RequestParam(required = false) @Nullable OffsetDateTime to) {
+        return service.recorrido(id, from, to).map(TrackResponse::desde);
+    }
+
+    @GetMapping("/alerts")
+    @Operation(
+            summary = "Alertas de un vehículo",
+            description = "Alertas abiertas y cerradas, de la más nueva a la más vieja.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
+    @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")
+    @ApiResponse(responseCode = "404", description = "El vehículo no existe")
+    public Flux<VehicleAlertResponse> alertas(@PathVariable UUID id) {
+        return service.alertas(id).map(VehicleAlertResponse::desde);
+    }
 }

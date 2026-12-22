@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.telemetry.application.RecorridoDeVehiculo;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -9,17 +10,10 @@ import java.util.List;
  */
 public record TrackResponse(OffsetDateTime from, OffsetDateTime to, List<TrackPoint> points) {
 
-    /*
-    ESQUELETO · TrackResponse
-    Ya está    Los componentes.
-    Orden      1 desde.
-    Terminaste VehicleDetailControllerTests.elRecorridoVieneOrdenadoPorHoraDelDispositivo pasa.
-               Al terminar, borra este comentario.
-
-    1 · desde
-    Firma     public static TrackResponse desde(RecorridoDeVehiculo recorrido)
-    Hace      El rango del recorrido y cada Position convertida con TrackPoint.desde, en el mismo
-              orden.
-    Pista     recorrido.puntos().stream().map(TrackPoint::desde).toList()
-    */
+    public static TrackResponse desde(RecorridoDeVehiculo recorrido) {
+        return new TrackResponse(
+                recorrido.desde(),
+                recorrido.hasta(),
+                recorrido.puntos().stream().map(TrackPoint::desde).toList());
+    }
 }

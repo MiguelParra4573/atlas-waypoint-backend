@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.telemetry.application.AlertaDelVehiculo;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -13,14 +14,13 @@ public record VehicleAlertResponse(
         OffsetDateTime triggeredAt,
         @Nullable OffsetDateTime resolvedAt) {
 
-    /*
-    ESQUELETO · VehicleAlertResponse
-    Ya está    Los componentes.
-    Orden      1 desde.
-    Terminaste Compila con el método escrito. Al terminar, borra este comentario.
-
-    1 · desde
-    Firma     public static VehicleAlertResponse desde(AlertaDelVehiculo alerta)
-    Hace      Copia los seis campos.
-    */
+    public static VehicleAlertResponse desde(AlertaDelVehiculo alerta) {
+        return new VehicleAlertResponse(
+                alerta.id(),
+                alerta.type(),
+                alerta.severity(),
+                alerta.status(),
+                alerta.triggeredAt(),
+                alerta.resolvedAt());
+    }
 }

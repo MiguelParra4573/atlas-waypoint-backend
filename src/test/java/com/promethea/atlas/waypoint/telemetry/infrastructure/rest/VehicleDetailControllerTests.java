@@ -1,77 +1,197 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · VehicleDetailControllerTests
-Qué es     Prueba de integración de las tres rutas, por HTTP y con Postgres.
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las siete pruebas pasan. Al terminar, borra este comentario.
-Igual a    UserControllerTests.java, en security: las mismas tres anotaciones.
-*/
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.TokensDePrueba;
+import com.promethea.atlas.waypoint.security.domain.Permission;
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import com.promethea.atlas.waypoint.telemetry.infrastructure.persistence.PositionRepository;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/** Las tres rutas de P12 por HTTP, con Postgres real. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
 class VehicleDetailControllerTests {
 
-    /*
-    0 · Preparación común
-    Campos    @Autowired WebTestClient, TokensDePrueba, DatabaseCleaner, DatabaseClient y
-              PositionRepository.
-    @BeforeEach  limpiar() y un vehículo insertado con SQL.
-    Pista     Un token solo con VER_OPERACION: tokens.con(EnumSet.of(Permission.VER_OPERACION)), y
-              .headers(c -> c.setBearerAuth(token)).
-    */
+    @Autowired WebTestClient client;
+    @Autowired TokensDePrueba tokens;
+    @Autowired DatabaseCleaner limpiador;
+    @Autowired DatabaseClient db;
+    @Autowired PositionRepository posiciones;
 
-    /*
-    1 · elDetalleTraeLaUltimaPosicion   (etapa 1)
-    Prepara   Dos posiciones del vehículo.
-    Comprueba 200, $.plate y $.lastPositionAt es el ts de la más nueva.
-    */
-    @Test
-    void elDetalleTraeLaUltimaPosicion() {}
+    UUID vehiculo;
+    String token;
 
-    /*
-    2 · elRecorridoVieneOrdenadoPorHoraDelDispositivo   (criterio 2)
-    Prepara   Tres posiciones guardadas en desorden de ts, dentro de un rango pedido con from y to.
-    Comprueba $.points[*].ts en orden creciente.
-    */
-    @Test
-    void elRecorridoVieneOrdenadoPorHoraDelDispositivo() {}
+    @BeforeEach
+    void preparar() {
+        limpiador.limpiar();
+        vehiculo =
+                db.sql(
+                                "INSERT INTO vehicle (plate, type, capacity_kg) VALUES"
+                                        + " ('DET001','VAN',900) RETURNING id")
+                        .map(f -> f.get(0, UUID.class))
+                        .one()
+                        .block();
+        token = tokens.con(EnumSet.of(Permission.VER_OPERACION));
+    }
 
-    /*
-    3 · sinTelemetriaDa200ConPolilineaVacia   (criterio 5)
-    Comprueba GET /track da 200 y $.points vacío; GET /detail da 200 con lastPositionAt null.
-    */
-    @Test
-    void sinTelemetriaDa200ConPolilineaVacia() {}
+    private void guardar(OffsetDateTime ts) {
+        posiciones
+                .save(
+                        Position.deTelemetria(
+                                vehiculo,
+                                ts,
+                                new BigDecimal("4.710000"),
+                                new BigDecimal("-74.070000"),
+                                new BigDecimal("30.0"),
+                                (short) 90))
+                .block();
+    }
 
-    /*
-    4 · sinRangoCubreLasUltimasDosHoras   (criterio 4)
-    Comprueba Sin from ni to, $.to menos $.from son 2 horas.
-    */
-    @Test
-    void sinRangoCubreLasUltimasDosHoras() {}
+    private WebTestClient.ResponseSpec get(String ruta, String bearer) {
+        return client.get().uri(ruta).headers(c -> c.setBearerAuth(bearer)).exchange();
+    }
 
-    /*
-    5 · rangoInvertidoDa422YVehiculoInexistente404   (caminos de error 2 y 3)
-    Comprueba from después de to: 422. Un id que no existe, en las tres rutas: 404.
-    */
     @Test
-    void rangoInvertidoDa422YVehiculoInexistente404() {}
+    void elDetalleTraeLaUltimaPosicion() {
+        OffsetDateTime ahora = OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(10);
+        guardar(ahora.minusMinutes(5));
+        guardar(ahora);
 
-    /*
-    6 · losTresRolesVenLoMismo   (criterio 8)
-    Ejecuta   GET /detail con tres tokens: los permisos de ADMIN, de DESPACHADOR y de SUPERVISOR.
-    Comprueba Los tres cuerpos son iguales.
-    Pista     Los permisos de cada rol están en la matriz del changeSet 004; los tres incluyen
-              VER_OPERACION.
-    */
-    @Test
-    void losTresRolesVenLoMismo() {}
+        VehicleDetailResponse cuerpo =
+                get("/vehicles/" + vehiculo + "/detail", token)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(VehicleDetailResponse.class)
+                        .returnResult()
+                        .getResponseBody();
 
-    /*
-    7 · sinSesionDa401   (camino de error 8)
-    Comprueba Sin la cabecera Authorization, las tres rutas responden 401.
-    Pista     client.mutate().defaultHeaders(c -> c.remove(HttpHeaders.AUTHORIZATION)).build()
-    */
+        assertThat(cuerpo.plate()).isEqualTo("DET001");
+        assertThat(cuerpo.lastPositionAt().toInstant())
+                .isEqualTo(ahora.toInstant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+    }
+
     @Test
-    void sinSesionDa401() {}
+    void elRecorridoVieneOrdenadoPorHoraDelDispositivo() {
+        OffsetDateTime base = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+        guardar(base.plusMinutes(20));
+        guardar(base);
+        guardar(base.plusMinutes(10));
+
+        TrackResponse cuerpo =
+                get(
+                                "/vehicles/"
+                                        + vehiculo
+                                        + "/track?from=2026-12-15T09:00:00Z&to=2026-12-15T11:00:00Z",
+                                token)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(TrackResponse.class)
+                        .returnResult()
+                        .getResponseBody();
+
+        List<OffsetDateTime> horas = cuerpo.points().stream().map(TrackPoint::ts).toList();
+        assertThat(horas).hasSize(3).isSorted();
+    }
+
+    @Test
+    void sinTelemetriaDa200ConPolilineaVacia() {
+        get("/vehicles/" + vehiculo + "/track", token)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.points")
+                .isEmpty();
+        get("/vehicles/" + vehiculo + "/detail", token)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.lastPositionAt")
+                .doesNotExist();
+    }
+
+    @Test
+    void sinRangoCubreLasUltimasDosHoras() {
+        TrackResponse cuerpo =
+                get("/vehicles/" + vehiculo + "/track", token)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(TrackResponse.class)
+                        .returnResult()
+                        .getResponseBody();
+
+        assertThat(Duration.between(cuerpo.from(), cuerpo.to())).isEqualTo(Duration.ofHours(2));
+    }
+
+    @Test
+    void rangoInvertidoDa422YVehiculoInexistente404() {
+        get(
+                        "/vehicles/"
+                                + vehiculo
+                                + "/track?from=2026-12-15T11:00:00Z&to=2026-12-15T10:00:00Z",
+                        token)
+                .expectStatus()
+                .isEqualTo(422);
+        UUID inexistente = UUID.randomUUID();
+        for (String ruta : List.of("detail", "track", "alerts")) {
+            get("/vehicles/" + inexistente + "/" + ruta, token).expectStatus().isNotFound();
+        }
+    }
+
+    @Test
+    void losTresRolesVenLoMismo() {
+        guardar(OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+        List<EnumSet<Permission>> roles =
+                List.of(
+                        EnumSet.of(Permission.VER_OPERACION, Permission.GESTIONAR_USUARIOS),
+                        EnumSet.of(Permission.VER_OPERACION, Permission.GESTIONAR_ENTREGAS),
+                        EnumSet.of(Permission.VER_OPERACION));
+
+        List<String> cuerpos =
+                roles.stream()
+                        .map(
+                                permisos ->
+                                        get(
+                                                        "/vehicles/" + vehiculo + "/detail",
+                                                        tokens.con(permisos))
+                                                .expectStatus()
+                                                .isOk()
+                                                .expectBody(String.class)
+                                                .returnResult()
+                                                .getResponseBody())
+                        .toList();
+
+        assertThat(cuerpos).hasSize(3).containsOnly(cuerpos.get(0));
+    }
+
+    @Test
+    void sinSesionDa401() {
+        WebTestClient anonimo =
+                client.mutate().defaultHeaders(c -> c.remove(HttpHeaders.AUTHORIZATION)).build();
+        for (String ruta : List.of("detail", "track", "alerts")) {
+            anonimo.get()
+                    .uri("/vehicles/" + vehiculo + "/" + ruta)
+                    .exchange()
+                    .expectStatus()
+                    .isUnauthorized();
+        }
+    }
 }

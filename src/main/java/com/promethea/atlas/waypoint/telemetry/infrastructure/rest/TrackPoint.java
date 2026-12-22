@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import org.jspecify.annotations.Nullable;
@@ -17,14 +18,12 @@ public record TrackPoint(
         @Nullable BigDecimal speedKmh,
         boolean stopped) {
 
-    /*
-    ESQUELETO · TrackPoint
-    Ya está    Los componentes.
-    Orden      1 desde.
-    Terminaste Compila con el método escrito. Al terminar, borra este comentario.
-
-    1 · desde
-    Firma     public static TrackPoint desde(Position posicion)
-    Hace      Copia ts, lat, lon y speedKmh; stopped es posicion.detenido().
-    */
+    public static TrackPoint desde(Position posicion) {
+        return new TrackPoint(
+                posicion.ts(),
+                posicion.lat(),
+                posicion.lon(),
+                posicion.speedKmh(),
+                posicion.detenido());
+    }
 }

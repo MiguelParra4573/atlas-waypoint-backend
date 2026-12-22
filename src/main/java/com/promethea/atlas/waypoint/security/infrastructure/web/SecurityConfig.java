@@ -75,19 +75,13 @@ public class SecurityConfig {
                 .access(redInterna(properties.internalNetworks()))
                 .pathMatchers("/users/**", "/roles/**", "/permissions/**")
                 .hasAnyAuthority(Permission.GESTIONAR_USUARIOS.name())
-                /*
-                ESQUELETO · regla de P12
-                Hace      Agrega a esta lista de GET con VER_OPERACION las tres rutas del detalle:
-                          "/vehicles/{id}/detail", "/vehicles/{id}/track" y "/vehicles/{id}/alerts".
-                Ojo       Tienen que ir aquí, antes de "/vehicles/**": la primera regla que coincide
-                          gana, y esa pide GESTIONAR_FLOTA. Un SUPERVISOR recibiría 403.
-                Terminaste AuthorizationMatrixTests pasa con las tres filas nuevas. Al terminar,
-                          borra este comentario.
-                */
                 .pathMatchers(
                         HttpMethod.GET,
                         "/vehicles/{id}/driver",
                         "/vehicles/{id}/deliveries",
+                        "/vehicles/{id}/detail",
+                        "/vehicles/{id}/track",
+                        "/vehicles/{id}/alerts",
                         "/deliveries/pending",
                         "/geofences",
                         "/locations")
