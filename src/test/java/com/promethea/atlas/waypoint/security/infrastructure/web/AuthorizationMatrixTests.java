@@ -95,6 +95,12 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/geofences/{id}/deactivate", GESTIONAR_GEOCERCAS),
                 new Regla(PUT, "/vehicles/{vehicleId}/geofences/{geofenceId}", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/geofences", VER_OPERACION),
+                new Regla(POST, "/geofences/{id}/reactivate", GESTIONAR_GEOCERCAS),
+                new Regla(GET, "/geofences/{id}/vehicles", GESTIONAR_GEOCERCAS),
+                new Regla(
+                        DELETE,
+                        "/vehicles/{vehicleId}/geofences/{geofenceId}",
+                        GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/kpis", VER_OPERACION),
                 new Regla(POST, "/locations", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/locations", VER_OPERACION),

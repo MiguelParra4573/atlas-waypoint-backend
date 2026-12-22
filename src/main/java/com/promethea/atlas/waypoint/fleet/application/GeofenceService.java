@@ -6,9 +6,11 @@ import com.promethea.atlas.waypoint.fleet.domain.DuplicateGeofenceNameException;
 import com.promethea.atlas.waypoint.fleet.domain.Geofence;
 import com.promethea.atlas.waypoint.fleet.domain.GeofenceNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.Polygon;
+import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.Vertex;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -32,7 +34,7 @@ public class GeofenceService {
             List<Vertex> vertices,
             @Nullable Integer speedLimitKmh,
             boolean fleetWide) {
-        return Mono.fromCallable(() -> formato.escribir(new Polygon(vertices)))
+        return Mono.fromCallable(() -> escribirSinCruces(vertices))
                 .flatMap(
                         polygon ->
                                 geocercas
@@ -56,19 +58,93 @@ public class GeofenceService {
     }
 
     public Mono<Geofence> editar(UUID id, List<Vertex> vertices, @Nullable Integer speedLimitKmh) {
-        return geocercas
-                .buscarPorId(id)
-                .switchIfEmpty(Mono.error(() -> new GeofenceNotFoundException(id)))
+        return editar(id, null, vertices, speedLimitKmh, null);
+    }
+
+    /**
+     * Edita polígono y límite y, si vienen, el nombre (422 si es el de otra geocerca) y el alcance
+     * global. Un {@code name} o {@code fleetWide} nulo conserva el valor actual.
+     */
+    public Mono<Geofence> editar(
+            UUID id,
+            @Nullable String name,
+            List<Vertex> vertices,
+            @Nullable Integer speedLimitKmh,
+            @Nullable Boolean fleetWide) {
+        return buscar(id)
                 .flatMap(
-                        existingGeofence ->
-                                Mono.fromCallable(() -> formato.escribir(new Polygon(vertices)))
+                        existente ->
+                                Mono.fromCallable(() -> escribirSinCruces(vertices))
                                         .flatMap(
                                                 polygon -> {
-                                                    Geofence updatedGeofence =
-                                                            existingGeofence.editada(
+                                                    Geofence editada =
+                                                            existente.editada(
                                                                     polygon, speedLimitKmh);
-                                                    return geocercas.guardar(updatedGeofence);
-                                                }));
+                                                    if (fleetWide != null) {
+                                                        editada = editada.conAlcance(fleetWide);
+                                                    }
+                                                    return conNombre(editada, name);
+                                                }))
+                .flatMap(geocercas::guardar);
+    }
+
+    private Mono<Geofence> conNombre(Geofence geocerca, @Nullable String name) {
+        if (name == null || name.equals(geocerca.name())) {
+            return Mono.just(geocerca);
+        }
+        return geocercas
+                .existeNombreDeOtra(name, Objects.requireNonNull(geocerca.id()))
+                .flatMap(
+                        repetido ->
+                                repetido
+                                        ? Mono.<Geofence>error(
+                                                () -> new DuplicateGeofenceNameException(name))
+                                        : Mono.just(geocerca.renombrada(name)));
+    }
+
+    private String escribirSinCruces(List<Vertex> vertices) {
+        Polygon poligono = new Polygon(vertices);
+        poligono.exigirSinCruces();
+        return formato.escribir(poligono);
+    }
+
+    private Mono<Geofence> buscar(UUID id) {
+        return geocercas
+                .buscarPorId(id)
+                .switchIfEmpty(Mono.error(() -> new GeofenceNotFoundException(id)));
+    }
+
+    /** Idempotente: reactivar una geocerca ya activa la devuelve igual. */
+    public Mono<Geofence> reactivar(UUID id) {
+        return buscar(id)
+                .flatMap(
+                        geocerca ->
+                                geocerca.active()
+                                        ? Mono.just(geocerca)
+                                        : geocercas.guardar(geocerca.conActividad(true)));
+    }
+
+    /** Idempotente: quitar una geocerca que el vehículo no tenía no falla. 404 si no existen. */
+    public Mono<Void> desasignar(UUID vehicleId, UUID geofenceId) {
+        return vehiculos
+                .buscarPorId(vehicleId)
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(vehicleId)))
+                .then(Mono.defer(() -> buscar(geofenceId)))
+                .then(Mono.defer(() -> geocercas.desasignar(vehicleId, geofenceId)));
+    }
+
+    /** Vehículos con la geocerca asignada, por placa. Las globales no listan a nadie. */
+    public Mono<PagedResult<Vehicle>> vehiculosAsignados(UUID geofenceId, PageParams pagina) {
+        return buscar(geofenceId)
+                .then(
+                        Mono.zip(
+                                vehiculos
+                                        .listarAsignadosAGeocerca(geofenceId, pagina)
+                                        .collectList(),
+                                vehiculos.contarAsignadosAGeocerca(geofenceId),
+                                (lista, total) ->
+                                        new PagedResult<>(
+                                                lista, pagina.page(), pagina.size(), total)));
     }
 
     public Mono<Geofence> desactivar(UUID id) {
