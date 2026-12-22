@@ -28,6 +28,12 @@ public record Location(
         return new Location(null, name, lat, lon, radiusM, true);
     }
 
+    /** Si el punto dado queda a {@code radiusM} metros o menos del centro (G-WPT-002). */
+    public boolean contiene(double latPunto, double lonPunto) {
+        return Distancia.metros(lat.doubleValue(), lon.doubleValue(), latPunto, lonPunto)
+                <= radiusM;
+    }
+
     public Location desactivada() {
         return new Location(id, name, lat, lon, radiusM, false);
     }

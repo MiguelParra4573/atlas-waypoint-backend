@@ -77,16 +77,24 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.GESTIONAR_USUARIOS.name())
                 .pathMatchers(
                         HttpMethod.GET,
+                        "/alerts",
                         "/vehicles/{id}/driver",
                         "/vehicles/{id}/deliveries",
+                        "/vehicles/{id}/detail",
+                        "/vehicles/{id}/track",
+                        "/vehicles/{id}/alerts",
                         "/deliveries/pending",
                         "/geofences",
                         "/locations")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
+                .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())
                 .pathMatchers(HttpMethod.PUT, "/vehicles/{id}/geofences/{geofenceId}")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers("/geofences/**", "/locations/**")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
+                .pathMatchers(HttpMethod.POST, "/deliveries/{id}/confirm")
+                .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
                 .pathMatchers("/deliveries/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/vehicles/**", "/drivers/**")

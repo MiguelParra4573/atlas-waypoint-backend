@@ -1,31 +1,40 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
+import com.promethea.atlas.waypoint.alert.application.DeteccionDeAlertas;
+import com.promethea.atlas.waypoint.alert.application.PosicionEvaluada;
 import com.promethea.atlas.waypoint.telemetry.domain.EventoDeFlota;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.TipoDeEventoDeFlota;
 import com.promethea.atlas.waypoint.telemetry.domain.VehiculoDesconocidoException;
 import java.util.HashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 @Service
 public class IngestaDeTelemetria {
 
+    private static final Logger log = LoggerFactory.getLogger(IngestaDeTelemetria.class);
+
     private final FlotaConocida flota;
     private final HistorialDePosiciones historial;
     private final UltimasPosiciones cache;
     private final EventosDeFlota eventos;
+    private final DeteccionDeAlertas alertas;
 
     public IngestaDeTelemetria(
             FlotaConocida flota,
             HistorialDePosiciones historial,
             UltimasPosiciones cache,
-            EventosDeFlota eventos) {
+            EventosDeFlota eventos,
+            DeteccionDeAlertas alertas) {
         this.flota = flota;
         this.historial = historial;
         this.cache = cache;
         this.eventos = eventos;
+        this.alertas = alertas;
     }
 
     public Mono<ResultadoDeIngesta> ingerir(Position position) {
@@ -37,7 +46,9 @@ public class IngestaDeTelemetria {
                 .flatMap(
                         nueva ->
                                 nueva
-                                        ? alDia(position).thenReturn(ResultadoDeIngesta.ACEPTADA)
+                                        ? alDia(position)
+                                                .then(detectarAlertas(position))
+                                                .thenReturn(ResultadoDeIngesta.ACEPTADA)
                                         : Mono.just(ResultadoDeIngesta.DUPLICADA));
     }
 
@@ -58,6 +69,31 @@ public class IngestaDeTelemetria {
                             }
                         })
                 .then();
+    }
+
+    /**
+     * Pasa la posición aceptada por las reglas de alerta (P14). Un fallo de la detección se anota y
+     * no tumba la ingesta: la posición ya está guardada y reintentarla sería un duplicado.
+     *
+     * <p>Sin decidir G-WPT-046: la política de fallo de las dependencias fuera de la ingesta.
+     */
+    private Mono<Void> detectarAlertas(Position position) {
+        PosicionEvaluada evaluada =
+                new PosicionEvaluada(
+                        position.vehicleId(),
+                        position.ts(),
+                        position.lat().doubleValue(),
+                        position.lon().doubleValue(),
+                        position.speedKmh() == null ? null : position.speedKmh().doubleValue());
+        return alertas.evaluar(evaluada)
+                .onErrorResume(
+                        error -> {
+                            log.warn(
+                                    "La detección de alertas falló para {}",
+                                    position.vehicleId(),
+                                    error);
+                            return Mono.empty();
+                        });
     }
 
     private static Map<String, Object> datos(Position position) {
