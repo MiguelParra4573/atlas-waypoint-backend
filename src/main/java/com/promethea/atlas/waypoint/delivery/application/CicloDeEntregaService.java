@@ -23,6 +23,7 @@ import reactor.core.publisher.Mono;
 public class CicloDeEntregaService {
 
     private final DeliveryStore entregas;
+    private final CambiosDeEntrega cambios;
     private final LocationStore puntos;
     private final UltimaPosicion posiciones;
     private final AlertasDeEntrega alertas;
@@ -30,11 +31,13 @@ public class CicloDeEntregaService {
 
     public CicloDeEntregaService(
             DeliveryStore entregas,
+            CambiosDeEntrega cambios,
             LocationStore puntos,
             UltimaPosicion posiciones,
             AlertasDeEntrega alertas,
             Clock reloj) {
         this.entregas = entregas;
+        this.cambios = cambios;
         this.puntos = puntos;
         this.posiciones = posiciones;
         this.alertas = alertas;
@@ -55,7 +58,7 @@ public class CicloDeEntregaService {
                                                                 posicion.lat(), posicion.lon()))
                                         .flatMap(
                                                 origen ->
-                                                        entregas.guardar(
+                                                        cambios.guardar(
                                                                 entrega.enTransito(posicion.ts()))))
                 .then();
     }
@@ -67,7 +70,7 @@ public class CicloDeEntregaService {
                 .filter(entrega -> entrega.status() == DeliveryStatus.IN_TRANSIT)
                 .concatMap(
                         entrega ->
-                                entregas.guardar(entrega.retrasada())
+                                cambios.guardar(entrega.retrasada())
                                         .flatMap(
                                                 guardada ->
                                                         alertas.retrasada(guardada)
@@ -104,7 +107,7 @@ public class CicloDeEntregaService {
                                                                     deliveryId)))
                                     .flatMap(
                                             destino ->
-                                                    entregas.guardar(
+                                                    cambios.guardar(
                                                             entrega.entregada(
                                                                     OffsetDateTime.now(reloj))));
                         });
