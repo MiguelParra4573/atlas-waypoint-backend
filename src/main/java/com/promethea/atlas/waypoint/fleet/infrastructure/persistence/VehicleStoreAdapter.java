@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.application.VehicleStore;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
+import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
@@ -45,6 +46,13 @@ public class VehicleStoreAdapter implements VehicleStore {
         return vehicleRepository
                 .findOperativos(pagina.size(), pagina.desplazamiento())
                 .map(VehicleMapper::aDominio);
+    }
+
+    @Override
+    public Mono<Boolean> cambiarEstadoSi(UUID id, VehicleStatus esperado, VehicleStatus nuevo) {
+        return vehicleRepository
+                .actualizarEstadoSiEstaba(id, esperado.name(), nuevo.name())
+                .map(filas -> filas > 0);
     }
 
     @Override

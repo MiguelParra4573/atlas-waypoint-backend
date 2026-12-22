@@ -15,7 +15,10 @@ import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -36,19 +39,26 @@ class DeteccionDeAlertasTests {
 
     private final AlertRule regla = mock(AlertRule.class);
     private final AlertStore alertas = mock(AlertStore.class);
-    private final PublicadorDeAlertas publicador = mock(PublicadorDeAlertas.class);
+    private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
+    private final AlertService servicio =
+            new AlertService(
+                    alertas,
+                    notificador,
+                    Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC));
 
     @BeforeEach
     void preparar() {
         when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        when(publicador.publicar(any())).thenReturn(Mono.empty());
+        when(notificador.cambio(any())).thenReturn(Mono.empty());
+        when(regla.tipo()).thenReturn(AlertType.SPEEDING);
+        when(regla.cesa(any())).thenReturn(Mono.just(false));
     }
 
     private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
         return new DeteccionDeAlertas(
                 List.of(regla),
                 alertas,
-                publicador,
+                servicio,
                 new AlertasProperties(null, null, null, severidades, "alerts.events"));
     }
 
@@ -75,7 +85,7 @@ class DeteccionDeAlertasTests {
         verify(alertas).guardar(captor.capture());
         assertThat(captor.getValue().status()).isEqualTo(AlertStatus.ACTIVE);
         assertThat(captor.getValue().severity()).isEqualTo(AlertSeverity.HIGH);
-        verify(publicador).publicar(captor.getValue());
+        verify(notificador).cambio(captor.getValue());
     }
 
     @Test
@@ -88,7 +98,7 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
         verify(alertas).guardar(existente);
-        verifyNoInteractions(publicador);
+        verifyNoInteractions(notificador);
     }
 
     @Test
@@ -108,7 +118,7 @@ class DeteccionDeAlertasTests {
 
         verify(alertas, times(2)).guardar(any());
         verify(alertas, times(2)).buscarAbierta(vehicleId, AlertType.SPEEDING);
-        verifyNoInteractions(publicador);
+        verifyNoInteractions(notificador);
     }
 
     @Test
@@ -121,7 +131,7 @@ class DeteccionDeAlertasTests {
                 new DeteccionDeAlertas(
                         List.of(regla, regla),
                         alertas,
-                        publicador,
+                        servicio,
                         new AlertasProperties(
                                 null,
                                 null,
@@ -151,7 +161,7 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(deteccion(Map.of()).evaluar(posicion)).verifyComplete();
 
         verify(alertas, never()).guardar(any());
-        verifyNoInteractions(publicador);
+        verifyNoInteractions(notificador);
     }
 
     @Test
@@ -160,7 +170,7 @@ class DeteccionDeAlertasTests {
 
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
-        verifyNoInteractions(alertas, publicador);
+        verifyNoInteractions(alertas, notificador);
     }
 
     @Test
@@ -170,5 +180,54 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(conSeveridades().evaluar(posicion))
                 .expectError(IllegalStateException.class)
                 .verify();
+    }
+
+    @Test
+    void alCesarLaCondicionResuelveLaAlertaAbierta() {
+        Alert existente = abierta(vehicleId);
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+        when(regla.cesa(posicion)).thenReturn(Mono.just(true));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.just(existente));
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
+        assertThat(captor.getValue().resolvedAt())
+                .isEqualTo(OffsetDateTime.parse("2026-12-15T10:05:00Z"));
+        verify(notificador).cambio(captor.getValue());
+    }
+
+    @Test
+    void alCesarSinAlertaAbiertaNoGuardaNada() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+        when(regla.cesa(posicion)).thenReturn(Mono.just(true));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(alertas, never()).guardar(any());
+    }
+
+    @Test
+    void sinCeseNiCandidataLaAlertaAbiertaSigueAbierta() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(alertas, never()).buscarAbierta(any(), any());
+        verify(alertas, never()).guardar(any());
+    }
+
+    @Test
+    void conCandidataNoPreguntaPorElCese() {
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(regla, never()).cesa(any());
     }
 }

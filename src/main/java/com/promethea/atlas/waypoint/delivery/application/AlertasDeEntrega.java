@@ -11,4 +11,7 @@ public interface AlertasDeEntrega {
 
     /** Vacío cuando la alerta quedó abierta, o actualizada si ya había una. */
     Mono<Void> retrasada(Delivery entrega);
+
+    /** Vacío cuando quedaron cerradas las alertas abiertas de la entrega, si había (G-WPT-037). */
+    Mono<Void> entregada(Delivery entrega);
 }

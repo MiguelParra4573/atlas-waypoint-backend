@@ -3,7 +3,10 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
@@ -48,6 +51,27 @@ public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUI
               AND status IN ('PENDING', 'IN_TRANSIT')
             """)
     Flux<Delivery> findVencidasSinEntregar(OffsetDateTime momento);
+
+    /**
+     * Escribe el estado y las horas reales solo si la fila sigue en uno de {@code previos};
+     * devuelve las filas afectadas (0 si otra transición se adelantó).
+     */
+    @Modifying
+    @Query(
+            """
+            UPDATE delivery
+            SET status = :estado,
+                actual_departure_at = :salida,
+                actual_arrival_at = :llegada,
+                updated_at = now()
+            WHERE id = :id AND status IN (:previos)
+            """)
+    Mono<Integer> actualizarEstadoSiEstaba(
+            UUID id,
+            String estado,
+            @Nullable OffsetDateTime salida,
+            @Nullable OffsetDateTime llegada,
+            List<String> previos);
 
     /** Entregas sin vehículo: la bandeja de pendientes del despachador. */
     @Query(

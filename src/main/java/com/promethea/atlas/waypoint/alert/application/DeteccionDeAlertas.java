@@ -21,41 +21,55 @@ public class DeteccionDeAlertas {
 
     private final List<AlertRule> reglas;
     private final AlertStore alertas;
-    private final PublicadorDeAlertas publicador;
+    private final AlertService servicio;
     private final AlertasProperties propiedades;
 
     public DeteccionDeAlertas(
             List<AlertRule> reglas,
             AlertStore alertas,
-            PublicadorDeAlertas publicador,
+            AlertService servicio,
             AlertasProperties propiedades) {
         this.reglas = reglas;
         this.alertas = alertas;
-        this.publicador = publicador;
+        this.servicio = servicio;
         this.propiedades = propiedades;
     }
 
     /**
-     * Pasa la posición por todas las reglas, una tras otra, y registra cada candidata.
+     * Pasa la posición por todas las reglas, una tras otra. Si la regla encuentra la condición,
+     * registra la candidata; si no, pregunta si la condición cesó y, de ser así, cierra la alerta
+     * abierta de ese tipo en la misma evaluación (G-WPT-037).
      *
-     * <p>Sin decidir G-WPT-036: {@code NO_SIGNAL} llega con la expiración del TTL en Redis, no con
-     * una posición, y no hay disparador decidido; cuando lo haya, llamará a {@code registrar}.
+     * <p>{@code NO_SIGNAL} no nace aquí sino del barrido periódico ({@link DeteccionDeSinSenal},
+     * G-WPT-036); aquí solo cesa, cuando llega cualquier posición.
      */
     public Mono<Void> evaluar(PosicionEvaluada posicion) {
-        return Flux.fromIterable(reglas)
-                .concatMap(regla -> regla.evaluar(posicion))
-                .concatMap(this::registrar)
-                .then();
+        return Flux.fromIterable(reglas).concatMap(regla -> aplicar(regla, posicion)).then();
+    }
+
+    private Mono<Void> aplicar(AlertRule regla, PosicionEvaluada posicion) {
+        return regla.evaluar(posicion)
+                .flatMap(candidata -> registrar(candidata).thenReturn(Boolean.TRUE))
+                .hasElement()
+                .flatMap(
+                        hubo ->
+                                hubo
+                                        ? Mono.<Void>empty()
+                                        : regla.cesa(posicion)
+                                                .filter(cesa -> cesa)
+                                                .flatMap(
+                                                        cesa ->
+                                                                servicio.resolverAbierta(
+                                                                        posicion.vehicleId(),
+                                                                        regla.tipo())));
     }
 
     /**
      * Si ya hay una alerta abierta del mismo vehículo y tipo, la repite (refresca {@code
-     * lastSeenAt}) sin publicar; si no, crea una nueva.
-     *
-     * <p>Sin decidir G-WPT-037: quién pasa la alerta a {@code RESOLVED} al cesar la condición. Sin
-     * eso, el siguiente episodio se toma como repetición del anterior.
+     * lastSeenAt}) sin publicar; si no, crea una nueva. Solo {@code RESOLVED} libera la
+     * deduplicación (G-WPT-037): la cierra {@link #aplicar} al cesar la condición.
      */
-    private Mono<Void> registrar(Candidata candidata) {
+    Mono<Void> registrar(Candidata candidata) {
         return alertas.buscarAbierta(candidata.vehicleId(), candidata.type())
                 .flatMap(abierta -> alertas.guardar(abierta).thenReturn(Boolean.TRUE))
                 .defaultIfEmpty(Boolean.FALSE)
@@ -63,12 +77,11 @@ public class DeteccionDeAlertas {
     }
 
     /**
-     * Crea la alerta y la publica. Si dos lecturas llegan a la vez, la segunda choca con el índice
-     * único y se trata como repetición de la que ganó.
+     * Crea la alerta, con su evento en el outbox en la misma transacción (T01). Si dos lecturas
+     * llegan a la vez, la segunda choca con el índice único, no deja nada y se trata como
+     * repetición de la que ganó.
      *
-     * <p>G-WPT-035: sin severidad configurada para el tipo, la alerta no se crea. G-WPT-046: si
-     * publicar falla después de guardar, la alerta queda sin publicar. G-WPT-023: el empuje al sink
-     * del SSE.
+     * <p>G-WPT-035: sin severidad configurada para el tipo, la alerta no se crea.
      */
     private Mono<Void> crear(Candidata candidata) {
         AlertSeverity severidad = propiedades.severidades().get(candidata.type());
@@ -80,8 +93,8 @@ public class DeteccionDeAlertas {
                 entrega != null
                         ? Alert.deEntrega(candidata.vehicleId(), entrega, severidad)
                         : Alert.nueva(candidata.vehicleId(), candidata.type(), severidad);
-        return alertas.guardar(nueva)
-                .flatMap(publicador::publicar)
+        return servicio.crear(nueva)
+                .then()
                 .onErrorResume(
                         DuplicateKeyException.class,
                         error ->

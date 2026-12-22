@@ -84,6 +84,19 @@ public class VehicleService {
                 .flatMap(vehicleStore::guardar);
     }
 
+    /**
+     * IDLE a ACTIVE al salir una entrega (G-WPT-016). No toca un vehículo en otro estado ni pisa un
+     * cambio concurrente; devuelve si lo cambió.
+     */
+    public Mono<Boolean> activarSiLibre(UUID id) {
+        return vehicleStore.cambiarEstadoSi(id, VehicleStatus.IDLE, VehicleStatus.ACTIVE);
+    }
+
+    /** ACTIVE a IDLE al cerrarse su última entrega (G-WPT-016); devuelve si lo cambió. */
+    public Mono<Boolean> liberarSiActivo(UUID id) {
+        return vehicleStore.cambiarEstadoSi(id, VehicleStatus.ACTIVE, VehicleStatus.IDLE);
+    }
+
     @Transactional
     public Mono<Vehicle> retirar(UUID id) {
         return vehicleStore

@@ -2,6 +2,8 @@ package com.promethea.atlas.waypoint.telemetry.application;
 
 import com.promethea.atlas.waypoint.alert.application.DeteccionDeAlertas;
 import com.promethea.atlas.waypoint.alert.application.PosicionEvaluada;
+import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
+import com.promethea.atlas.waypoint.delivery.application.PosicionDeVehiculo;
 import com.promethea.atlas.waypoint.telemetry.domain.EventoDeFlota;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.TipoDeEventoDeFlota;
@@ -23,18 +25,21 @@ public class IngestaDeTelemetria {
     private final UltimasPosiciones cache;
     private final EventosDeFlota eventos;
     private final DeteccionDeAlertas alertas;
+    private final CicloDeEntregaService entregas;
 
     public IngestaDeTelemetria(
             FlotaConocida flota,
             HistorialDePosiciones historial,
             UltimasPosiciones cache,
             EventosDeFlota eventos,
-            DeteccionDeAlertas alertas) {
+            DeteccionDeAlertas alertas,
+            CicloDeEntregaService entregas) {
         this.flota = flota;
         this.historial = historial;
         this.cache = cache;
         this.eventos = eventos;
         this.alertas = alertas;
+        this.entregas = entregas;
     }
 
     public Mono<ResultadoDeIngesta> ingerir(Position position) {
@@ -48,6 +53,7 @@ public class IngestaDeTelemetria {
                                 nueva
                                         ? alDia(position)
                                                 .then(detectarAlertas(position))
+                                                .then(avisarALasEntregas(position))
                                                 .thenReturn(ResultadoDeIngesta.ACEPTADA)
                                         : Mono.just(ResultadoDeIngesta.DUPLICADA));
     }
@@ -90,6 +96,27 @@ public class IngestaDeTelemetria {
                         error -> {
                             log.warn(
                                     "La detección de alertas falló para {}",
+                                    position.vehicleId(),
+                                    error);
+                            return Mono.empty();
+                        });
+    }
+
+    /**
+     * Avisa la posición aceptada al ciclo de la entrega (P13, G-WPT-019): puede sacarla de PENDING.
+     * Como con las alertas, un fallo se anota y no tumba la ingesta.
+     */
+    private Mono<Void> avisarALasEntregas(Position position) {
+        return entregas.alLlegarPosicion(
+                        new PosicionDeVehiculo(
+                                position.vehicleId(),
+                                position.ts(),
+                                position.lat().doubleValue(),
+                                position.lon().doubleValue()))
+                .onErrorResume(
+                        error -> {
+                            log.warn(
+                                    "El ciclo de la entrega falló para {}",
                                     position.vehicleId(),
                                     error);
                             return Mono.empty();

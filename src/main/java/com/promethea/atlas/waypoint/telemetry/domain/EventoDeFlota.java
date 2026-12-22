@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.telemetry.domain;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -10,12 +12,15 @@ import java.util.UUID;
  * <p>Los campos de {@code datos} dependen del tipo (contrato decidido en G-WPT-023). Mínimo de la
  * ficha: posición con {@code ts}, {@code lat}, {@code lon} y {@code speedKmh}; entrega con {@code
  * deliveryId}, estado y hora real; alerta con {@code alertId}, {@code type} y estado.
+ *
+ * <p>{@code datos} admite valores nulos ({@code plate} de una alerta sin vehículo conocido, por
+ * ejemplo): el contrato dice {@code |null}, no ausente. Conserva el orden de inserción.
  */
 public record EventoDeFlota(
         long id, TipoDeEventoDeFlota tipo, UUID vehicleId, Map<String, Object> datos) {
 
     public EventoDeFlota {
-        datos = Map.copyOf(datos);
+        datos = Collections.unmodifiableMap(new LinkedHashMap<>(datos));
     }
 
     /** Un evento todavía sin id, para publicarlo. */

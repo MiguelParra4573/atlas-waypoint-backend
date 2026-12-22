@@ -39,4 +39,7 @@ public interface AlertStore {
 
     /** Todas las del vehículo, abiertas y cerradas, por {@code triggered_at} descendente. */
     Flux<Alert> historialDe(UUID vehicleId);
+
+    /** Las no {@code RESOLVED} de esa entrega: las {@code DELIVERY_DELAYED} que siguen abiertas. */
+    Flux<Alert> abiertasDeEntrega(UUID deliveryId);
 }

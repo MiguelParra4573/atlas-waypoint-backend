@@ -1,11 +1,12 @@
 /**
- * Adaptadores de Kafka de alert, con reactor-kafka.
+ * Configuracion de mensajeria de alert.
  *
- * <p><b>Va aqui:</b> el producer del topic {@code alerts.events}, que publica cada alerta nueva.
+ * <p><b>Va aqui:</b> el registro de las propiedades {@code waypoint.alertas.*}.
  *
- * <p><b>No va aqui:</b> reglas de negocio: el consumer convierte el mensaje y llama al caso de uso
- * de {@code application}; el producer implementa un puerto de publicacion. La clave de cada mensaje
- * es el {@code vehicleId}, para conservar el orden por vehiculo.
+ * <p><b>No va aqui:</b> el envio a Kafka. Desde T01 las alertas no se publican directo: el
+ * adaptador de {@code infrastructure.outbox} escribe la fila de {@code outbox} en la transaccion
+ * del caso de uso y el rele de {@code common.outbox} publica a {@code alerts.events} con clave
+ * {@code vehicleId}.
  *
  * <p>Fase 6: alertas y KPIs (P14).
  */

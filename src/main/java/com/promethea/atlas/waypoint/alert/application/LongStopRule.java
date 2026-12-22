@@ -29,6 +29,12 @@ public class LongStopRule implements AlertRule {
         return AlertType.LONG_STOP;
     }
 
+    /** Cesa al moverse: una lectura con velocidad de 1 km/h o más. Sin velocidad no se decide. */
+    @Override
+    public Mono<Boolean> cesa(PosicionEvaluada posicion) {
+        return Mono.just(posicion.speedKmh() != null && !posicion.detenido());
+    }
+
     @Override
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
         Duration paradaMinima = propiedades.paradaMinima();

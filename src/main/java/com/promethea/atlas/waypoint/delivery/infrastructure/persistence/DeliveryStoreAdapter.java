@@ -3,7 +3,10 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.delivery.application.DeliveryStore;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import java.time.OffsetDateTime;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -46,6 +49,17 @@ public class DeliveryStoreAdapter implements DeliveryStore {
     @Override
     public Flux<Delivery> activasDelVehiculo(UUID vehicleId) {
         return entregas.findActivasPorVehiculo(vehicleId);
+    }
+
+    @Override
+    public Mono<Boolean> transicionar(Delivery nueva, Set<DeliveryStatus> previos) {
+        return entregas.actualizarEstadoSiEstaba(
+                        Objects.requireNonNull(nueva.id()),
+                        nueva.status().name(),
+                        nueva.actualDepartureAt(),
+                        nueva.actualArrivalAt(),
+                        previos.stream().map(DeliveryStatus::name).toList())
+                .map(filas -> filas > 0);
     }
 
     @Override
