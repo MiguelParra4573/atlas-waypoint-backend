@@ -12,10 +12,12 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
 import com.promethea.atlas.waypoint.fleet.domain.InvalidVehicleTransitionException;
+import com.promethea.atlas.waypoint.fleet.domain.InvalidVehicleTypeException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleInUseException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,13 +29,20 @@ class VehicleServiceTests {
 
     private VehicleStore store;
     private OngoingDeliveries entregas;
+    private VehicleTypeStore tipos;
+    private GpsDeviceStore dispositivos;
     private VehicleService service;
 
     @BeforeEach
     void setUp() {
         store = mock(VehicleStore.class);
         entregas = mock(OngoingDeliveries.class);
-        service = new VehicleService(store, entregas);
+        tipos = mock(VehicleTypeStore.class);
+        when(tipos.buscar(any()))
+                .thenAnswer(inv -> Mono.just(VehicleType.nuevo("VAN", "Furgoneta")));
+        dispositivos = mock(GpsDeviceStore.class);
+        when(dispositivos.liberarDeVehiculo(any())).thenReturn(Mono.empty());
+        service = new VehicleService(store, entregas, tipos, dispositivos);
     }
 
     @Test
@@ -225,5 +234,69 @@ class VehicleServiceTests {
         when(store.buscarPorId(id)).thenReturn(Mono.empty());
 
         StepVerifier.create(service.disponibilidad(id)).verifyComplete();
+    }
+
+    @Test
+    void crearConTipoFueraDelCatalogoFallaSinGuardar() {
+        when(tipos.buscar("XX")).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.crear("ABC123", "XX", 1000))
+                .expectError(InvalidVehicleTypeException.class)
+                .verify();
+
+        verify(store, never()).guardar(any());
+    }
+
+    @Test
+    void crearConTipoDeBajaFalla() {
+        when(tipos.buscar("OLD"))
+                .thenReturn(Mono.just(VehicleType.nuevo("OLD", "Viejo").conActividad(false)));
+
+        StepVerifier.create(service.crear("ABC123", "OLD", 1000))
+                .expectError(InvalidVehicleTypeException.class)
+                .verify();
+    }
+
+    @Test
+    void editarConservaUnTipoDadoDeBajaSiNoCambia() {
+        UUID id = UUID.randomUUID();
+        when(store.buscarPorId(id))
+                .thenReturn(
+                        Mono.just(
+                                Vehicle.reconstituir(
+                                        id,
+                                        "ABC123",
+                                        "OLD",
+                                        100,
+                                        VehicleStatus.IDLE,
+                                        AuditInfo.vacia())));
+        when(store.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(service.editar(id, "OLD", 200))
+                .assertNext(v -> assertThat(v.capacityKg()).isEqualTo(200))
+                .verifyComplete();
+
+        verify(tipos, never()).buscar("OLD");
+    }
+
+    @Test
+    void retirarLiberaElDispositivo() {
+        UUID id = UUID.randomUUID();
+        when(store.buscarPorId(id))
+                .thenReturn(
+                        Mono.just(
+                                Vehicle.reconstituir(
+                                        id,
+                                        "ABC123",
+                                        "VAN",
+                                        100,
+                                        VehicleStatus.IDLE,
+                                        AuditInfo.vacia())));
+        when(entregas.tieneEntregasEnTransito(id)).thenReturn(Mono.just(false));
+        when(store.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(service.retirar(id)).expectNextCount(1).verifyComplete();
+
+        verify(dispositivos).liberarDeVehiculo(id);
     }
 }
