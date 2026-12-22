@@ -1,60 +1,108 @@
 package com.promethea.atlas.waypoint.alert.application;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · AlertServiceTests
-Qué es     Prueba unitaria del caso de uso, con AlertStore simulado y la hora fija.
-Corre con  `./mvnw test -Dtest=AlertServiceTests`
-Terminaste Las cinco pruebas pasan. Al terminar, borra este comentario.
-Igual a    AuthServiceTests, en security.
-*/
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.alert.domain.AlertNotActiveException;
+import com.promethea.atlas.waypoint.alert.domain.AlertNotFoundException;
+import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
+import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+/** Prueba unitaria del caso de uso, con {@link AlertStore} simulado y la hora fija. */
 class AlertServiceTests {
 
-    /*
-    0 · Preparación común
-    Campos    AlertStore con mock(...), Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"),
-              ZoneOffset.UTC) y el servicio con new. Una alerta de ejemplo con new Alert(...) y un
-              id, en ACTIVE.
-    */
+    private final AlertStore alertas = mock(AlertStore.class);
+    private final Clock reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
+    private final AlertService service = new AlertService(alertas, reloj);
 
-    /*
-    1 · reconocerDejaQuienYCuando   (etapa 2)
-    Prepara   reconocerSiActiva devuelve true; buscar devuelve la alerta ya reconocida con
-              alerta.reconocida(usuario, ahora).
-    Comprueba ACKNOWLEDGED con ese usuario, y verify de reconocerSiActiva con la hora del reloj.
-    */
-    @Test
-    void reconocerDejaQuienYCuando() {}
+    private final UUID id = UUID.randomUUID();
+    private final UUID usuario = UUID.randomUUID();
+    private final OffsetDateTime ahora = OffsetDateTime.now(reloj);
+    private final Alert activa =
+            new Alert(
+                    id,
+                    UUID.randomUUID(),
+                    null,
+                    AlertType.SPEEDING,
+                    AlertSeverity.HIGH,
+                    AlertStatus.ACTIVE,
+                    ahora.minusMinutes(5),
+                    ahora.minusMinutes(1),
+                    null,
+                    null,
+                    null);
 
-    /*
-    2 · reconocerDosVecesDa409   (criterio 5, camino de error 2)
-    Prepara   reconocerSiActiva devuelve false; buscar devuelve la alerta ACKNOWLEDGED por otro.
-    Comprueba expectError(AlertNotActiveException.class).
-    */
     @Test
-    void reconocerDosVecesDa409() {}
+    void reconocerDejaQuienYCuando() {
+        when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(true));
+        when(alertas.buscar(id)).thenReturn(Mono.just(activa.reconocida(usuario, ahora)));
 
-    /*
-    3 · reconocerUnaResueltaDa409   (camino de error 3)
-    Prepara   reconocerSiActiva devuelve false; buscar devuelve una RESOLVED.
-    Comprueba expectError(AlertNotActiveException.class).
-    */
-    @Test
-    void reconocerUnaResueltaDa409() {}
+        StepVerifier.create(service.reconocer(id, usuario))
+                .assertNext(
+                        alerta -> {
+                            assertThat(alerta.status()).isEqualTo(AlertStatus.ACKNOWLEDGED);
+                            assertThat(alerta.acknowledgedBy()).isEqualTo(usuario);
+                            assertThat(alerta.acknowledgedAt()).isEqualTo(ahora);
+                        })
+                .verifyComplete();
+        verify(alertas).reconocerSiActiva(id, usuario, ahora);
+    }
 
-    /*
-    4 · alertaInexistenteDa404   (camino de error 4)
-    Prepara   reconocerSiActiva devuelve false; buscar devuelve Mono.empty().
-    Comprueba expectError(AlertNotFoundException.class).
-    */
     @Test
-    void alertaInexistenteDa404() {}
+    void reconocerDosVecesDa409() {
+        Alert yaReconocida = activa.reconocida(UUID.randomUUID(), ahora.minusMinutes(1));
+        when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(false));
+        when(alertas.buscar(id)).thenReturn(Mono.just(yaReconocida));
 
-    /*
-    5 · reconocerNoResuelve   (regla 3)
-    Comprueba Con el mismo arreglo de la prueba 1: status().abierta() es true y resolvedAt es nulo.
-    */
+        StepVerifier.create(service.reconocer(id, usuario))
+                .expectError(AlertNotActiveException.class)
+                .verify();
+    }
+
     @Test
-    void reconocerNoResuelve() {}
+    void reconocerUnaResueltaDa409() {
+        when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(false));
+        when(alertas.buscar(id)).thenReturn(Mono.just(activa.resuelta(ahora)));
+
+        StepVerifier.create(service.reconocer(id, usuario))
+                .expectError(AlertNotActiveException.class)
+                .verify();
+    }
+
+    @Test
+    void alertaInexistenteDa404() {
+        when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(false));
+        when(alertas.buscar(id)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.reconocer(id, usuario))
+                .expectError(AlertNotFoundException.class)
+                .verify();
+    }
+
+    @Test
+    void reconocerNoResuelve() {
+        when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(true));
+        when(alertas.buscar(id)).thenReturn(Mono.just(activa.reconocida(usuario, ahora)));
+
+        StepVerifier.create(service.reconocer(id, usuario))
+                .assertNext(
+                        alerta -> {
+                            assertThat(alerta.status().abierta()).isTrue();
+                            assertThat(alerta.resolvedAt()).isNull();
+                        })
+                .verifyComplete();
+    }
 }
