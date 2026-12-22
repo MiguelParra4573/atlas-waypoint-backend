@@ -88,6 +88,7 @@ public class SecurityConfig {
                         "/vehicles/{id}/track",
                         "/vehicles/{id}/alerts",
                         "/deliveries/pending",
+                        "/deliveries",
                         "/geofences",
                         "/locations",
                         "/kpis")

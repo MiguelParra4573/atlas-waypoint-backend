@@ -103,6 +103,7 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/deliveries/{id}/vehicle", GESTIONAR_ENTREGAS),
                 new Regla(POST, "/deliveries/{id}/confirm", CONFIRMAR_ENTREGAS),
                 new Regla(GET, "/deliveries/pending", VER_OPERACION),
+                new Regla(GET, "/deliveries", VER_OPERACION),
                 new Regla(GET, "/vehicles/{vehicleId}/deliveries", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/detail", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/track", VER_OPERACION),

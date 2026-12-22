@@ -1,8 +1,10 @@
 package com.promethea.atlas.waypoint.delivery.domain;
 
-import com.promethea.atlas.waypoint.common.ConflictException;
+import com.promethea.atlas.waypoint.common.BusinessRuleException;
+import java.util.Optional;
 
-public class CargoExceedsCapacityException extends ConflictException {
+/** La carga no cabe en el vehículo. Sale como 422 con "field":"cargoKg". */
+public class CargoExceedsCapacityException extends BusinessRuleException {
 
     public CargoExceedsCapacityException(int cargaKg, int capacidadKg) {
         super(
@@ -11,5 +13,10 @@ public class CargoExceedsCapacityException extends ConflictException {
                         + " kg) excede la capacidad del vehículo ("
                         + capacidadKg
                         + " kg)");
+    }
+
+    @Override
+    public Optional<String> campo() {
+        return Optional.of("cargoKg");
     }
 }

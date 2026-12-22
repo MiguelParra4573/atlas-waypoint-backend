@@ -2,10 +2,13 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.delivery.application.LocationService;
+import com.promethea.atlas.waypoint.delivery.domain.InvalidLocationFilterException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -42,12 +45,30 @@ public class LocationController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista los puntos de entrega activos")
-    @ApiResponse(responseCode = "200", description = "Lista de puntos de entrega activos")
+    @Operation(
+            summary = "Lista los puntos de entrega",
+            description = "El filtro active acepta true (por defecto), false o all.")
+    @ApiResponse(responseCode = "200", description = "Lista paginada de puntos de entrega")
+    @ApiResponse(responseCode = "422", description = "Filtro active inválido")
     public Mono<LocationPageResponse> listar(
+            @RequestParam(defaultValue = "true") String active,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return locationService.listar(new PageParams(page, size)).map(LocationPageResponse::desde);
+        return Mono.fromCallable(() -> aFiltro(active))
+                .flatMap(
+                        filtro ->
+                                locationService.listar(
+                                        filtro.orElse(null), new PageParams(page, size)))
+                .map(LocationPageResponse::desde);
+    }
+
+    private static Optional<Boolean> aFiltro(String active) {
+        return switch (active.toLowerCase(Locale.ROOT)) {
+            case "true" -> Optional.of(true);
+            case "false" -> Optional.of(false);
+            case "all" -> Optional.empty();
+            default -> throw new InvalidLocationFilterException(active);
+        };
     }
 
     @PostMapping("/{id}/deactivate")

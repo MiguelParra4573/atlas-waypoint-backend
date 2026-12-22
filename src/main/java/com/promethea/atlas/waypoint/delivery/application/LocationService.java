@@ -29,8 +29,8 @@ public class LocationService {
         return puntos.guardar(punto);
     }
 
-    public Mono<PagedResult<Location>> listar(PageParams pagina) {
-        return Mono.zip(puntos.listar(pagina).collectList(), puntos.contar())
+    public Mono<PagedResult<Location>> listar(@Nullable Boolean activo, PageParams pagina) {
+        return Mono.zip(puntos.listar(activo, pagina).collectList(), puntos.contar(activo))
                 .map(
                         tuple ->
                                 new PagedResult<>(
