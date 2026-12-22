@@ -94,8 +94,7 @@ public class SecurityConfig {
                         "/kpis")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .pathMatchers(HttpMethod.GET, "/distribution-centers", "/delivery-window-templates")
-                .hasAnyAuthority(
-                        Permission.VER_OPERACION.name(), Permission.GESTIONAR_ENTREGAS.name())
+                .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .pathMatchers("/distribution-centers/**", "/delivery-window-templates/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/alert-rules", "/alert-rules/**")
