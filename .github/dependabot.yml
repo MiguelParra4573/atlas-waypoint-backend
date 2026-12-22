@@ -39,3 +39,29 @@ updates:
       day: monday
     commit-message:
       prefix: "ci(deps)"
+
+  # Simulador: proyecto Maven aparte.
+  - package-ecosystem: maven
+    directory: "/simulator"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "build(deps)"
+
+  - package-ecosystem: docker
+    directory: "/simulator"
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "build(deps)"
