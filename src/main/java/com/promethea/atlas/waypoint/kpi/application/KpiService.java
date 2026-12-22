@@ -25,18 +25,21 @@ public class KpiService {
     private final FlotaOperativa flota;
     private final CacheDeKpis cache;
     private final Clock reloj;
+    private final KpisProperties propiedades;
 
     public KpiService(
             EntregasCerradas entregas,
             HistorialDeMovimiento historial,
             FlotaOperativa flota,
             CacheDeKpis cache,
-            Clock reloj) {
+            Clock reloj,
+            KpisProperties propiedades) {
         this.entregas = entregas;
         this.historial = historial;
         this.flota = flota;
         this.cache = cache;
         this.reloj = reloj;
+        this.propiedades = propiedades;
     }
 
     /** Los KPIs del rango: de la caché si siguen vigentes; si no, se recalculan y se guardan. */
@@ -64,7 +67,8 @@ public class KpiService {
                                 new Kpis(
                                         rango,
                                         tupla.getT1(),
-                                        DistanciaRecorrida.km(tupla.getT2()),
+                                        DistanciaRecorrida.km(
+                                                tupla.getT2(), propiedades.velocidadMaximaKmh()),
                                         TiempoDetenido.sumar(tupla.getT2()),
                                         tupla.getT3(),
                                         OffsetDateTime.now(reloj)));

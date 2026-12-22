@@ -8,7 +8,7 @@ import java.time.OffsetDateTime;
  * entregasCerradas = 0} la UI distingue "0 % porque no hay datos" de "0 % porque todas llegaron
  * tarde" (V-WPT-14).
  *
- * @param kmRecorridos 0 mientras G-WPT-042 no decida la fórmula de distancia
+ * @param kmRecorridos suma haversine de tramos válidos; descarta saltos de GPS (G-WPT-042)
  * @param calculadoEn puede ser hasta 30 s anterior a la respuesta: es la hora del cálculo, no de la
  *     caché
  */

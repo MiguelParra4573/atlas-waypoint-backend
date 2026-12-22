@@ -170,4 +170,14 @@ class KpiControllerTests {
     void rangoAlRevesDa422() {
         pedir(HASTA, DESDE).expectStatus().isEqualTo(422);
     }
+
+    @Test
+    void sinRangoUsaElDiaOperativoActual() {
+        client.get().uri("/kpis").exchange().expectStatus().isOk();
+    }
+
+    @Test
+    void rangoMayorAlMaximoDa422() {
+        pedir("2026-10-01T00:00:00Z", "2026-12-01T00:00:00Z").expectStatus().isEqualTo(422);
+    }
 }

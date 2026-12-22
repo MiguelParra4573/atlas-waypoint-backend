@@ -1,11 +1,15 @@
 package com.promethea.atlas.waypoint.kpi.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.kpi.application.KpiService;
+import com.promethea.atlas.waypoint.kpi.application.KpisProperties;
 import com.promethea.atlas.waypoint.kpi.domain.RangoDeKpis;
-import com.promethea.atlas.waypoint.kpi.domain.RangoInvalidoException;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,9 +23,13 @@ import reactor.core.publisher.Mono;
 public class KpiController {
 
     private final KpiService service;
+    private final KpisProperties propiedades;
+    private final Clock reloj;
 
-    public KpiController(KpiService service) {
+    public KpiController(KpiService service, KpisProperties propiedades, Clock reloj) {
         this.service = service;
+        this.propiedades = propiedades;
+        this.reloj = reloj;
     }
 
     @GetMapping
@@ -29,24 +37,33 @@ public class KpiController {
             summary = "KPIs de la flota en un rango",
             description =
                     "Entregas a tiempo, km recorridos, tiempo detenido y utilización de la flota,"
-                            + " calculados sobre el mismo rango [desde, hasta). El resultado puede"
+                            + " calculados sobre el mismo rango [desde, hasta). Sin desde ni hasta,"
+                            + " el día operativo actual en la zona configurada. El resultado puede"
                             + " venir de una caché de 30 s.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
     @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")
-    @ApiResponse(responseCode = "422", description = "El rango termina antes de empezar")
+    @ApiResponse(
+            responseCode = "422",
+            description = "El rango termina antes de empezar o excede el máximo configurado")
     public Mono<KpisResponse> consultar(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime desde,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-                    OffsetDateTime hasta) {
-        // Sin decidir G-WPT-043: rango por defecto y largo máximo; por ahora los dos son
-        // obligatorios.
-        RangoDeKpis rango;
-        try {
-            rango = new RangoDeKpis(desde, hasta);
-        } catch (IllegalArgumentException e) {
-            throw new RangoInvalidoException(e.getMessage());
-        }
+            @Parameter(
+                            description =
+                                    "Inicio incluido (ISO-8601). Por defecto, hoy 00:00 en la zona")
+                    @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+                    @Nullable OffsetDateTime desde,
+            @Parameter(description = "Fin excluido (ISO-8601). Por defecto, ahora")
+                    @RequestParam(required = false)
+                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+                    @Nullable OffsetDateTime hasta) {
+        RangoDeKpis rango =
+                RangoDeKpis.resolver(
+                        desde,
+                        hasta,
+                        Instant.now(reloj),
+                        propiedades.zona(),
+                        propiedades.rangoMaximo());
         return service.consultar(rango).map(KpisResponse::desde);
     }
 }
