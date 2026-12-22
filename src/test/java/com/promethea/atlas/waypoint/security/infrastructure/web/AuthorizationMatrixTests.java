@@ -1,9 +1,11 @@
 package com.promethea.atlas.waypoint.security.infrastructure.web;
 
+import static com.promethea.atlas.waypoint.security.domain.Permission.CONFIRMAR_ENTREGAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_ENTREGAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_FLOTA;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_GEOCERCAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_USUARIOS;
+import static com.promethea.atlas.waypoint.security.domain.Permission.RECONOCER_ALERTAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.VER_OPERACION;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpMethod.DELETE;
@@ -20,6 +22,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -84,14 +87,19 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/geofences/{id}/deactivate", GESTIONAR_GEOCERCAS),
                 new Regla(PUT, "/vehicles/{vehicleId}/geofences/{geofenceId}", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/geofences", VER_OPERACION),
+                new Regla(GET, "/kpis", VER_OPERACION),
                 new Regla(POST, "/locations", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/locations", VER_OPERACION),
                 new Regla(POST, "/locations/{id}/deactivate", GESTIONAR_GEOCERCAS),
                 new Regla(DELETE, "/locations/{id}", GESTIONAR_GEOCERCAS),
                 new Regla(POST, "/deliveries", GESTIONAR_ENTREGAS),
                 new Regla(PUT, "/deliveries/{id}/vehicle", GESTIONAR_ENTREGAS),
+                new Regla(POST, "/deliveries/{id}/confirm", CONFIRMAR_ENTREGAS),
                 new Regla(GET, "/deliveries/pending", VER_OPERACION),
                 new Regla(GET, "/vehicles/{vehicleId}/deliveries", VER_OPERACION),
+                new Regla(GET, "/vehicles/{id}/detail", VER_OPERACION),
+                new Regla(GET, "/vehicles/{id}/track", VER_OPERACION),
+                new Regla(GET, "/vehicles/{id}/alerts", VER_OPERACION),
                 new Regla(GET, "/permissions", GESTIONAR_USUARIOS),
                 new Regla(GET, "/roles", GESTIONAR_USUARIOS),
                 new Regla(POST, "/roles", GESTIONAR_USUARIOS),
@@ -103,7 +111,9 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
                 new Regla(GET, "/users", GESTIONAR_USUARIOS),
                 new Regla(GET, "/fleet/snapshot", VER_OPERACION),
-                new Regla(GET, "/fleet/stream", VER_OPERACION));
+                new Regla(GET, "/fleet/stream", VER_OPERACION),
+                new Regla(GET, "/alerts", VER_OPERACION),
+                new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -123,7 +133,8 @@ class AuthorizationMatrixTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("reglas")
     void soloConElPermisoPasa(Regla regla) {
-        int estado = llamar(regla, tokens.con(EnumSet.of(regla.permiso())));
+        int estado =
+                llamar(regla, tokens.deUsuario(UUID.fromString(ID), EnumSet.of(regla.permiso())));
 
         assertThat(estado).isNotIn(401, 403).isLessThan(500);
     }

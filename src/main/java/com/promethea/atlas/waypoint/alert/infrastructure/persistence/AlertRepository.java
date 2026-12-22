@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
@@ -31,4 +32,21 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
     /** Alertas por minuto, una de las señales del dashboard de operación. */
     @Query("SELECT count(*) FROM alert WHERE triggered_at >= :desde")
     Mono<Long> contarDesde(OffsetDateTime desde);
+
+    /**
+     * Reconoce solo si sigue {@code ACTIVE}: de dos operadores a la vez gana uno y el primer {@code
+     * acknowledged_by} no se pisa. Devuelve las filas cambiadas. El UPDATE directo no refresca
+     * {@code last_seen_at} (V-WPT-10).
+     */
+    @Modifying
+    @Query(
+            """
+            UPDATE alert SET status = 'ACKNOWLEDGED', acknowledged_by = :usuario,
+                acknowledged_at = :momento
+            WHERE id = :id AND status = 'ACTIVE'
+            """)
+    Mono<Integer> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento);
+
+    @Query("SELECT count(*) FROM alert WHERE status <> 'RESOLVED'")
+    Mono<Long> contarAbiertas();
 }
