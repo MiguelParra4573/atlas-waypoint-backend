@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
 import com.promethea.atlas.waypoint.delivery.application.DeliveryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -20,9 +21,12 @@ import reactor.core.publisher.Mono;
 public class DeliveryController {
 
     private final DeliveryService deliveryService;
+    private final CicloDeEntregaService cicloDeEntrega;
 
-    public DeliveryController(DeliveryService deliveryService) {
+    public DeliveryController(
+            DeliveryService deliveryService, CicloDeEntregaService cicloDeEntrega) {
         this.deliveryService = deliveryService;
+        this.cicloDeEntrega = cicloDeEntrega;
     }
 
     @PostMapping("/deliveries")
@@ -89,17 +93,19 @@ public class DeliveryController {
                 deliveryService.delVehiculo(vehicleId).map(VehicleDeliveriesResponse::desde));
     }
 
-    /*
-    ESQUELETO · confirmar   (P13, etapa 4)
-    Firma     @PostMapping("/deliveries/{id}/confirm")
-              public ResponseEntity<Mono<DeliveryResponse>> confirmar(@PathVariable UUID id)
-    Campos    Agrega CicloDeEntregaService cicloDeEntrega al constructor, `private final`.
-    Hace      cicloDeEntrega.confirmar(id) convertido con DeliveryResponse.desde, igual que
-              asignar.
-    Ojo       @Operation y un @ApiResponse por código: 200, 403, 404 y 409 (fuera del radio o
-              estado que no admite confirmar).
-    Igual a   asignar, en esta misma clase.
-    Terminaste DeliveryControllerTests.confirmarDentroDelRadioDevuelve200 pasa. Al terminar,
-              borra este comentario.
-    */
+    @PostMapping("/deliveries/{id}/confirm")
+    @Operation(
+            summary = "Confirmar la entrega",
+            description =
+                    "El despachador confirma que el vehículo llegó: exige que esté dentro del"
+                            + " radio del destino y la entrega IN_TRANSIT o DELAYED.")
+    @ApiResponse(responseCode = "200", description = "Entrega confirmada como DELIVERED")
+    @ApiResponse(responseCode = "403", description = "Sin permiso para confirmar entregas")
+    @ApiResponse(responseCode = "404", description = "Entrega no encontrada")
+    @ApiResponse(
+            responseCode = "409",
+            description = "Vehículo fuera del radio del destino o estado que no admite confirmar")
+    public ResponseEntity<Mono<DeliveryResponse>> confirmar(@PathVariable UUID id) {
+        return ResponseEntity.ok(cicloDeEntrega.confirmar(id).map(DeliveryResponse::desde));
+    }
 }

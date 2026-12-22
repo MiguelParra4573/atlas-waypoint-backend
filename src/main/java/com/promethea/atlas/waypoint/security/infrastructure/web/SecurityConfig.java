@@ -87,16 +87,8 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers("/geofences/**", "/locations/**")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
-                /*
-                ESQUELETO · confirmar entrega   (P13)
-                Hace      .pathMatchers(HttpMethod.POST, "/deliveries/{id}/confirm")
-                          .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
-                Ojo       Va antes de "/deliveries/**": la primera regla que coincide gana, y
-                          esa otra pide GESTIONAR_ENTREGAS. Con el orden al revés, un despachador
-                          sin ese permiso recibiría 403.
-                Terminaste AuthorizationMatrixTests pasa con la fila nueva. Al terminar, borra
-                          este comentario.
-                */
+                .pathMatchers(HttpMethod.POST, "/deliveries/{id}/confirm")
+                .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
                 .pathMatchers("/deliveries/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/vehicles/**", "/drivers/**")
