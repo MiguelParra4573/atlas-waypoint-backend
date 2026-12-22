@@ -55,18 +55,6 @@ public class SecurityConfig {
                 .build();
     }
 
-    /*
-    ESQUELETO · reglas de alertas (P15)
-    Hace      Agrega a reglas, antes de .anyExchange():
-              1. GET "/alerts" y GET "/vehicles/{vehicleId}/alerts" con VER_OPERACION: suma las
-                 dos a la lista de GET que ya pide VER_OPERACION.
-              2. POST "/alerts/{id}/acknowledge" con RECONOCER_ALERTAS, en su propio pathMatchers.
-    Ojo       El GET de /vehicles/{vehicleId}/alerts tiene que ir antes de "/vehicles/**", que
-              pide GESTIONAR_FLOTA: la primera regla que coincide gana, y un SUPERVISOR recibiría
-              403 en el histórico.
-    Terminaste AuthorizationMatrixTests pasa con las tres filas nuevas. Al terminar, borra este
-              comentario.
-    */
     private static void reglas(
             ServerHttpSecurity.AuthorizeExchangeSpec rutas, SecurityProperties properties) {
         rutas.pathMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh")
@@ -89,12 +77,16 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.GESTIONAR_USUARIOS.name())
                 .pathMatchers(
                         HttpMethod.GET,
+                        "/alerts",
+                        "/vehicles/{vehicleId}/alerts",
                         "/vehicles/{id}/driver",
                         "/vehicles/{id}/deliveries",
                         "/deliveries/pending",
                         "/geofences",
                         "/locations")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
+                .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())
                 .pathMatchers(HttpMethod.PUT, "/vehicles/{id}/geofences/{geofenceId}")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers("/geofences/**", "/locations/**")
