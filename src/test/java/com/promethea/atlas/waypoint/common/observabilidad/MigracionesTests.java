@@ -1,50 +1,96 @@
 package com.promethea.atlas.waypoint.common.observabilidad;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/*
-ESQUELETO · MigracionesTests
-Qué es     Prueba de integración de Liquibase contra Postgres real (etapas 1 y 2 de P17, criterio 2).
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las dos pruebas pasan. Al terminar, borra este comentario.
-Concepto   Checksum. Liquibase guarda en databasechangelog una huella de cada changeSet aplicado.
-           Si alguien edita el archivo, la huella no coincide y el arranque falla: es lo que impide
-           editar un changeSet ya aplicado (ADR 0002).
-*/
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import liquibase.Liquibase;
+import liquibase.database.Database;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.exception.ValidationFailedException;
+import liquibase.resource.DirectoryResourceAccessor;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** Liquibase contra Postgres real: se aplican todos los changeSets y uno editado no valida. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
 class MigracionesTests {
 
-    /*
-    0 · Preparación común
-    Anota     @Import(TestcontainersConfiguration.class) y @SpringBootTest.
-    Campos    @Autowired DatabaseClient db y @Autowired DataSourceProperties o, más simple, el
-              contenedor: @Autowired PostgreSQLContainer postgres, que es un bean de
-              TestcontainersConfiguration.
-    */
+    private static final String CAMBIOS = "db/changelog/changes/";
+    private static final String PRIMERO = "001-esquema-inicial.yaml";
 
-    /*
-    1 · seAplicanTodosLosChangeSets   (criterio 2, etapa 1)
-    Prepara   int esperados: cuántas veces aparece "- changeSet:" en los archivos de
-              src/main/resources/db/changelog/changes/. Pista: PathMatchingResourcePatternResolver
-              con "classpath:db/changelog/changes/*.yaml" y el texto de cada uno.
-    Comprueba SELECT count(*) FROM databasechangelog da esperados.
-    */
-    @Test
-    void seAplicanTodosLosChangeSets() {}
+    @Autowired PostgreSQLContainer postgres;
 
-    /*
-    2 · unChangeSetEditadoNoPasaLaValidacion   (criterio 2, camino de error 2)
-    Prepara   Un ResourceAccessor que entrega los mismos archivos salvo 001-esquema-inicial.yaml,
-              al que le cambia un comentario de columna (remarks).
-    Ejecuta   Con una conexión JDBC al contenedor: new Liquibase(el changelog maestro, ese accesor,
-              la base) y liquibase.validate().
-    Comprueba assertThatThrownBy(...).isInstanceOf(ValidationFailedException.class).
-    Pista     DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new
-              JdbcConnection(DriverManager.getConnection(postgres.getJdbcUrl(),
-              postgres.getUsername(), postgres.getPassword()))). Para el accesor, extiende
-              ClassLoaderResourceAccessor y sobrescribe getAll para devolver un
-              StringResource con el texto editado cuando la ruta termina en 001-esquema-inicial.yaml.
-    Ojo       No edites el archivo real: la prueba arma la copia en memoria.
-    */
     @Test
-    void unChangeSetEditadoNoPasaLaValidacion() {}
+    void seAplicanTodosLosChangeSets() throws IOException, SQLException {
+        int esperados = 0;
+        for (Resource archivo :
+                new PathMatchingResourcePatternResolver()
+                        .getResources("classpath:" + CAMBIOS + "*.yaml")) {
+            String texto = archivo.getContentAsString(StandardCharsets.UTF_8);
+            esperados += texto.split("- changeSet:", -1).length - 1;
+        }
+
+        try (Connection conexion = conectar();
+                ResultSet fila =
+                        conexion.createStatement()
+                                .executeQuery("SELECT count(*) FROM databasechangelog")) {
+            fila.next();
+            assertThat(fila.getInt(1)).isEqualTo(esperados);
+        }
+    }
+
+    @Test
+    void unChangeSetEditadoNoPasaLaValidacion(@TempDir Path directorio) throws Exception {
+        Path cambios = Files.createDirectories(directorio.resolve(CAMBIOS));
+        for (Resource archivo :
+                new PathMatchingResourcePatternResolver()
+                        .getResources("classpath:" + CAMBIOS + "*.yaml")) {
+            String nombre = archivo.getFilename();
+            String texto = archivo.getContentAsString(StandardCharsets.UTF_8);
+            if (PRIMERO.equals(nombre)) {
+                texto = texto.replace("Geocerca asignable a vehiculos", "Geocerca EDITADA");
+            }
+            Files.writeString(cambios.resolve(nombre), texto);
+        }
+        Files.writeString(
+                directorio.resolve("db/changelog/db.changelog-master.yaml"),
+                new PathMatchingResourcePatternResolver()
+                        .getResource("classpath:db/changelog/db.changelog-master.yaml")
+                        .getContentAsString(StandardCharsets.UTF_8));
+
+        try (Connection conexion = conectar()) {
+            Database base =
+                    DatabaseFactory.getInstance()
+                            .findCorrectDatabaseImplementation(new JdbcConnection(conexion));
+            Liquibase liquibase =
+                    new Liquibase(
+                            "db/changelog/db.changelog-master.yaml",
+                            new DirectoryResourceAccessor(directorio),
+                            base);
+
+            assertThatThrownBy(liquibase::validate).isInstanceOf(ValidationFailedException.class);
+        }
+    }
+
+    private Connection conectar() throws SQLException {
+        return DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+    }
 }

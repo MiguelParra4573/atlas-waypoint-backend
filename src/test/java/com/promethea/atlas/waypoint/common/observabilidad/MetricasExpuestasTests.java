@@ -1,31 +1,46 @@
 package com.promethea.atlas.waypoint.common.observabilidad;
 
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.reactive.server.WebTestClient;
 
-/*
-ESQUELETO · MetricasExpuestasTests
-Qué es     Prueba de integración de lo que raspa Prometheus (etapa 4 de P17).
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las dos pruebas pasan. Al terminar, borra este comentario.
-Igual a    La preparación de CorrelationIdFilterTests, sin OutputCaptureExtension.
-*/
+/** Lo que raspa Prometheus: el label de aplicación y los buckets de latencia HTTP. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
 class MetricasExpuestasTests {
 
-    /*
-    1 · prometheusRespondeDesdeLaRedInterna   (etapa 4)
-    Ejecuta   GET /actuator/prometheus, sin token: la prueba llama desde 127.0.0.1, que es interna.
-    Comprueba 200, y el cuerpo contiene application="atlas-waypoint-backend": sin ese label los
-              tableros de Grafana se ven vacíos.
-    */
-    @Test
-    void prometheusRespondeDesdeLaRedInterna() {}
+    @Autowired WebTestClient client;
 
-    /*
-    2 · laLatenciaHttpTieneHistograma   (criterio 5)
-    Prepara   Un GET /actuator/health antes, para que haya al menos una petición medida.
-    Comprueba El cuerpo de /actuator/prometheus contiene "http_server_requests_seconds_bucket":
-              sin buckets, Grafana no puede calcular el p95.
-    */
     @Test
-    void laLatenciaHttpTieneHistograma() {}
+    void prometheusRespondeDesdeLaRedInterna() {
+        client.get()
+                .uri("/actuator/prometheus")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .value(
+                        cuerpo ->
+                                org.assertj.core.api.Assertions.assertThat(cuerpo)
+                                        .contains("application=\"atlas-waypoint-backend\""));
+    }
+
+    @Test
+    void laLatenciaHttpTieneHistograma() {
+        client.get().uri("/actuator/health").exchange().expectStatus().isOk();
+
+        client.get()
+                .uri("/actuator/prometheus")
+                .exchange()
+                .expectBody(String.class)
+                .value(
+                        cuerpo ->
+                                org.assertj.core.api.Assertions.assertThat(cuerpo)
+                                        .contains("http_server_requests_seconds_bucket"));
+    }
 }
