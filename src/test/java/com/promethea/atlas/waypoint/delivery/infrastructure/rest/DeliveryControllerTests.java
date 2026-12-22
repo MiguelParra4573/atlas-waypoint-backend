@@ -101,6 +101,60 @@ class DeliveryControllerTests {
     }
 
     @Test
+    void origenIgualADestinoDevuelve422() {
+        alta(cuerpo(destino, INICIO.plusHours(2)))
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("destinationLocationId");
+    }
+
+    @Test
+    void cargaMayorALaCapacidadAlAsignarDevuelve422EnCargoKg() {
+        UUID entrega =
+                Objects.requireNonNull(entregas.save(nueva(INICIO).conCarga(1500)).block().id());
+        UUID vehiculo = vehiculo("ENT001", VehicleStatus.IDLE);
+
+        asignar(entrega, vehiculo)
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("cargoKg");
+        assertThat(vehiculoDe(entrega)).isNull();
+    }
+
+    @Test
+    void listarFiltraPorEstadoYPagina() {
+        UUID vehiculo = vehiculo("ENT001", VehicleStatus.IDLE);
+        entregas.save(nueva(INICIO)).block();
+        entregas.save(nueva(INICIO.plusHours(1)).asignadaA(vehiculo).enTransito(INICIO)).block();
+        entregas.save(nueva(INICIO.plusHours(2)).asignadaA(vehiculo).enTransito(INICIO)).block();
+
+        client.get()
+                .uri("/deliveries?status=IN_TRANSIT")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.total")
+                .isEqualTo(2)
+                .jsonPath("$.items.length()")
+                .isEqualTo(2);
+        client.get()
+                .uri("/deliveries?size=1&page=1")
+                .exchange()
+                .expectBody()
+                .jsonPath("$.total")
+                .isEqualTo(3)
+                .jsonPath("$.items.length()")
+                .isEqualTo(1)
+                .jsonPath("$.items[0].status")
+                .isEqualTo("IN_TRANSIT");
+    }
+
+    @Test
     void sinCargaDevuelve422() {
         alta(Map.of(
                         "originLocationId",

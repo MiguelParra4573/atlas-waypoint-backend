@@ -6,5 +6,8 @@ import java.util.Set;
 
 public interface TokenIssuer {
 
+    /** Claim que marca el token de quien debe cambiar su contraseña antes de usar la API. */
+    String CLAIM_CAMBIO_DE_CLAVE = "pwdChange";
+
     AccessToken emitir(AppUser usuario, Set<Permission> permisos);
 }

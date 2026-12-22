@@ -61,7 +61,11 @@ class AuthorizationMatrixTests {
 
     /** Las rutas de autenticación no piden permiso: el login no puede pedir un token. */
     private static final Set<String> SIN_PERMISO =
-            Set.of("POST /auth/login", "POST /auth/refresh", "POST /auth/logout");
+            Set.of(
+                    "POST /auth/login",
+                    "POST /auth/refresh",
+                    "POST /auth/logout",
+                    "POST /auth/password");
 
     private static final String ID = "00000000-0000-0000-0000-000000000000";
 
@@ -100,6 +104,7 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/deliveries/{id}/vehicle", GESTIONAR_ENTREGAS),
                 new Regla(POST, "/deliveries/{id}/confirm", CONFIRMAR_ENTREGAS),
                 new Regla(GET, "/deliveries/pending", VER_OPERACION),
+                new Regla(GET, "/deliveries", VER_OPERACION),
                 new Regla(GET, "/vehicles/{vehicleId}/deliveries", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/detail", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/track", VER_OPERACION),

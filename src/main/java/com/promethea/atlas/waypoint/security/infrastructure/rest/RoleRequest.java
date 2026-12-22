@@ -1,11 +1,15 @@
 package com.promethea.atlas.waypoint.security.infrastructure.rest;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record RoleRequest(
-        @NotBlank @Size(max = 20) String code,
-        @NotBlank @Size(max = 120) String description,
-        @NotNull List<@NotBlank String> permissions) {}
+        @NotBlank @Pattern(
+                        regexp = "^[A-Z0-9_]{2,20}$",
+                        message = "debe tener de 2 a 20 caracteres: mayúsculas, dígitos o _")
+                String code,
+        @NotBlank @Size(min = 1, max = 120) String description,
+        @NotEmpty List<@NotBlank String> permissions) {}

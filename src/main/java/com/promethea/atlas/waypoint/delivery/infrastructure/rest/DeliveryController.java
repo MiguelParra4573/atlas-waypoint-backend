@@ -3,10 +3,12 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
 import com.promethea.atlas.waypoint.delivery.application.DeliveryService;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -62,6 +64,22 @@ public class DeliveryController {
             @PathVariable UUID id, @Valid @RequestBody VehicleAssignmentRequest request) {
         return ResponseEntity.ok(
                 deliveryService.asignar(id, request.vehicleId()).map(DeliveryResponse::desde));
+    }
+
+    @GetMapping("/deliveries")
+    @Operation(
+            summary = "Listar entregas",
+            description =
+                    "Lista paginada de todas las entregas, la más reciente primero. Filtro"
+                            + " opcional status: PENDING, IN_TRANSIT, DELAYED, DELIVERED.")
+    @ApiResponse(responseCode = "200", description = "Lista de entregas obtenida exitosamente")
+    public Mono<DeliveryPageResponse> listar(
+            @Nullable @RequestParam(required = false) DeliveryStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return deliveryService
+                .listar(status, new PageParams(page, size))
+                .map(DeliveryPageResponse::desde);
     }
 
     @GetMapping("/deliveries/pending")

@@ -13,6 +13,7 @@ import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.authorization.ReactiveAuthorizationManager;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -39,6 +40,9 @@ public class SecurityConfig {
             SecurityProperties propiedades) {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(cors -> cors.configurationSource(origenes(propiedades)))
+                .addFilterAfter(
+                        new CambioDeClaveObligatorioFilter(problemas),
+                        SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(rutas -> reglas(rutas, propiedades))
                 .exceptionHandling(
                         errores ->
@@ -59,7 +63,7 @@ public class SecurityConfig {
             ServerHttpSecurity.AuthorizeExchangeSpec rutas, SecurityProperties properties) {
         rutas.pathMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh")
                 .permitAll()
-                .pathMatchers(HttpMethod.POST, "/auth/logout")
+                .pathMatchers(HttpMethod.POST, "/auth/logout", "/auth/password")
                 .authenticated()
                 .pathMatchers(
                         HttpMethod.GET,
@@ -84,6 +88,7 @@ public class SecurityConfig {
                         "/vehicles/{id}/track",
                         "/vehicles/{id}/alerts",
                         "/deliveries/pending",
+                        "/deliveries",
                         "/geofences",
                         "/locations",
                         "/kpis")
