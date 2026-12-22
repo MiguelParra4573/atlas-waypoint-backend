@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.common.ratelimit.LimitadorDeTasa;
+import com.promethea.atlas.waypoint.common.ratelimit.RateLimitProperties;
 import com.promethea.atlas.waypoint.telemetry.application.StreamDeFlota;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -30,9 +32,18 @@ public class FleetStreamController {
     private final StreamDeFlota stream;
     private final Clock clock;
 
-    public FleetStreamController(StreamDeFlota stream, Clock clock) {
+    private final LimitadorDeTasa limitador;
+    private final RateLimitProperties limites;
+
+    public FleetStreamController(
+            StreamDeFlota stream,
+            Clock clock,
+            LimitadorDeTasa limitador,
+            RateLimitProperties limites) {
         this.stream = stream;
         this.clock = clock;
+        this.limitador = limitador;
+        this.limites = limites;
     }
 
     @GetMapping(path = "/fleet/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -45,23 +56,31 @@ public class FleetStreamController {
     @ApiResponse(responseCode = "200", description = "OK: text/event-stream")
     @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
     @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")
+    @ApiResponse(
+            responseCode = "429",
+            description = "Demasiadas aperturas por usuario: code RATE_LIMITED, Retry-After")
     public Flux<ServerSentEvent<EventoDeFlotaResponse>> stream(
             @RequestHeader(name = "Last-Event-ID", required = false) @Nullable Long ultimoId,
             @AuthenticationPrincipal Jwt jwt) {
         Duration vigencia =
                 Duration.between(clock.instant(), Objects.requireNonNull(jwt.getExpiresAt()));
-        return stream.abrir(ultimoId)
-                .take(vigencia)
-                .map(
-                        evento ->
+        Flux<ServerSentEvent<EventoDeFlotaResponse>> eventos =
+                Flux.defer(() -> stream.abrir(ultimoId))
+                        .take(vigencia)
+                        .map(
+                                evento ->
+                                        ServerSentEvent.<EventoDeFlotaResponse>builder()
+                                                .id(String.valueOf(evento.id()))
+                                                .event(evento.tipo().nombre())
+                                                .data(EventoDeFlotaResponse.desde(evento))
+                                                .build())
+                        .startWith(
                                 ServerSentEvent.<EventoDeFlotaResponse>builder()
-                                        .id(String.valueOf(evento.id()))
-                                        .event(evento.tipo().nombre())
-                                        .data(EventoDeFlotaResponse.desde(evento))
-                                        .build())
-                .startWith(
-                        ServerSentEvent.<EventoDeFlotaResponse>builder()
-                                .comment("abierto")
-                                .build());
+                                        .comment("abierto")
+                                        .build());
+        // El límite va antes del comentario de apertura: ese primer elemento confirma el 200.
+        return limitador
+                .exigir("stream:" + jwt.getSubject(), limites.streamPorUsuario())
+                .thenMany(eventos);
     }
 }
