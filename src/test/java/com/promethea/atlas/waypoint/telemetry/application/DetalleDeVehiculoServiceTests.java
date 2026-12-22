@@ -1,69 +1,137 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · DetalleDeVehiculoServiceTests
-Qué es     Prueba unitaria del caso de uso, con los tres puertos simulados y la hora fija.
-Corre con  `./mvnw test -Dtest=DetalleDeVehiculoServiceTests`
-Terminaste Las seis pruebas pasan. Al terminar, borra este comentario.
-Igual a    AuthServiceTests.java, en security: mocks, Clock.fixed y StepVerifier.
-*/
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import com.promethea.atlas.waypoint.telemetry.domain.RangoDeRecorrido;
+import com.promethea.atlas.waypoint.telemetry.domain.RangoInvalidoException;
+import com.promethea.atlas.waypoint.telemetry.domain.VehiculoInexistenteException;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+/** El caso de uso con los tres puertos simulados y la hora fija. */
 class DetalleDeVehiculoServiceTests {
 
-    /*
-    0 · Preparación común
-    Campos    Los tres puertos con mock(...), unas DetalleProperties con 2 horas y los topes nulos,
-              Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC) y el servicio con new.
-    @BeforeEach  fichas.buscar(id) devuelve una ficha sin entrega ni conductor.
-    */
+    private static final OffsetDateTime AHORA = OffsetDateTime.parse("2026-12-15T10:00:00Z");
 
-    /*
-    1 · detalleConLaUltimaPosicion   (etapas 1 y 2)
-    Prepara   posiciones.ultima(id) devuelve una Position.
-    Comprueba El detalle trae la ficha y esa posición.
-    */
-    @Test
-    void detalleConLaUltimaPosicion() {}
+    private final UUID id = UUID.randomUUID();
+    private final FichasDeVehiculos fichas = mock(FichasDeVehiculos.class);
+    private final ConsultaDePosiciones posiciones = mock(ConsultaDePosiciones.class);
+    private final AlertasPorVehiculo alertas = mock(AlertasPorVehiculo.class);
+    private final FichaDeVehiculo ficha =
+            new FichaDeVehiculo(id, "ABC123", "VAN", new BigDecimal("1000"), "IDLE", null, null);
+    private DetalleDeVehiculoService service;
 
-    /*
-    2 · vehiculoSinTelemetriaTraeLaPosicionVacia   (criterio 5)
-    Prepara   posiciones.ultima(id) devuelve Mono.empty().
-    Comprueba El detalle llega igual, con ultimaPosicion null: no falla ni queda vacío.
-    */
-    @Test
-    void vehiculoSinTelemetriaTraeLaPosicionVacia() {}
+    @BeforeEach
+    void preparar() {
+        DetalleProperties propiedades = new DetalleProperties(Duration.ofHours(2), null, null);
+        Clock reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
+        service = new DetalleDeVehiculoService(fichas, posiciones, alertas, propiedades, reloj);
+        when(fichas.buscar(id)).thenReturn(Mono.just(ficha));
+    }
 
-    /*
-    3 · vehiculoInexistenteDa404   (camino de error 3)
-    Prepara   fichas.buscar(id) devuelve Mono.empty().
-    Comprueba expectError(VehiculoInexistenteException.class) en detalle, en recorrido y en alertas.
-    */
-    @Test
-    void vehiculoInexistenteDa404() {}
+    private Position posicion() {
+        return Position.deTelemetria(
+                id, AHORA, new BigDecimal("4.71"), new BigDecimal("-74.07"), null, null);
+    }
 
-    /*
-    4 · sinRangoPideLasUltimasDosHoras   (criterio 4)
-    Prepara   posiciones.recorrido(any(), any(), anyInt()) devuelve Flux.empty().
-    Ejecuta   recorrido(id, null, null).
-    Comprueba Con un ArgumentCaptor, el rango pedido va de 08:00 a 10:00, y el límite es
-              Integer.MAX_VALUE porque limiteDePuntos es nulo.
-    */
     @Test
-    void sinRangoPideLasUltimasDosHoras() {}
+    void detalleConLaUltimaPosicion() {
+        Position ultima = posicion();
+        when(posiciones.ultima(id)).thenReturn(Mono.just(ultima));
 
-    /*
-    5 · rangoInvertidoNoConsulta   (camino de error 2)
-    Comprueba expectError(RangoInvalidoException.class) y verify(posiciones, never()).recorrido(...).
-    */
-    @Test
-    void rangoInvertidoNoConsulta() {}
+        StepVerifier.create(service.detalle(id))
+                .assertNext(
+                        d -> {
+                            assertThat(d.ficha()).isEqualTo(ficha);
+                            assertThat(d.ultimaPosicion()).isEqualTo(ultima);
+                        })
+                .verifyComplete();
+    }
 
-    /*
-    6 · lasAlertasSonLasDelPuerto   (etapa 6)
-    Prepara   alertas.delVehiculo(id) devuelve dos.
-    Comprueba StepVerifier recibe las dos en el mismo orden.
-    */
     @Test
-    void lasAlertasSonLasDelPuerto() {}
+    void vehiculoSinTelemetriaTraeLaPosicionVacia() {
+        when(posiciones.ultima(id)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.detalle(id))
+                .assertNext(
+                        d -> {
+                            assertThat(d.ficha()).isEqualTo(ficha);
+                            assertThat(d.ultimaPosicion()).isNull();
+                        })
+                .verifyComplete();
+    }
+
+    @Test
+    void vehiculoInexistenteDa404() {
+        when(fichas.buscar(id)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.detalle(id))
+                .expectError(VehiculoInexistenteException.class)
+                .verify();
+        StepVerifier.create(service.recorrido(id, null, null))
+                .expectError(VehiculoInexistenteException.class)
+                .verify();
+        StepVerifier.create(service.alertas(id))
+                .expectError(VehiculoInexistenteException.class)
+                .verify();
+    }
+
+    @Test
+    void sinRangoPideLasUltimasDosHoras() {
+        when(posiciones.recorrido(any(), any(), anyInt())).thenReturn(Flux.empty());
+
+        StepVerifier.create(service.recorrido(id, null, null))
+                .assertNext(r -> assertThat(r.puntos()).isEmpty())
+                .verifyComplete();
+
+        ArgumentCaptor<RangoDeRecorrido> rango = ArgumentCaptor.forClass(RangoDeRecorrido.class);
+        verify(posiciones).recorrido(eq(id), rango.capture(), eq(Integer.MAX_VALUE));
+        assertThat(rango.getValue().desde()).isEqualTo(AHORA.minusHours(2));
+        assertThat(rango.getValue().hasta()).isEqualTo(AHORA);
+    }
+
+    @Test
+    void rangoInvertidoNoConsulta() {
+        StepVerifier.create(service.recorrido(id, AHORA, AHORA.minusHours(1)))
+                .expectError(RangoInvalidoException.class)
+                .verify();
+
+        verify(posiciones, never()).recorrido(any(), any(), anyInt());
+    }
+
+    @Test
+    void lasAlertasSonLasDelPuerto() {
+        AlertaDelVehiculo a =
+                new AlertaDelVehiculo(UUID.randomUUID(), "SPEEDING", "HIGH", "ACTIVE", AHORA, null);
+        AlertaDelVehiculo b =
+                new AlertaDelVehiculo(
+                        UUID.randomUUID(),
+                        "LONG_STOP",
+                        "LOW",
+                        "RESOLVED",
+                        AHORA.minusHours(1),
+                        AHORA);
+        when(alertas.delVehiculo(id)).thenReturn(Flux.just(a, b));
+
+        StepVerifier.create(service.alertas(id)).expectNext(a, b).verifyComplete();
+    }
 }

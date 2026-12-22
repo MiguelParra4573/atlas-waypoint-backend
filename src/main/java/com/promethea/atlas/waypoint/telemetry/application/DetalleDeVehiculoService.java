@@ -1,65 +1,105 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import com.promethea.atlas.waypoint.telemetry.domain.RangoDeRecorrido;
+import com.promethea.atlas.waypoint.telemetry.domain.VehiculoInexistenteException;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · DetalleDeVehiculoService
-Qué es     Caso de uso de P12: el detalle, el recorrido y las alertas de un vehículo. Solo lee.
-Lo usan    VehicleDetailController.
-Declara    `@Service public class DetalleDeVehiculoService`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 detalle, 3 recorrido, 4 alertas.
-Terminaste DetalleDeVehiculoServiceTests pasa entera. Al terminar, borra este comentario.
-Concepto   Los tres roles ven lo mismo: aquí no se mira quién pide. La regla de la ruta en
-           SecurityConfig ya decidió que puede leer.
-*/
+/**
+ * Caso de uso de P12: el detalle, el recorrido y las alertas de un vehículo. Solo lee, y no mira
+ * quién pide: la regla de la ruta ya decidió que puede leer (los tres roles ven lo mismo).
+ */
 @Service
 public class DetalleDeVehiculoService {
 
-    /*
-    1 · Campos y constructor
-    Campos    FichasDeVehiculos fichas, ConsultaDePosiciones posiciones, AlertasPorVehiculo
-              alertas, DetalleProperties propiedades y Clock reloj, todos `private final`.
-    */
+    private final FichasDeVehiculos fichas;
+    private final ConsultaDePosiciones posiciones;
+    private final AlertasPorVehiculo alertas;
+    private final DetalleProperties propiedades;
+    private final Clock reloj;
 
-    /*
-    2 · detalle
-    Firma     public Mono<DetalleDeVehiculo> detalle(UUID vehicleId)
-    Devuelve  El detalle, o VehiculoInexistenteException (404) si no existe.
-    Hace      1. FichaDeVehiculo ficha: fichas.buscar(vehicleId); vacío es
-                 VehiculoInexistenteException.
-              2. La última posición: posiciones.ultima(vehicleId). Puede venir vacía.
-              3. new DetalleDeVehiculo(ficha, posición o null).
-    Operadores
-      .switchIfEmpty(Mono.error(() -> new VehiculoInexistenteException(vehicleId)))
-          Para el paso 1.
-      posiciones.ultima(id).map(Optional::of).defaultIfEmpty(Optional.empty())
-          Un Mono vacío cortaría la cadena: así sigue, con un Optional vacío. Después
-          .map(p -> new DetalleDeVehiculo(ficha, p.orElse(null))).
-    Sin decidir G-WPT-019: la última posición tendría que salir de Redis, vehicle:{id}:last, que
-              escribe P09 en su etapa 5. Hasta entonces sale del histórico, que es el respaldo
-              que la ficha ya prevé.
-    */
+    public DetalleDeVehiculoService(
+            FichasDeVehiculos fichas,
+            ConsultaDePosiciones posiciones,
+            AlertasPorVehiculo alertas,
+            DetalleProperties propiedades,
+            Clock reloj) {
+        this.fichas = fichas;
+        this.posiciones = posiciones;
+        this.alertas = alertas;
+        this.propiedades = propiedades;
+        this.reloj = reloj;
+    }
 
-    /*
-    3 · recorrido
-    Firma     public Mono<RecorridoDeVehiculo> recorrido(UUID vehicleId,
-                  @Nullable OffsetDateTime desde, @Nullable OffsetDateTime hasta)
-    Hace      1. RangoDeRecorrido rango: RangoDeRecorrido.resolver con desde, hasta, la hora de
-                 reloj en UTC, propiedades.rangoPorDefecto() y propiedades.rangoMaximo().
-              2. Comprueba que el vehículo exista con fichas.buscar; si no, la misma 404.
-              3. List<Position> puntos: posiciones.recorrido(vehicleId, rango, limite).collectList().
-              4. new RecorridoDeVehiculo(rango.desde(), rango.hasta(), puntos).
-    Pista     El paso 1 puede lanzar: envuélvelo en Mono.fromCallable(...) para que el error salga
-              dentro del Mono y no al llamar al método.
-    Sin decidir G-WPT-041: limite es propiedades.limiteDePuntos(), o Integer.MAX_VALUE si es nulo; y
-              la reducción de puntos para la polilínea no existe: devuelve los puntos tal cual.
-    */
+    /**
+     * La ficha con la última posición. G-WPT-019: se lee del histórico, no de Redis, hasta que P09
+     * escriba la clave.
+     */
+    public Mono<DetalleDeVehiculo> detalle(UUID vehicleId) {
+        return existente(vehicleId)
+                .flatMap(
+                        ficha ->
+                                posiciones
+                                        .ultima(vehicleId)
+                                        .map(Optional::of)
+                                        .defaultIfEmpty(Optional.empty())
+                                        .map(p -> new DetalleDeVehiculo(ficha, p.orElse(null))));
+    }
 
-    /*
-    4 · alertas
-    Firma     public Flux<AlertaDelVehiculo> alertas(UUID vehicleId)
-    Hace      Comprueba que el vehículo exista, como en recorrido, y devuelve
-              alertas.delVehiculo(vehicleId).
-    Pista     fichas.buscar(id).switchIfEmpty(...).thenMany(alertas.delVehiculo(id))
-    */
+    /**
+     * El recorrido del rango; sin rango, las últimas horas por defecto. Sin reducción de puntos.
+     */
+    public Mono<RecorridoDeVehiculo> recorrido(
+            UUID vehicleId, @Nullable OffsetDateTime desde, @Nullable OffsetDateTime hasta) {
+        return Mono.fromCallable(
+                        () ->
+                                RangoDeRecorrido.resolver(
+                                        desde,
+                                        hasta,
+                                        OffsetDateTime.now(reloj)
+                                                .withOffsetSameInstant(ZoneOffset.UTC),
+                                        propiedades.rangoPorDefecto(),
+                                        propiedades.rangoMaximo()))
+                .flatMap(
+                        rango ->
+                                existente(vehicleId)
+                                        .then(
+                                                Mono.defer(
+                                                        () ->
+                                                                posiciones
+                                                                        .recorrido(
+                                                                                vehicleId, rango,
+                                                                                limite())
+                                                                        .collectList()))
+                                        .map(
+                                                (List<Position> puntos) ->
+                                                        new RecorridoDeVehiculo(
+                                                                rango.desde(),
+                                                                rango.hasta(),
+                                                                puntos)));
+    }
+
+    /** Las alertas del vehículo, abiertas y cerradas. */
+    public Flux<AlertaDelVehiculo> alertas(UUID vehicleId) {
+        return existente(vehicleId).thenMany(alertas.delVehiculo(vehicleId));
+    }
+
+    private Mono<FichaDeVehiculo> existente(UUID vehicleId) {
+        return fichas.buscar(vehicleId)
+                .switchIfEmpty(Mono.error(() -> new VehiculoInexistenteException(vehicleId)));
+    }
+
+    private int limite() {
+        Integer tope = propiedades.limiteDePuntos();
+        return tope != null ? tope : Integer.MAX_VALUE;
+    }
 }
