@@ -1,0 +1,23 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Frontend (SPA estatica).
+{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy frontend:80
+}
+
+# API. Subdominio propio porque las rutas del backend (/vehicles, /alerts...) chocan
+# con las de la SPA. api.<dominio> es del mismo sitio (same-site), asi que la cookie
+# SameSite=Strict del refresh viaja; el CORS del backend permite https://{$DOMINIO}.
+api.{$DOMINIO} {
+	# Metricas e info solo para la red interna, nunca por internet.
+	@internas path /actuator/prometheus /actuator/info
+	respond @internas 404
+
+	# flush_interval -1: el stream SSE sale sin buffer.
+	reverse_proxy backend:8080 {
+		flush_interval -1
+	}
+}
