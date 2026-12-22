@@ -18,6 +18,8 @@ public interface GeofenceRepository extends ReactiveCrudRepository<Geofence, UUI
 
     Mono<Boolean> existsByName(String name);
 
+    Mono<Boolean> existsByNameAndIdNot(String name, UUID id);
+
     /** Todas, activas o no, ordenadas por nombre: es el listado de gestión. */
     @Query("SELECT * FROM geofence ORDER BY name LIMIT :size OFFSET :offset")
     Flux<Geofence> findPagina(int size, long offset);

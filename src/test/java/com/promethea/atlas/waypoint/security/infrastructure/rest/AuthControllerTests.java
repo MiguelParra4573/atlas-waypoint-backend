@@ -197,7 +197,7 @@ class AuthControllerTests {
         client.post()
                 .uri("/vehicles")
                 .headers(cabeceras -> cabeceras.setBearerAuth(access))
-                .bodyValue(Map.of("plate", "ABC123", "type", "VAN", "capacityKg", 100))
+                .bodyValue(Map.of("plate", "ABC-123", "type", "VAN", "capacityKg", 100))
                 .exchange()
                 .expectStatus()
                 .isCreated();

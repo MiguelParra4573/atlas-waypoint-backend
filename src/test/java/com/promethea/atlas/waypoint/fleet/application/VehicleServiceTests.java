@@ -181,8 +181,8 @@ class VehicleServiceTests {
 
         Vehicle vehicle1 = Vehicle.nuevo("ABC123", "camioneta", 1000);
         Vehicle vehicle2 = Vehicle.nuevo("DEF456", "camioneta", 1000);
-        when(store.listarOperativos(any())).thenReturn(Flux.just(vehicle1, vehicle2));
-        when(store.contarOperativos()).thenReturn(Mono.just(2L));
+        when(store.listar(any(), any(), any())).thenReturn(Flux.just(vehicle1, vehicle2));
+        when(store.contar(any(), any())).thenReturn(Mono.just(2L));
 
         Mono<PagedResult<Vehicle>> lista = service.listar(new PageParams(0, 500));
 

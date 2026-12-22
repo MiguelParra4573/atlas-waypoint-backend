@@ -7,6 +7,8 @@ import com.promethea.atlas.waypoint.fleet.domain.DriverNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicateDocumentException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -110,6 +112,31 @@ public class DriverService {
                                 conductor.active()
                                         ? Mono.just(conductor)
                                         : driverStore.guardar(conductor.conActividad(true)));
+    }
+
+    /** El conductor con su vehículo vigente (nulo si no tiene). */
+    public Mono<DriverConVehiculo> conVehiculo(Driver conductor) {
+        return conVehiculos(List.of(conductor)).map(lista -> lista.get(0));
+    }
+
+    /** Une cada conductor con su vehículo vigente en una sola consulta; conserva el orden. */
+    public Mono<List<DriverConVehiculo>> conVehiculos(List<Driver> conductores) {
+        List<UUID> ids = conductores.stream().map(Driver::id).filter(Objects::nonNull).toList();
+        return asignaciones
+                .vehiculosVigentesDe(ids)
+                .collectMap(VehiculoAsignado::driverId)
+                .map(
+                        porConductor ->
+                                conductores.stream()
+                                        .map(
+                                                c -> {
+                                                    VehiculoAsignado v = porConductor.get(c.id());
+                                                    return new DriverConVehiculo(
+                                                            c,
+                                                            v == null ? null : v.vehicleId(),
+                                                            v == null ? null : v.plate());
+                                                })
+                                        .toList());
     }
 
     private Mono<Driver> buscar(UUID id) {

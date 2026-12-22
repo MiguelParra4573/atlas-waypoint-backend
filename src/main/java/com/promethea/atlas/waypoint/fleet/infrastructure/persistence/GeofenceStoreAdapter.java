@@ -42,6 +42,16 @@ public class GeofenceStoreAdapter implements GeofenceStore {
     }
 
     @Override
+    public Mono<Boolean> existeNombreDeOtra(String name, UUID id) {
+        return geofenceRepository.existsByNameAndIdNot(name, id);
+    }
+
+    @Override
+    public Mono<Void> desasignar(UUID vehicleId, UUID geofenceId) {
+        return asignaciones.desasignar(vehicleId, geofenceId).then();
+    }
+
+    @Override
     public Flux<Geofence> listar(PageParams pagina) {
         return geofenceRepository.findPagina(pagina.size(), pagina.desplazamiento());
     }
