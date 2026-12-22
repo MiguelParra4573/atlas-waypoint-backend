@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.alert.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -26,7 +28,8 @@ class AlertServiceTests {
 
     private final AlertStore alertas = mock(AlertStore.class);
     private final Clock reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
-    private final AlertService service = new AlertService(alertas, reloj);
+    private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
+    private final AlertService service = new AlertService(alertas, notificador, reloj);
 
     private final UUID id = UUID.randomUUID();
     private final UUID usuario = UUID.randomUUID();
@@ -44,6 +47,10 @@ class AlertServiceTests {
                     null,
                     null,
                     null);
+
+    {
+        when(notificador.cambio(any())).thenReturn(Mono.empty());
+    }
 
     @Test
     void reconocerDejaQuienYCuando() {
@@ -119,6 +126,7 @@ class AlertServiceTests {
         verify(alertas).guardar(captor.capture());
         assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
         assertThat(captor.getValue().resolvedAt()).isEqualTo(ahora);
+        verify(notificador).cambio(captor.getValue());
     }
 
     @Test
@@ -143,5 +151,96 @@ class AlertServiceTests {
         var captor = org.mockito.ArgumentCaptor.forClass(Alert.class);
         verify(alertas).guardar(captor.capture());
         assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
+        verify(notificador).cambio(any());
+    }
+
+    @Test
+    void reconocerRegistraElEventoConElEstadoNuevo() {
+        when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(true));
+        Alert reconocida = activa.reconocida(usuario, ahora);
+        when(alertas.buscar(id)).thenReturn(Mono.just(reconocida));
+
+        StepVerifier.create(service.reconocer(id, usuario)).expectNextCount(1).verifyComplete();
+
+        verify(notificador).cambio(reconocida);
+    }
+
+    @Test
+    void reconocerQueNoGanaNoRegistraEvento() {
+        when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(false));
+        when(alertas.buscar(id)).thenReturn(Mono.just(activa.reconocida(usuario, ahora)));
+
+        StepVerifier.create(service.reconocer(id, usuario))
+                .expectError(AlertNotActiveException.class)
+                .verify();
+
+        verify(notificador, never()).cambio(any());
+    }
+
+    @Test
+    void siElEventoFallaReconocerFalla() {
+        when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(true));
+        when(alertas.buscar(id)).thenReturn(Mono.just(activa.reconocida(usuario, ahora)));
+        when(notificador.cambio(any())).thenReturn(Mono.error(new IllegalStateException("outbox")));
+
+        StepVerifier.create(service.reconocer(id, usuario))
+                .expectError(IllegalStateException.class)
+                .verify();
+    }
+
+    @Test
+    void crearGuardaYRegistraElEvento() {
+        Alert nueva = Alert.nueva(activa.vehicleId(), AlertType.SPEEDING, AlertSeverity.HIGH);
+        when(alertas.guardar(nueva)).thenReturn(Mono.just(activa));
+
+        StepVerifier.create(service.crear(nueva)).expectNext(activa).verifyComplete();
+
+        verify(notificador).cambio(activa);
+    }
+
+    @Test
+    void crearDuplicadaFallaSinEvento() {
+        Alert nueva = Alert.nueva(activa.vehicleId(), AlertType.SPEEDING, AlertSeverity.HIGH);
+        when(alertas.guardar(nueva)).thenReturn(Mono.error(new DuplicateKeyException("uk")));
+
+        StepVerifier.create(service.crear(nueva)).expectError(DuplicateKeyException.class).verify();
+
+        verify(notificador, never()).cambio(any());
+    }
+
+    @Test
+    void resolverGuardaResueltaYRegistraElEvento() {
+        when(alertas.buscar(id)).thenReturn(Mono.just(activa));
+        when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(service.resolver(id))
+                .assertNext(
+                        alerta -> {
+                            assertThat(alerta.status()).isEqualTo(AlertStatus.RESOLVED);
+                            assertThat(alerta.resolvedAt()).isEqualTo(ahora);
+                        })
+                .verifyComplete();
+
+        verify(notificador).cambio(activa.resuelta(ahora));
+    }
+
+    @Test
+    void resolverUnaResueltaNoHaceNada() {
+        Alert resuelta = activa.resuelta(ahora.minusMinutes(1));
+        when(alertas.buscar(id)).thenReturn(Mono.just(resuelta));
+
+        StepVerifier.create(service.resolver(id)).expectNext(resuelta).verifyComplete();
+
+        verify(alertas, never()).guardar(any());
+        verify(notificador, never()).cambio(any());
+    }
+
+    @Test
+    void resolverInexistenteDa404() {
+        when(alertas.buscar(id)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.resolver(id))
+                .expectError(AlertNotFoundException.class)
+                .verify();
     }
 }

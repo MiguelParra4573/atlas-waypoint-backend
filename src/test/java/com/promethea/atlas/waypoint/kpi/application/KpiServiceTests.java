@@ -17,6 +17,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +50,13 @@ class KpiServiceTests {
         cache = mock(CacheDeKpis.class);
         service =
                 new KpiService(
-                        entregas, historial, flota, cache, Clock.fixed(AHORA, ZoneOffset.UTC));
+                        entregas,
+                        historial,
+                        flota,
+                        cache,
+                        Clock.fixed(AHORA, ZoneOffset.UTC),
+                        new KpisProperties(
+                                ZoneId.of("America/Guayaquil"), Duration.ofDays(31), 200));
         UUID vehiculo = UUID.randomUUID();
         OffsetDateTime inicio = OffsetDateTime.parse("2026-12-15T10:00:00Z");
         when(entregas.cumplimiento(RANGO)).thenReturn(Mono.just(new CumplimientoDeEntregas(3, 4)));

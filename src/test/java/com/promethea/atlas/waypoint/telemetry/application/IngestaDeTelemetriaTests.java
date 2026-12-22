@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.alert.application.DeteccionDeAlertas;
+import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.TipoDeEventoDeFlota;
 import com.promethea.atlas.waypoint.telemetry.domain.VehiculoDesconocidoException;
@@ -26,8 +27,9 @@ class IngestaDeTelemetriaTests {
     private final UltimasPosiciones cache = mock(UltimasPosiciones.class);
     private final EventosDeFlota eventos = mock(EventosDeFlota.class);
     private final DeteccionDeAlertas alertas = mock(DeteccionDeAlertas.class);
+    private final CicloDeEntregaService entregas = mock(CicloDeEntregaService.class);
     private final IngestaDeTelemetria ingesta =
-            new IngestaDeTelemetria(flota, historial, cache, eventos, alertas);
+            new IngestaDeTelemetria(flota, historial, cache, eventos, alertas, entregas);
 
     private final Position posicion =
             Position.deTelemetria(
@@ -43,6 +45,43 @@ class IngestaDeTelemetriaTests {
         when(flota.existe(any())).thenReturn(Mono.just(true));
         when(cache.guardarSiEsMasNueva(any())).thenReturn(Mono.just(true));
         when(alertas.evaluar(any())).thenReturn(Mono.empty());
+        when(entregas.alLlegarPosicion(any())).thenReturn(Mono.empty());
+    }
+
+    @Test
+    void laLecturaNuevaSeAvisaAlCicloDeLaEntrega() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+        verify(entregas)
+                .alLlegarPosicion(
+                        argThat(
+                                p ->
+                                        p.vehicleId().equals(posicion.vehicleId())
+                                                && p.ts().equals(posicion.ts())));
+    }
+
+    @Test
+    void unFalloDelCicloDeLaEntregaNoTumbaLaIngesta() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
+        when(entregas.alLlegarPosicion(any()))
+                .thenReturn(Mono.error(new IllegalStateException("db")));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+    }
+
+    @Test
+    void unaDuplicadaNoSeAvisaAlCicloDeLaEntrega() {
+        when(historial.guardar(any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.DUPLICADA)
+                .verifyComplete();
+        verify(entregas, never()).alLlegarPosicion(any());
     }
 
     @Test

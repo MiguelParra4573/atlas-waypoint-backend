@@ -39,28 +39,27 @@ class DeteccionDeAlertasTests {
 
     private final AlertRule regla = mock(AlertRule.class);
     private final AlertStore alertas = mock(AlertStore.class);
-    private final PublicadorDeAlertas publicador = mock(PublicadorDeAlertas.class);
+    private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
+    private final AlertService servicio =
+            new AlertService(
+                    alertas,
+                    notificador,
+                    Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC));
 
     @BeforeEach
     void preparar() {
         when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        when(publicador.publicar(any())).thenReturn(Mono.empty());
+        when(notificador.cambio(any())).thenReturn(Mono.empty());
         when(regla.tipo()).thenReturn(AlertType.SPEEDING);
         when(regla.cesa(any())).thenReturn(Mono.just(false));
-    }
-
-    private AlertService servicio() {
-        return new AlertService(
-                alertas, Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC));
     }
 
     private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
         return new DeteccionDeAlertas(
                 List.of(regla),
                 alertas,
-                publicador,
-                new AlertasProperties(null, null, null, severidades, "alerts.events"),
-                servicio());
+                servicio,
+                new AlertasProperties(null, null, null, severidades, "alerts.events"));
     }
 
     private DeteccionDeAlertas conSeveridades() {
@@ -86,7 +85,7 @@ class DeteccionDeAlertasTests {
         verify(alertas).guardar(captor.capture());
         assertThat(captor.getValue().status()).isEqualTo(AlertStatus.ACTIVE);
         assertThat(captor.getValue().severity()).isEqualTo(AlertSeverity.HIGH);
-        verify(publicador).publicar(captor.getValue());
+        verify(notificador).cambio(captor.getValue());
     }
 
     @Test
@@ -99,7 +98,7 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
         verify(alertas).guardar(existente);
-        verifyNoInteractions(publicador);
+        verifyNoInteractions(notificador);
     }
 
     @Test
@@ -119,7 +118,7 @@ class DeteccionDeAlertasTests {
 
         verify(alertas, times(2)).guardar(any());
         verify(alertas, times(2)).buscarAbierta(vehicleId, AlertType.SPEEDING);
-        verifyNoInteractions(publicador);
+        verifyNoInteractions(notificador);
     }
 
     @Test
@@ -132,7 +131,7 @@ class DeteccionDeAlertasTests {
                 new DeteccionDeAlertas(
                         List.of(regla, regla),
                         alertas,
-                        publicador,
+                        servicio,
                         new AlertasProperties(
                                 null,
                                 null,
@@ -140,8 +139,7 @@ class DeteccionDeAlertasTests {
                                 Map.of(
                                         AlertType.SPEEDING, AlertSeverity.HIGH,
                                         AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM),
-                                "alerts.events"),
-                        servicio());
+                                "alerts.events"));
 
         StepVerifier.create(deteccion.evaluar(posicion)).verifyComplete();
 
@@ -163,7 +161,7 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(deteccion(Map.of()).evaluar(posicion)).verifyComplete();
 
         verify(alertas, never()).guardar(any());
-        verifyNoInteractions(publicador);
+        verifyNoInteractions(notificador);
     }
 
     @Test
@@ -172,7 +170,7 @@ class DeteccionDeAlertasTests {
 
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
-        verifyNoInteractions(alertas, publicador);
+        verifyNoInteractions(alertas, notificador);
     }
 
     @Test
@@ -198,7 +196,7 @@ class DeteccionDeAlertasTests {
         assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
         assertThat(captor.getValue().resolvedAt())
                 .isEqualTo(OffsetDateTime.parse("2026-12-15T10:05:00Z"));
-        verifyNoInteractions(publicador);
+        verify(notificador).cambio(captor.getValue());
     }
 
     @Test

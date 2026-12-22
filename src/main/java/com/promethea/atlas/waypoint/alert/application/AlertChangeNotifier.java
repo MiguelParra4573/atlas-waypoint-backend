@@ -4,12 +4,13 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import reactor.core.publisher.Mono;
 
 /**
- * Puerto de salida: avisar que una alerta cambió de estado, a {@code alerts.events} y al sink del
- * stream SSE. Sin adaptador ni uso en {@link AlertService} hasta decidir G-WPT-022, G-WPT-023 y
- * G-WPT-046.
+ * Puerto de salida: avisar que una alerta se creó, se reconoció o se resolvió. El adaptador escribe
+ * el evento en el outbox, y como {@code AlertService} lo llama dentro de su transacción, el cambio
+ * y el evento persisten juntos o ninguno (T01, G-WPT-046). El tipo de evento sale del {@code
+ * status} que lleva la alerta.
  */
 public interface AlertChangeNotifier {
 
-    /** Vacío cuando el aviso salió. */
+    /** Vacío cuando el evento quedó registrado; el error tal cual si no. */
     Mono<Void> cambio(Alert alerta);
 }
