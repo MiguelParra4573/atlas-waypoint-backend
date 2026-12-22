@@ -38,7 +38,6 @@ public class DeliveryDelayedRule implements AlertRule {
 
     @Override
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
-        // Sin decidir G-WPT-024: una entrega PENDING cuyo vehículo nunca publica no llega aquí.
         return entregas.activaDe(posicion.vehicleId())
                 .filter(
                         entrega ->

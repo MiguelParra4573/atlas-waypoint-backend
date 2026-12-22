@@ -57,7 +57,7 @@ class CicloDeEntregaServiceTests {
         service =
                 new CicloDeEntregaService(
                         entregas,
-                        new CambiosDeEntrega(entregas, notificador),
+                        new CambiosDeEntrega(entregas, notificador, alertas),
                         puntos,
                         posiciones,
                         alertas,
@@ -65,6 +65,7 @@ class CicloDeEntregaServiceTests {
 
         when(entregas.transicionar(any(), any())).thenReturn(Mono.just(true));
         when(alertas.retrasada(any())).thenReturn(Mono.empty());
+        when(alertas.entregada(any())).thenReturn(Mono.empty());
         when(puntos.buscarPorId(origen.id())).thenReturn(Mono.just(origen));
         when(puntos.buscarPorId(destino.id())).thenReturn(Mono.just(destino));
     }
@@ -202,6 +203,8 @@ class CicloDeEntregaServiceTests {
                             assertThat(e.actualArrivalAt().toInstant()).isEqualTo(AHORA);
                         })
                 .verifyComplete();
+
+        verify(alertas).entregada(any());
     }
 
     @Test
