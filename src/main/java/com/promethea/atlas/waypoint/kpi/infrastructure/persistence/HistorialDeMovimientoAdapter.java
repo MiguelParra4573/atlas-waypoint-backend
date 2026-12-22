@@ -29,8 +29,8 @@ public class HistorialDeMovimientoAdapter implements HistorialDeMovimiento {
     }
 
     /**
-     * Sin decidir G-WPT-043 y G-WPT-008: con un rango largo la consulta recorre todo lo acumulado
-     * en {@code position}; no se pone un tope.
+     * El largo del rango lo acota {@code waypoint.kpis.rango-maximo} (G-WPT-043); la retención de
+     * {@code position} sigue sin decidir (G-WPT-008).
      */
     @Override
     public Flux<MuestraDePosicion> muestras(RangoDeKpis rango) {

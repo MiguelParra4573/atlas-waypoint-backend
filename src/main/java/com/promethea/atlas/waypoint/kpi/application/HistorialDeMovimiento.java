@@ -7,8 +7,8 @@ import reactor.core.publisher.Flux;
 /**
  * Puerto de salida: las posiciones de toda la flota en un rango, insumo de los KPIs 2 y 3.
  *
- * <p>Con un rango largo puede ser mucho (unos 5,7 millones de filas por día con 200 vehículos). Sin
- * decidir G-WPT-043 (tope de rango) y G-WPT-008 (retención), el costo no está acotado.
+ * <p>Con un rango largo puede ser mucho (unos 5,7 millones de filas por día con 200 vehículos). El
+ * rango máximo (G-WPT-043) acota el costo; la retención (G-WPT-008) sigue sin decidir.
  */
 public interface HistorialDeMovimiento {
 

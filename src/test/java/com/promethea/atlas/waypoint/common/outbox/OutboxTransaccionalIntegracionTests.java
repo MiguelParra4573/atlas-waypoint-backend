@@ -65,6 +65,18 @@ class OutboxTransaccionalIntegracionTests {
                         .block());
     }
 
+    /** Quien reconoce tiene que existir en app_user: lo exige fk_alert_acknowledged_by. */
+    private UUID usuario() {
+        return Objects.requireNonNull(
+                db.sql(
+                                "INSERT INTO app_user (email, full_name, password_hash, role)"
+                                    + " VALUES ('op@flota.test', 'Operador', 'x', 'DESPACHADOR')"
+                                    + " RETURNING id")
+                        .map(fila -> fila.get("id", UUID.class))
+                        .one()
+                        .block());
+    }
+
     @Test
     void alertaGuardadaDejaUnaFilaDeOutboxPendiente() {
         Alert guardada =
@@ -100,7 +112,7 @@ class OutboxTransaccionalIntegracionTests {
                                                 .block())
                                 .id());
 
-        servicio.reconocer(id, UUID.randomUUID()).block();
+        servicio.reconocer(id, usuario()).block();
         servicio.resolver(id).block();
 
         var tipos =

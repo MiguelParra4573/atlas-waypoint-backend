@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.delivery.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,7 +63,7 @@ class CicloDeEntregaServiceTests {
                         alertas,
                         Clock.fixed(AHORA, ZoneOffset.UTC));
 
-        when(entregas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(entregas.transicionar(any(), any())).thenReturn(Mono.just(true));
         when(alertas.retrasada(any())).thenReturn(Mono.empty());
         when(puntos.buscarPorId(origen.id())).thenReturn(Mono.just(origen));
         when(puntos.buscarPorId(destino.id())).thenReturn(Mono.just(destino));
@@ -77,7 +79,7 @@ class CicloDeEntregaServiceTests {
                 .verifyComplete();
 
         var captor = ArgumentCaptor.forClass(Delivery.class);
-        verify(entregas).guardar(captor.capture());
+        verify(entregas).transicionar(captor.capture(), any());
         assertThat(captor.getValue().status()).isEqualTo(DeliveryStatus.IN_TRANSIT);
         assertThat(captor.getValue().actualDepartureAt()).isEqualTo(ts);
     }
@@ -89,7 +91,7 @@ class CicloDeEntregaServiceTests {
         StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.00045)))
                 .verifyComplete();
 
-        verify(entregas, never()).guardar(any());
+        verify(entregas, never()).transicionar(any(), any());
     }
 
     @Test
@@ -100,7 +102,7 @@ class CicloDeEntregaServiceTests {
         StepVerifier.create(service.alLlegarPosicion(posicion(INICIO.plusHours(1), LAT_DESTINO)))
                 .verifyComplete();
 
-        verify(entregas, never()).guardar(any());
+        verify(entregas, never()).transicionar(any(), any());
     }
 
     @Test
@@ -110,7 +112,7 @@ class CicloDeEntregaServiceTests {
         StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_DESTINO)))
                 .verifyComplete();
 
-        verify(entregas, never()).guardar(any());
+        verify(entregas, never()).transicionar(any(), any());
     }
 
     @Test
@@ -123,7 +125,7 @@ class CicloDeEntregaServiceTests {
                 .verifyComplete();
 
         var captor = ArgumentCaptor.forClass(Delivery.class);
-        verify(entregas).guardar(captor.capture());
+        verify(entregas).transicionar(captor.capture(), any());
         assertThat(captor.getValue().id()).isEqualTo(antigua.id());
     }
 
@@ -153,6 +155,18 @@ class CicloDeEntregaServiceTests {
     }
 
     @Test
+    void siLaTransicionPierdeLaCarreraNoHayEvento() {
+        Delivery vencida = pendiente(INICIO).enTransito(INICIO);
+        when(entregas.vencidasSinEntregar(any())).thenReturn(Flux.just(vencida));
+        when(entregas.transicionar(any(), any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.marcarVencidas()).verifyComplete();
+
+        verify(notificador, never()).cambio(any());
+        verify(alertas, never()).retrasada(any());
+    }
+
+    @Test
     void siElEventoFallaElCambioFalla() {
         Delivery vencida = pendiente(INICIO).enTransito(INICIO);
         when(entregas.vencidasSinEntregar(any())).thenReturn(Flux.just(vencida));
@@ -171,7 +185,7 @@ class CicloDeEntregaServiceTests {
 
         StepVerifier.create(service.marcarVencidas()).verifyComplete();
 
-        verify(entregas, never()).guardar(any());
+        verify(entregas, never()).transicionar(any(), any());
         verify(alertas, never()).retrasada(any());
     }
 
@@ -215,7 +229,47 @@ class CicloDeEntregaServiceTests {
                 .expectError(DeliveryOutsideDestinationException.class)
                 .verify();
 
-        verify(entregas, never()).guardar(any());
+        verify(entregas, never()).transicionar(any(), any());
+    }
+
+    @Test
+    void laSegundaConfirmacionSimultaneaFallaConConflicto() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO);
+        cuandoSeBusca(entrega);
+        cuandoLaPosicionEs(LAT_DESTINO);
+        when(entregas.transicionar(
+                        any(), eq(Set.of(DeliveryStatus.IN_TRANSIT, DeliveryStatus.DELAYED))))
+                .thenReturn(Mono.just(true))
+                .thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.confirmar(entrega.id()))
+                .assertNext(e -> assertThat(e.status()).isEqualTo(DeliveryStatus.DELIVERED))
+                .verifyComplete();
+        when(entregas.buscarPorId(entrega.id()))
+                .thenReturn(Mono.just(entrega.entregada(INICIO.plusHours(1))));
+        StepVerifier.create(service.confirmar(entrega.id()))
+                .expectError(DeliveryNotConfirmableException.class)
+                .verify();
+    }
+
+    @Test
+    void siOtraTransicionSeAdelantoElBarridoNoAvisa() {
+        Delivery vencida = pendiente(INICIO).enTransito(INICIO);
+        when(entregas.vencidasSinEntregar(any())).thenReturn(Flux.just(vencida));
+        when(entregas.transicionar(any(), any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.marcarVencidas()).verifyComplete();
+
+        verify(alertas, never()).retrasada(any());
+    }
+
+    @Test
+    void siOtraPosicionYaLaSacoDePendingNoFalla() {
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente(INICIO)));
+        when(entregas.transicionar(any(), any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.009)))
+                .verifyComplete();
     }
 
     @Test
@@ -243,7 +297,7 @@ class CicloDeEntregaServiceTests {
                 .expectError(DeliveryNotConfirmableException.class)
                 .verify();
 
-        verify(entregas, never()).guardar(any());
+        verify(entregas, never()).transicionar(any(), any());
     }
 
     private void cuandoSeBusca(Delivery entrega) {
