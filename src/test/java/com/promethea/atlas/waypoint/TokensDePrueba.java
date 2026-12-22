@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -41,6 +42,26 @@ public class TokensDePrueba {
     /** Un token vigente con esos permisos y ninguno más. */
     public String con(Collection<Permission> permisos) {
         return firmar(permisos, Instant.now().plus(Duration.ofHours(1)));
+    }
+
+    /**
+     * Un token vigente de un usuario concreto: lleva su id en {@code sub}, para las rutas que
+     * atribuyen el acto a quien lo hizo, como reconocer una alerta.
+     */
+    public String deUsuario(UUID usuario, Collection<Permission> permisos) {
+        Instant vence = Instant.now().plus(Duration.ofHours(1));
+        JwtClaimsSet claims =
+                JwtClaimsSet.builder()
+                        .subject(usuario.toString())
+                        .issuedAt(vence.minus(Duration.ofHours(1)))
+                        .expiresAt(vence)
+                        .claim("role", "PRUEBA")
+                        .claim("permissions", permisos.stream().map(Enum::name).toList())
+                        .build();
+        return encoder.encode(
+                        JwtEncoderParameters.from(
+                                JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
     }
 
     /** Un token con todos los permisos que vence dentro de esa duración. */

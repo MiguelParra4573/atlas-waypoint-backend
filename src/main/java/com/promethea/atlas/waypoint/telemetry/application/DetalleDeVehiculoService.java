@@ -1,0 +1,105 @@
+package com.promethea.atlas.waypoint.telemetry.application;
+
+import com.promethea.atlas.waypoint.telemetry.domain.Position;
+import com.promethea.atlas.waypoint.telemetry.domain.RangoDeRecorrido;
+import com.promethea.atlas.waypoint.telemetry.domain.VehiculoInexistenteException;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/**
+ * Caso de uso de P12: el detalle, el recorrido y las alertas de un vehículo. Solo lee, y no mira
+ * quién pide: la regla de la ruta ya decidió que puede leer (los tres roles ven lo mismo).
+ */
+@Service
+public class DetalleDeVehiculoService {
+
+    private final FichasDeVehiculos fichas;
+    private final ConsultaDePosiciones posiciones;
+    private final AlertasPorVehiculo alertas;
+    private final DetalleProperties propiedades;
+    private final Clock reloj;
+
+    public DetalleDeVehiculoService(
+            FichasDeVehiculos fichas,
+            ConsultaDePosiciones posiciones,
+            AlertasPorVehiculo alertas,
+            DetalleProperties propiedades,
+            Clock reloj) {
+        this.fichas = fichas;
+        this.posiciones = posiciones;
+        this.alertas = alertas;
+        this.propiedades = propiedades;
+        this.reloj = reloj;
+    }
+
+    /**
+     * La ficha con la última posición. G-WPT-019: se lee del histórico, no de Redis, hasta que P09
+     * escriba la clave.
+     */
+    public Mono<DetalleDeVehiculo> detalle(UUID vehicleId) {
+        return existente(vehicleId)
+                .flatMap(
+                        ficha ->
+                                posiciones
+                                        .ultima(vehicleId)
+                                        .map(Optional::of)
+                                        .defaultIfEmpty(Optional.empty())
+                                        .map(p -> new DetalleDeVehiculo(ficha, p.orElse(null))));
+    }
+
+    /**
+     * El recorrido del rango; sin rango, las últimas horas por defecto. Sin reducción de puntos.
+     */
+    public Mono<RecorridoDeVehiculo> recorrido(
+            UUID vehicleId, @Nullable OffsetDateTime desde, @Nullable OffsetDateTime hasta) {
+        return Mono.fromCallable(
+                        () ->
+                                RangoDeRecorrido.resolver(
+                                        desde,
+                                        hasta,
+                                        OffsetDateTime.now(reloj)
+                                                .withOffsetSameInstant(ZoneOffset.UTC),
+                                        propiedades.rangoPorDefecto(),
+                                        propiedades.rangoMaximo()))
+                .flatMap(
+                        rango ->
+                                existente(vehicleId)
+                                        .then(
+                                                Mono.defer(
+                                                        () ->
+                                                                posiciones
+                                                                        .recorrido(
+                                                                                vehicleId, rango,
+                                                                                limite())
+                                                                        .collectList()))
+                                        .map(
+                                                (List<Position> puntos) ->
+                                                        new RecorridoDeVehiculo(
+                                                                rango.desde(),
+                                                                rango.hasta(),
+                                                                puntos)));
+    }
+
+    /** Las alertas del vehículo, abiertas y cerradas. */
+    public Flux<AlertaDelVehiculo> alertas(UUID vehicleId) {
+        return existente(vehicleId).thenMany(alertas.delVehiculo(vehicleId));
+    }
+
+    private Mono<FichaDeVehiculo> existente(UUID vehicleId) {
+        return fichas.buscar(vehicleId)
+                .switchIfEmpty(Mono.error(() -> new VehiculoInexistenteException(vehicleId)));
+    }
+
+    private int limite() {
+        Integer tope = propiedades.limiteDePuntos();
+        return tope != null ? tope : Integer.MAX_VALUE;
+    }
+}
