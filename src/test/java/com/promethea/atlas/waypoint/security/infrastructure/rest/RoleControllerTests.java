@@ -114,6 +114,9 @@ class RoleControllerTests {
     void codigoInvalidoOSinPermisosDevuelve422() {
         esperaCampoInvalido(alta("auditor", List.of("VER_OPERACION")), "code");
         esperaCampoInvalido(alta("AUDITOR", List.of()), "permissions");
+        esperaCampoInvalido(alta("A", List.of("VER_OPERACION")), "code");
+        esperaCampoInvalido(alta("A".repeat(21), List.of("VER_OPERACION")), "code");
+        esperaCampoInvalido(alta("AUDI-TOR", List.of("VER_OPERACION")), "code");
     }
 
     @Test
@@ -211,9 +214,8 @@ class RoleControllerTests {
         respuesta
                 .expectStatus()
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
-                .expectBody()
-                .jsonPath("$.field")
-                .isEqualTo(campo);
+                .expectBody(String.class)
+                .value(cuerpo -> assertThat(cuerpo).contains("\"field\":\"" + campo + "\""));
     }
 
     private AppUser usuario(String rol) {

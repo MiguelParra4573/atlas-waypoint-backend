@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.security.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.security.application.UserFilter;
 import com.promethea.atlas.waypoint.security.application.UserStore;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.DuplicateEmailException;
@@ -44,8 +45,8 @@ public class UserStoreAdapter implements UserStore {
     }
 
     @Override
-    public Mono<Long> contar() {
-        return appUserRepository.count();
+    public Mono<Long> contar(UserFilter filtro) {
+        return appUserRepository.contarFiltrados(filtro.rol(), filtro.active(), filtro.patron());
     }
 
     @Override
@@ -54,7 +55,12 @@ public class UserStoreAdapter implements UserStore {
     }
 
     @Override
-    public Flux<AppUser> listar(PageParams pagina) {
-        return appUserRepository.findPagina(pagina.size(), pagina.desplazamiento());
+    public Flux<AppUser> listar(UserFilter filtro, PageParams pagina) {
+        return appUserRepository.findPagina(
+                filtro.rol(),
+                filtro.active(),
+                filtro.patron(),
+                pagina.size(),
+                pagina.desplazamiento());
     }
 }

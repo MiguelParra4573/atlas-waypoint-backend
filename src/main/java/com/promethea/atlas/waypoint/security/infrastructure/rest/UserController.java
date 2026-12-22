@@ -1,12 +1,14 @@
 package com.promethea.atlas.waypoint.security.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.security.application.UserFilter;
 import com.promethea.atlas.waypoint.security.application.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -94,12 +96,17 @@ public class UserController {
     @Operation(
             summary = "Lista usuarios con paginación",
             description =
-                    "Devuelve activos e inactivos ordenados por correo. El tamaño de página se"
-                            + " recorta a 200.")
+                    "Devuelve activos e inactivos ordenados por correo. Filtros opcionales: role"
+                        + " (código exacto), active (true/false) y q (texto en correo o nombre). El"
+                        + " tamaño de página se recorta a 200.")
     @ApiResponse(responseCode = "200", description = "Lista de usuarios obtenida correctamente")
     public Mono<UserPageResponse> listar(
+            @Nullable @RequestParam(required = false) String role,
+            @Nullable @RequestParam(required = false) Boolean active,
+            @Nullable @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
-        return service.listar(new PageParams(page, size)).map(UserPageResponse::desde);
+        return service.listar(new UserFilter(role, active, q), new PageParams(page, size))
+                .map(UserPageResponse::desde);
     }
 }

@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.security.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
@@ -18,8 +19,32 @@ public interface AppUserRepository extends ReactiveCrudRepository<AppUser, UUID>
     Mono<AppUser> findByEmail(String email);
 
     /** Activos e inactivos, ordenados por correo: es el listado de gestión. */
-    @Query("SELECT * FROM app_user ORDER BY email LIMIT :size OFFSET :offset")
-    Flux<AppUser> findPagina(int size, long offset);
+    @Query(
+            """
+            SELECT * FROM app_user
+            WHERE (CAST(:rol AS text) IS NULL OR role = CAST(:rol AS text))
+              AND (CAST(:activo AS boolean) IS NULL OR active = CAST(:activo AS boolean))
+              AND (CAST(:patron AS text) IS NULL
+                   OR email ILIKE CAST(:patron AS text) OR full_name ILIKE CAST(:patron AS text))
+            ORDER BY email LIMIT :size OFFSET :offset
+            """)
+    Flux<AppUser> findPagina(
+            @Nullable String rol,
+            @Nullable Boolean activo,
+            @Nullable String patron,
+            int size,
+            long offset);
+
+    @Query(
+            """
+            SELECT count(*) FROM app_user
+            WHERE (CAST(:rol AS text) IS NULL OR role = CAST(:rol AS text))
+              AND (CAST(:activo AS boolean) IS NULL OR active = CAST(:activo AS boolean))
+              AND (CAST(:patron AS text) IS NULL
+                   OR email ILIKE CAST(:patron AS text) OR full_name ILIKE CAST(:patron AS text))
+            """)
+    Mono<Long> contarFiltrados(
+            @Nullable String rol, @Nullable Boolean activo, @Nullable String patron);
 
     /** Usuarios activos cuyo rol tiene ese permiso según la matriz de {@code role_permission}. */
     @Query(
