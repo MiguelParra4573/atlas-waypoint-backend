@@ -7,6 +7,7 @@ import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.kpi.domain.RangoDeKpis;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,21 +44,24 @@ class EntregasCerradasAdapterTests {
                         .block();
     }
 
-    private void entrega(String estado, OffsetDateTime finPlaneado, OffsetDateTime llegada) {
-        db.sql(
-                        """
-                        INSERT INTO delivery (origin_location_id, destination_location_id,
-                                              planned_start, planned_end, status, actual_arrival_at)
-                        VALUES (:loc, :loc, :inicio, :fin, :estado, :llegada)
-                        """)
-                .bind("loc", ubicacion)
-                .bind("inicio", finPlaneado.minusHours(2))
-                .bind("fin", finPlaneado)
-                .bind("estado", estado)
-                .bind("llegada", llegada)
-                .fetch()
-                .rowsUpdated()
-                .block();
+    private void entrega(
+            String estado, OffsetDateTime finPlaneado, @Nullable OffsetDateTime llegada) {
+        var spec =
+                db.sql(
+                                """
+                                INSERT INTO delivery (origin_location_id, destination_location_id,
+                                                      planned_start, planned_end, status, actual_arrival_at)
+                                VALUES (:loc, :loc, :inicio, :fin, :estado, :llegada)
+                                """)
+                        .bind("loc", ubicacion)
+                        .bind("inicio", finPlaneado.minusHours(2))
+                        .bind("fin", finPlaneado)
+                        .bind("estado", estado);
+        spec =
+                llegada == null
+                        ? spec.bindNull("llegada", OffsetDateTime.class)
+                        : spec.bind("llegada", llegada);
+        spec.fetch().rowsUpdated().block();
     }
 
     @Test

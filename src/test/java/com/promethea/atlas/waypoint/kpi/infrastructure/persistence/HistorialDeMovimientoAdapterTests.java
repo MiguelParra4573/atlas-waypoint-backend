@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.kpi.domain.MuestraDePosicion;
 import com.promethea.atlas.waypoint.kpi.domain.RangoDeKpis;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -73,12 +74,12 @@ class HistorialDeMovimientoAdapterTests {
         var muestras = adapter.muestras(RANGO).collectList().block();
 
         assertThat(muestras).hasSize(3);
+        // Postgres ordena el uuid por bytes; UUID.compareTo de Java es con signo: se compara el
+        // texto.
         assertThat(muestras)
                 .isSortedAccordingTo(
-                        Comparator.comparing(
-                                        (com.promethea.atlas.waypoint.kpi.domain.MuestraDePosicion
-                                                        m) -> m.vehicleId())
-                                .thenComparing(m -> m.ts()));
+                        Comparator.comparing((MuestraDePosicion m) -> m.vehicleId().toString())
+                                .thenComparing(MuestraDePosicion::ts));
         assertThat(muestras)
                 .extracting(m -> m.ts().toInstant())
                 .doesNotContain(
