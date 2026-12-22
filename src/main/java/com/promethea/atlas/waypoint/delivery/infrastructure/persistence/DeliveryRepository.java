@@ -82,6 +82,22 @@ public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUI
     @Query("SELECT * FROM delivery ORDER BY planned_start DESC LIMIT :size OFFSET :offset")
     Flux<Delivery> findPagina(int size, long offset);
 
+    /** El listado general: la más reciente primero; {@code estado} nulo no filtra. */
+    @Query(
+            """
+            SELECT * FROM delivery
+            WHERE (CAST(:estado AS text) IS NULL OR status = CAST(:estado AS text))
+            ORDER BY planned_start DESC, id LIMIT :size OFFSET :offset
+            """)
+    Flux<Delivery> findPaginaPorEstado(@Nullable String estado, int size, long offset);
+
+    @Query(
+            """
+            SELECT count(*) FROM delivery
+            WHERE (CAST(:estado AS text) IS NULL OR status = CAST(:estado AS text))
+            """)
+    Mono<Long> contarPorEstado(@Nullable String estado);
+
     /** Numerador y denominador del KPI de entregas a tiempo, en una sola consulta. */
     @Query(
             """

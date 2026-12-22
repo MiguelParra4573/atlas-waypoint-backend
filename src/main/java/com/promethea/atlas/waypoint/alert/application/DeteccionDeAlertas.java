@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.alert.application;
 import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -22,17 +23,17 @@ public class DeteccionDeAlertas {
     private final List<AlertRule> reglas;
     private final AlertStore alertas;
     private final AlertService servicio;
-    private final AlertasProperties propiedades;
+    private final ReglasDeAlerta reglasDeAlerta;
 
     public DeteccionDeAlertas(
             List<AlertRule> reglas,
             AlertStore alertas,
             AlertService servicio,
-            AlertasProperties propiedades) {
+            ReglasDeAlerta reglasDeAlerta) {
         this.reglas = reglas;
         this.alertas = alertas;
         this.servicio = servicio;
-        this.propiedades = propiedades;
+        this.reglasDeAlerta = reglasDeAlerta;
     }
 
     /**
@@ -81,13 +82,17 @@ public class DeteccionDeAlertas {
      * llegan a la vez, la segunda choca con el índice único, no deja nada y se trata como
      * repetición de la que ganó.
      *
-     * <p>G-WPT-035: sin severidad configurada para el tipo, la alerta no se crea.
+     * <p>P18: la severidad sale de la regla vigente, y un tipo desactivado no crea alertas (las
+     * abiertas siguen su ciclo).
      */
     private Mono<Void> crear(Candidata candidata) {
-        AlertSeverity severidad = propiedades.severidades().get(candidata.type());
-        if (severidad == null) {
-            return Mono.empty();
-        }
+        return reglasDeAlerta
+                .de(candidata.type())
+                .filter(ReglaDeAlerta::enabled)
+                .flatMap(regla -> crear(candidata, regla.severity()));
+    }
+
+    private Mono<Void> crear(Candidata candidata, AlertSeverity severidad) {
         UUID entrega = candidata.deliveryId();
         Alert nueva =
                 entrega != null

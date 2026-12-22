@@ -6,12 +6,14 @@ import com.promethea.atlas.waypoint.delivery.domain.CargoExceedsCapacityExceptio
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotAssignableException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotFoundException;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryVehicleNotFoundException;
 import com.promethea.atlas.waypoint.delivery.domain.InvalidDeliveryLocationException;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import com.promethea.atlas.waypoint.delivery.domain.VehicleNotAvailableException;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -90,6 +92,13 @@ public class DeliveryService {
                                                         entrega.asignadaA(vehicleId));
                                             });
                         });
+    }
+
+    public Mono<PagedResult<Delivery>> listar(@Nullable DeliveryStatus estado, PageParams pagina) {
+        return Mono.zip(
+                entregas.listar(estado, pagina).collectList(),
+                entregas.contar(estado),
+                (items, n) -> new PagedResult<>(items, pagina.page(), pagina.size(), n));
     }
 
     public Mono<PagedResult<Delivery>> pendientes(PageParams pagina) {

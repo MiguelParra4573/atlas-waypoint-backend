@@ -10,9 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.alert.domain.PuntoDeEntrega;
 import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
-import java.time.Duration;
 import java.time.OffsetDateTime;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,11 +25,7 @@ class LongStopRuleTests {
     private final EntregasVigiladas entregas = mock(EntregasVigiladas.class);
     private final EstadoDeVentanas ventanas = mock(EstadoDeVentanas.class);
     private final LongStopRule regla =
-            new LongStopRule(
-                    entregas,
-                    ventanas,
-                    new AlertasProperties(
-                            null, Duration.ofMinutes(10), null, Map.of(), "alerts.events"));
+            new LongStopRule(entregas, ventanas, ReglasDePrueba.con(ReglasDePrueba.longStop(600)));
     private final UUID vehicleId = UUID.randomUUID();
 
     /** Un punto de 100 m de radio en el origen del mapa de la prueba. */
@@ -89,7 +83,7 @@ class LongStopRuleTests {
     void sinTiempoMinimoNoSeEvalua() {
         var sinX =
                 new LongStopRule(
-                        entregas, ventanas, new AlertasProperties(null, null, null, Map.of(), "t"));
+                        entregas, ventanas, ReglasDePrueba.con(ReglasDePrueba.longStop(null)));
 
         StepVerifier.create(sinX.evaluar(detenidoA(LEJOS, 0d))).verifyComplete();
         verifyNoInteractions(entregas, ventanas);

@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -29,6 +30,17 @@ public class DeliveryStoreAdapter implements DeliveryStore {
     @Override
     public Mono<Delivery> buscarPorId(UUID id) {
         return entregas.findById(id);
+    }
+
+    @Override
+    public Flux<Delivery> listar(@Nullable DeliveryStatus estado, PageParams pagina) {
+        return entregas.findPaginaPorEstado(
+                estado == null ? null : estado.name(), pagina.size(), pagina.desplazamiento());
+    }
+
+    @Override
+    public Mono<Long> contar(@Nullable DeliveryStatus estado) {
+        return entregas.contarPorEstado(estado == null ? null : estado.name());
     }
 
     @Override

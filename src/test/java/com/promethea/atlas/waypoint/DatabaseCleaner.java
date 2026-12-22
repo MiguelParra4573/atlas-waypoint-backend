@@ -17,8 +17,24 @@ public class DatabaseCleaner {
     private static final String TRUNCATE =
             """
             TRUNCATE outbox, alert, position, delivery, driver_assignment, vehicle_geofence,
-                     route_point, route, geofence, location, driver, vehicle, app_user
+                     route_point, route, geofence, location, driver, vehicle, app_user, alert_rule_config
             RESTART IDENTITY CASCADE
+            """;
+
+    /**
+     * {@code alert_rule_config} apunta a {@code app_user}: el TRUNCATE la vacía y se resiembra
+     * (012).
+     */
+    private static final String RESEMBRAR_REGLAS =
+            """
+            INSERT INTO alert_rule_config
+              (type, enabled, severity, lecturas_de_exceso, parada_minima_s, limite_global_kmh, sin_senal_s)
+            VALUES
+              ('SPEEDING', true, 'MEDIUM', 3, NULL, 90, NULL),
+              ('GEOFENCE_EXIT', true, 'MEDIUM', NULL, NULL, NULL, NULL),
+              ('LONG_STOP', true, 'MEDIUM', NULL, 120, NULL, NULL),
+              ('NO_SIGNAL', true, 'MEDIUM', NULL, NULL, NULL, 60),
+              ('DELIVERY_DELAYED', true, 'MEDIUM', NULL, NULL, NULL, NULL)
             """;
 
     private static final String SEMBRADOS = "('ADMIN', 'DESPACHADOR', 'SUPERVISOR')";
@@ -31,6 +47,7 @@ public class DatabaseCleaner {
 
     public void limpiar() {
         client.sql(TRUNCATE).fetch().rowsUpdated().block();
+        client.sql(RESEMBRAR_REGLAS).fetch().rowsUpdated().block();
         client.sql("DELETE FROM role_permission WHERE role_code NOT IN " + SEMBRADOS)
                 .fetch()
                 .rowsUpdated()

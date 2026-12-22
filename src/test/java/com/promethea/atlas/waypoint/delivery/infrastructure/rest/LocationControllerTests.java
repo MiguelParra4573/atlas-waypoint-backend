@@ -48,7 +48,7 @@ class LocationControllerTests {
         var resultado =
                 client.post()
                         .uri("/locations")
-                        .bodyValue(Map.of("name", "Bodega norte", "lat", 4.75, "lon", -74.05))
+                        .bodyValue(Map.of("name", "Bodega norte", "lat", -0.18, "lon", -78.47))
                         .exchange()
                         .expectStatus()
                         .isCreated()
@@ -68,7 +68,8 @@ class LocationControllerTests {
     void radioCeroDevuelve422SinFila() {
         client.post()
                 .uri("/locations")
-                .bodyValue(Map.of("name", "Bodega norte", "lat", 4.75, "lon", -74.05, "radiusM", 0))
+                .bodyValue(
+                        Map.of("name", "Bodega norte", "lat", -0.18, "lon", -78.47, "radiusM", 0))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
@@ -154,6 +155,73 @@ class LocationControllerTests {
                 .isEqualTo(200)
                 .jsonPath("$.total")
                 .isEqualTo(201);
+    }
+
+    @Test
+    void coordenadasFueraDeEcuadorDan422ConElCampo() {
+        for (Map<String, Object> malo :
+                List.of(
+                        Map.<String, Object>of("name", "A", "lat", 4.75, "lon", -78.47),
+                        Map.<String, Object>of("name", "A", "lat", -0.18, "lon", -74.05),
+                        Map.<String, Object>of("name", "A", "lat", -5.5, "lon", -78.47))) {
+            client.post()
+                    .uri("/locations")
+                    .bodyValue(malo)
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody(String.class)
+                    .value(c -> assertThat(c).containsPattern("\"field\":\"(lat|lon)\""));
+        }
+        assertThat(puntos.count().block()).isZero();
+    }
+
+    @Test
+    void radioFueraDe10A5000Da422() {
+        for (int radio : new int[] {9, 5001}) {
+            client.post()
+                    .uri("/locations")
+                    .bodyValue(Map.of("name", "A", "lat", -0.18, "lon", -78.47, "radiusM", radio))
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody(String.class)
+                    .value(c -> assertThat(c).contains("\"field\":\"radiusM\""));
+        }
+    }
+
+    @Test
+    void elFiltroActiveListaActivosInactivosOTodos() {
+        guardado("Activo");
+        UUID baja = Objects.requireNonNull(guardado("Baja").id());
+        client.post().uri("/locations/{id}/deactivate", baja).exchange().expectStatus().isOk();
+
+        assertThat(totalDe("")).isEqualTo(1);
+        assertThat(totalDe("?active=true")).isEqualTo(1);
+        assertThat(totalDe("?active=false")).isEqualTo(1);
+        assertThat(totalDe("?active=all")).isEqualTo(2);
+        client.get()
+                .uri("/locations?active=quizas")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("active");
+    }
+
+    private int totalDe(String consulta) {
+        return Objects.requireNonNull(
+                        client.get()
+                                .uri("/locations" + consulta)
+                                .exchange()
+                                .expectStatus()
+                                .isOk()
+                                .expectBody(LocationPageResponse.class)
+                                .returnResult()
+                                .getResponseBody())
+                .items()
+                .size();
     }
 
     private Location guardado(String nombre) {

@@ -35,7 +35,7 @@ class AuthServiceTests {
     private static final Instant AHORA = Instant.parse("2026-12-12T10:00:00Z");
     private static final OffsetDateTime AHORA_UTC = AHORA.atOffset(ZoneOffset.UTC);
     private static final AccessToken ACCESS =
-            new AccessToken("access-fijo", AHORA_UTC.plusMinutes(15));
+            new AccessToken("access-fijo", AHORA_UTC.plusMinutes(15), false);
 
     private final UUID id = UUID.randomUUID();
     private final UUID familia = UUID.randomUUID();
@@ -222,7 +222,8 @@ class AuthServiceTests {
     }
 
     private AppUser usuario(boolean activo) {
-        return new AppUser(id, "ana@flota.com", "Ana", "hash", "SUPERVISOR", activo, null, null);
+        return new AppUser(
+                id, "ana@flota.com", "Ana", "hash", "SUPERVISOR", activo, false, null, null);
     }
 
     /** Una fila de la familia de la prueba, vigente salvo que se diga cuándo se usó. */

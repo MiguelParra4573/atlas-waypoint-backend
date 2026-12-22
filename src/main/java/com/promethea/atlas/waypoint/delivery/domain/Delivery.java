@@ -38,6 +38,9 @@ public record Delivery(
         if (!plannedEnd.isAfter(plannedStart)) {
             throw new InvalidDeliveryWindowException(plannedStart, plannedEnd);
         }
+        if (originLocationId.equals(destinationLocationId)) {
+            throw new SameDeliveryLocationException();
+        }
     }
 
     public Delivery conCarga(int kilos) {

@@ -1,0 +1,15 @@
+# Marca de cambio de contrasena obligatorio. No se edita 003-usuarios-y-roles.yaml.
+databaseChangeLog:
+  - changeSet:
+      id: 013-01-app-user-must-change-password
+      author: miguel
+      comment: Un usuario con contrasena temporal debe cambiarla antes de usar el resto de la API.
+      changes:
+        - addColumn:
+            tableName: app_user
+            columns:
+              - column:
+                  name: must_change_password
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints: { nullable: false }

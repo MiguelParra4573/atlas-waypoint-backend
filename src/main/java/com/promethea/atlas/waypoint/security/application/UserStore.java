@@ -17,9 +17,9 @@ public interface UserStore {
 
     Mono<Boolean> existeEmail(String email);
 
-    Flux<AppUser> listar(PageParams pagina);
+    Flux<AppUser> listar(UserFilter filtro, PageParams pagina);
 
-    Mono<Long> contar();
+    Mono<Long> contar(UserFilter filtro);
 
     /** Cuántos usuarios activos tienen un rol con ese permiso. */
     Mono<Long> contarActivosCon(Permission permiso);

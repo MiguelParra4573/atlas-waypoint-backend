@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.delivery.application.LocationStore;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import com.promethea.atlas.waypoint.delivery.domain.LocationInUseException;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -32,13 +33,13 @@ public class LocationStoreAdapter implements LocationStore {
     }
 
     @Override
-    public Flux<Location> listar(PageParams pagina) {
-        return puntos.findPagina(pagina.size(), pagina.desplazamiento());
+    public Flux<Location> listar(@Nullable Boolean activo, PageParams pagina) {
+        return puntos.findPagina(activo, pagina.size(), pagina.desplazamiento());
     }
 
     @Override
-    public Mono<Long> contar() {
-        return puntos.countActivos();
+    public Mono<Long> contar(@Nullable Boolean activo) {
+        return puntos.contarPorActivo(activo);
     }
 
     @Override
