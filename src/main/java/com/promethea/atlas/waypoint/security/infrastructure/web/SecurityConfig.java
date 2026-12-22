@@ -82,7 +82,7 @@ public class SecurityConfig {
                 .permitAll()
                 .pathMatchers("/actuator/**")
                 .access(redInterna(properties.internalNetworks()))
-                .pathMatchers("/users/**", "/roles/**", "/permissions/**")
+                .pathMatchers("/users/**", "/roles/**", "/permissions/**", "/audit")
                 .hasAnyAuthority(Permission.GESTIONAR_USUARIOS.name())
                 .pathMatchers(
                         HttpMethod.GET,

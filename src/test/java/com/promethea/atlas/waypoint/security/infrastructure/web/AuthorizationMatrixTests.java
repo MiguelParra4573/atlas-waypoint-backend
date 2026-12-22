@@ -119,6 +119,7 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/users/{id}/deactivate", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
                 new Regla(GET, "/users", GESTIONAR_USUARIOS),
+                new Regla(GET, "/audit", GESTIONAR_USUARIOS),
                 new Regla(GET, "/fleet/snapshot", VER_OPERACION),
                 new Regla(GET, "/fleet/stream", VER_OPERACION),
                 new Regla(GET, "/alerts", VER_OPERACION),
