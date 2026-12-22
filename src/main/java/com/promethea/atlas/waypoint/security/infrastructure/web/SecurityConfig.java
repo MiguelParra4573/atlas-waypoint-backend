@@ -77,6 +77,7 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.GESTIONAR_USUARIOS.name())
                 .pathMatchers(
                         HttpMethod.GET,
+                        "/alerts",
                         "/vehicles/{id}/driver",
                         "/vehicles/{id}/deliveries",
                         "/vehicles/{id}/detail",
@@ -86,6 +87,8 @@ public class SecurityConfig {
                         "/geofences",
                         "/locations")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
+                .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())
                 .pathMatchers(HttpMethod.PUT, "/vehicles/{id}/geofences/{geofenceId}")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers("/geofences/**", "/locations/**")
