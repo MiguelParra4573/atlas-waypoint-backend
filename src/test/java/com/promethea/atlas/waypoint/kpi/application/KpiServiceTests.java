@@ -1,52 +1,120 @@
 package com.promethea.atlas.waypoint.kpi.application;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · KpiServiceTests
-Qué es     Prueba unitaria del caso de uso, con los cuatro puertos simulados y la hora fija.
-Corre con  `./mvnw test -Dtest=KpiServiceTests`
-Terminaste Las cuatro pruebas pasan. Al terminar, borra este comentario.
-Igual a    AuthServiceTests, en security.
-*/
+import com.promethea.atlas.waypoint.kpi.domain.CumplimientoDeEntregas;
+import com.promethea.atlas.waypoint.kpi.domain.Kpis;
+import com.promethea.atlas.waypoint.kpi.domain.MuestraDePosicion;
+import com.promethea.atlas.waypoint.kpi.domain.RangoDeKpis;
+import com.promethea.atlas.waypoint.kpi.domain.UtilizacionDeFlota;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
+/** El caso de uso con los cuatro puertos simulados y la hora fija. */
 class KpiServiceTests {
 
-    /*
-    0 · Preparación común
-    Campos    Los cuatro puertos con mock(...), Clock.fixed(...) y el servicio con new.
-    @BeforeEach  entregas devuelve (3, 4); historial, dos muestras de un vehículo detenido un
-              minuto; flota, (2, 5); cache.leer, Mono.empty(); cache.guardar, Mono.empty().
-    */
+    private static final Instant AHORA = Instant.parse("2026-12-15T12:00:00Z");
+    private static final OffsetDateTime AHORA_UTC = AHORA.atOffset(ZoneOffset.UTC);
+    private static final RangoDeKpis RANGO =
+            new RangoDeKpis(
+                    OffsetDateTime.parse("2026-12-15T00:00:00Z"),
+                    OffsetDateTime.parse("2026-12-16T00:00:00Z"));
 
-    /*
-    1 · sinCacheCalculaYGuarda
-    Comprueba Los cuatro valores en el Kpis, calculadoEn es la hora fija, y
-              verify(cache).guardar(kpis, Duration.ofSeconds(30)).
-    */
-    @Test
-    void sinCacheCalculaYGuarda() {}
+    private EntregasCerradas entregas;
+    private HistorialDeMovimiento historial;
+    private FlotaOperativa flota;
+    private CacheDeKpis cache;
+    private KpiService service;
 
-    /*
-    2 · conCacheNoAgregaNada   (criterio 2)
-    Prepara   cache.leer devuelve un Kpis ya calculado.
-    Comprueba Devuelve ese mismo, y verifyNoInteractions(entregas, historial, flota).
-    */
-    @Test
-    void conCacheNoAgregaNada() {}
+    @BeforeEach
+    void setUp() {
+        entregas = mock(EntregasCerradas.class);
+        historial = mock(HistorialDeMovimiento.class);
+        flota = mock(FlotaOperativa.class);
+        cache = mock(CacheDeKpis.class);
+        service =
+                new KpiService(
+                        entregas, historial, flota, cache, Clock.fixed(AHORA, ZoneOffset.UTC));
+        UUID vehiculo = UUID.randomUUID();
+        OffsetDateTime inicio = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+        when(entregas.cumplimiento(RANGO)).thenReturn(Mono.just(new CumplimientoDeEntregas(3, 4)));
+        when(historial.muestras(RANGO))
+                .thenReturn(
+                        Flux.just(
+                                new MuestraDePosicion(vehiculo, inicio, 4.7, -74.0, 0.0),
+                                new MuestraDePosicion(
+                                        vehiculo, inicio.plusMinutes(1), 4.7, -74.0, 40.0)));
+        when(flota.utilizacion()).thenReturn(Mono.just(new UtilizacionDeFlota(2, 5)));
+        when(cache.leer(RANGO)).thenReturn(Mono.empty());
+        when(cache.guardar(any(), any())).thenReturn(Mono.empty());
+    }
 
-    /*
-    3 · losCuatroUsanElMismoRango   (criterio 7, regla 1)
-    Comprueba verify(entregas).cumplimiento(rango) y verify(historial).muestras(rango) con el
-              mismo rango que se pidió.
-    */
     @Test
-    void losCuatroUsanElMismoRango() {}
+    void sinCacheCalculaYGuarda() {
+        StepVerifier.create(service.consultar(RANGO))
+                .assertNext(
+                        kpis -> {
+                            assertThat(kpis.rango()).isEqualTo(RANGO);
+                            assertThat(kpis.entregas()).isEqualTo(new CumplimientoDeEntregas(3, 4));
+                            assertThat(kpis.kmRecorridos()).isZero();
+                            assertThat(kpis.tiempoDetenido()).isEqualTo(Duration.ofMinutes(1));
+                            assertThat(kpis.utilizacion()).isEqualTo(new UtilizacionDeFlota(2, 5));
+                            assertThat(kpis.calculadoEn()).isEqualTo(AHORA_UTC);
+                            verify(cache).guardar(kpis, Duration.ofSeconds(30));
+                        })
+                .verifyComplete();
+    }
 
-    /*
-    4 · siLaBaseFallaElErrorSale
-    Prepara   entregas devuelve Mono.error(new IllegalStateException("sin conexión")).
-    Comprueba expectError(IllegalStateException.class), y nunca guardar.
-    */
     @Test
-    void siLaBaseFallaElErrorSale() {}
+    void conCacheNoAgregaNada() {
+        Kpis guardados =
+                new Kpis(
+                        RANGO,
+                        new CumplimientoDeEntregas(1, 1),
+                        0,
+                        Duration.ZERO,
+                        new UtilizacionDeFlota(1, 1),
+                        AHORA_UTC.minusSeconds(10));
+        when(cache.leer(RANGO)).thenReturn(Mono.just(guardados));
+
+        StepVerifier.create(service.consultar(RANGO)).expectNext(guardados).verifyComplete();
+
+        verifyNoInteractions(entregas, historial, flota);
+        verify(cache, never()).guardar(any(), any());
+    }
+
+    @Test
+    void losCuatroUsanElMismoRango() {
+        service.consultar(RANGO).block();
+
+        verify(entregas).cumplimiento(RANGO);
+        verify(historial).muestras(RANGO);
+    }
+
+    @Test
+    void siLaBaseFallaElErrorSale() {
+        when(entregas.cumplimiento(RANGO))
+                .thenReturn(Mono.error(new IllegalStateException("sin conexión")));
+
+        StepVerifier.create(service.consultar(RANGO))
+                .expectError(IllegalStateException.class)
+                .verify();
+
+        verify(cache, never()).guardar(any(), any());
+    }
 }
