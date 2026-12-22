@@ -1,0 +1,57 @@
+# P20: centros de distribucion y plantillas de ventana. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 016-01-distribution-center
+      author: miguel
+      comment: P20. Origen frecuente de las entregas. Baja logica con active; la entrega copia los datos, no enlaza.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE distribution_center (
+                id uuid NOT NULL DEFAULT gen_random_uuid(),
+                name varchar(120) NOT NULL,
+                lat numeric(9,6) NOT NULL,
+                lon numeric(9,6) NOT NULL,
+                address varchar(200),
+                active boolean NOT NULL DEFAULT true,
+                created_at timestamp with time zone NOT NULL DEFAULT now(),
+                created_by uuid,
+                updated_at timestamp with time zone NOT NULL DEFAULT now(),
+                updated_by uuid,
+                CONSTRAINT pk_distribution_center PRIMARY KEY (id),
+                CONSTRAINT uq_distribution_center_name UNIQUE (name),
+                CONSTRAINT ck_distribution_center_lat CHECK (lat BETWEEN -5.02 AND 1.46),
+                CONSTRAINT ck_distribution_center_lon CHECK (lon BETWEEN -81.1 AND -75.18),
+                CONSTRAINT fk_distribution_center_created_by FOREIGN KEY (created_by) REFERENCES app_user (id),
+                CONSTRAINT fk_distribution_center_updated_by FOREIGN KEY (updated_by) REFERENCES app_user (id)
+              );
+      rollback:
+        - sql:
+            sql: DROP TABLE distribution_center;
+
+  - changeSet:
+      id: 016-02-delivery-window-template
+      author: miguel
+      comment: P20. Franja horaria reutilizable ("manana 08:00-12:00"). Sin fecha ni cruce de medianoche.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE delivery_window_template (
+                id uuid NOT NULL DEFAULT gen_random_uuid(),
+                name varchar(120) NOT NULL,
+                start_time time NOT NULL,
+                end_time time NOT NULL,
+                active boolean NOT NULL DEFAULT true,
+                created_at timestamp with time zone NOT NULL DEFAULT now(),
+                created_by uuid,
+                updated_at timestamp with time zone NOT NULL DEFAULT now(),
+                updated_by uuid,
+                CONSTRAINT pk_delivery_window_template PRIMARY KEY (id),
+                CONSTRAINT uq_delivery_window_template_name UNIQUE (name),
+                CONSTRAINT ck_delivery_window_template_horas CHECK (end_time > start_time),
+                CONSTRAINT fk_delivery_window_template_created_by FOREIGN KEY (created_by) REFERENCES app_user (id),
+                CONSTRAINT fk_delivery_window_template_updated_by FOREIGN KEY (updated_by) REFERENCES app_user (id)
+              );
+      rollback:
+        - sql:
+            sql: DROP TABLE delivery_window_template;
