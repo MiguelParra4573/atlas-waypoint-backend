@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -73,7 +74,12 @@ public class GeofenceController {
             @PathVariable UUID id,
             @Valid @RequestBody GeofenceUpdateRequest geofenceUpdateRequest) {
         return geofenceService
-                .editar(id, geofenceUpdateRequest.vertices(), geofenceUpdateRequest.speedLimitKmh())
+                .editar(
+                        id,
+                        geofenceUpdateRequest.name(),
+                        geofenceUpdateRequest.vertices(),
+                        geofenceUpdateRequest.speedLimitKmh(),
+                        geofenceUpdateRequest.fleetWide())
                 .map(
                         geofence -> {
                             GeofenceResponse response =
@@ -100,6 +106,53 @@ public class GeofenceController {
                                             geofence, geofenceService.poligono(geofence));
                             return ResponseEntity.ok(response);
                         });
+    }
+
+    @PostMapping("/geofences/{id}/reactivate")
+    @Operation(
+            summary = "Reactiva una geocerca",
+            description = "Vuelve a activar una geocerca desactivada. Es idempotente.")
+    @ApiResponse(responseCode = "200", description = "Geocerca reactivada con éxito")
+    @ApiResponse(responseCode = "404", description = "Geocerca no encontrada")
+    public Mono<ResponseEntity<GeofenceResponse>> reactivar(@PathVariable UUID id) {
+        return geofenceService
+                .reactivar(id)
+                .map(
+                        geofence ->
+                                ResponseEntity.ok(
+                                        GeofenceResponse.desde(
+                                                geofence, geofenceService.poligono(geofence))));
+    }
+
+    @GetMapping("/geofences/{id}/vehicles")
+    @Operation(
+            summary = "Lista los vehículos de una geocerca",
+            description =
+                    "Vehículos con la geocerca asignada, por placa y paginados. Una geocerca"
+                            + " global no lista a nadie: aplica a toda la flota.")
+    @ApiResponse(responseCode = "200", description = "Página de vehículos asignados")
+    @ApiResponse(responseCode = "404", description = "Geocerca no encontrada")
+    public Mono<ResponseEntity<VehiclePageResponse>> vehiculos(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return geofenceService
+                .vehiculosAsignados(id, new PageParams(page, size))
+                .map(VehiclePageResponse::desde)
+                .map(ResponseEntity::ok);
+    }
+
+    @DeleteMapping("/vehicles/{vehicleId}/geofences/{geofenceId}")
+    @Operation(
+            summary = "Quita una geocerca de un vehículo",
+            description = "Desasigna la geocerca del vehículo. Es idempotente.")
+    @ApiResponse(responseCode = "204", description = "Geocerca desasignada (o ya no estaba)")
+    @ApiResponse(responseCode = "404", description = "Vehículo o geocerca no encontrados")
+    public Mono<ResponseEntity<Void>> desasignar(
+            @PathVariable UUID vehicleId, @PathVariable UUID geofenceId) {
+        return geofenceService
+                .desasignar(vehicleId, geofenceId)
+                .then(Mono.just(ResponseEntity.noContent().build()));
     }
 
     @PutMapping("/vehicles/{vehicleId}/geofences/{geofenceId}")

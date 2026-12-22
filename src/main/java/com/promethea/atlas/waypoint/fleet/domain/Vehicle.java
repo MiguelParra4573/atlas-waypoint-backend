@@ -65,6 +65,12 @@ public final class Vehicle {
         return new Vehicle(this.id, this.plate, type, capacityKg, this.status, this.auditoria);
     }
 
+    /** Copia con otra placa; el resto, incluido el estado, no cambia. */
+    public Vehicle conPlaca(String nuevaPlaca) {
+        return new Vehicle(
+                this.id, nuevaPlaca, this.type, this.capacityKg, this.status, this.auditoria);
+    }
+
     public Vehicle cambiarEstado(VehicleStatus destino) {
         if (destino == this.status) {
             return this;

@@ -1,0 +1,67 @@
+# P19: catalogo de tipos de vehiculo. vehicle.type pasa de texto libre a FK. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 014-01-vehicle-type
+      author: miguel
+      comment: P19. Catalogo cerrado de tipos. Se siembra con los valores distintos que ya hay en vehicle.type (a mayusculas, sin tildes, solo A-Z0-9_) mas VAN, TRUCK, MOTORCYCLE y CAR; luego vehicle.type es FK a vehicle_type.code y los vehiculos conservan su tipo.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE vehicle_type (
+                code varchar(20) NOT NULL,
+                name varchar(120) NOT NULL,
+                active boolean NOT NULL DEFAULT true,
+                created_at timestamp with time zone NOT NULL DEFAULT now(),
+                created_by uuid,
+                updated_at timestamp with time zone,
+                updated_by uuid,
+                CONSTRAINT pk_vehicle_type PRIMARY KEY (code),
+                CONSTRAINT uk_vehicle_type_name UNIQUE (name),
+                CONSTRAINT ck_vehicle_type_code CHECK (code ~ '^[A-Z0-9_]{2,20}$'),
+                CONSTRAINT ck_vehicle_type_name CHECK (length(btrim(name)) BETWEEN 1 AND 120)
+              );
+
+              INSERT INTO vehicle_type (code, name) VALUES
+                ('VAN', 'Furgoneta'),
+                ('TRUCK', 'Camión'),
+                ('MOTORCYCLE', 'Motocicleta'),
+                ('CAR', 'Automóvil');
+
+              -- Valores existentes normalizados; el nombre es el codigo en capitalizado, con el codigo entre
+              -- parentesis si chocara con el nombre de un tipo sembrado de otro codigo.
+              INSERT INTO vehicle_type (code, name)
+              SELECT n.code,
+                     CASE WHEN EXISTS (SELECT 1 FROM vehicle_type t WHERE t.name = initcap(replace(n.code, '_', ' ')))
+                          THEN initcap(replace(n.code, '_', ' ')) || ' (' || n.code || ')'
+                          ELSE initcap(replace(n.code, '_', ' '))
+                     END
+              FROM (
+                SELECT DISTINCT
+                  CASE WHEN length(c) < 2 THEN 'OTRO' ELSE c END AS code
+                FROM (
+                  SELECT left(btrim(regexp_replace(
+                           translate(upper(btrim(type)), 'ÁÉÍÓÚÜÑ', 'AEIOUUN'),
+                           '[^A-Z0-9]+', '_', 'g'), '_'), 20) AS c
+                  FROM vehicle
+                ) x
+              ) n
+              ON CONFLICT (code) DO NOTHING;
+
+              UPDATE vehicle SET type = CASE WHEN length(c.code) < 2 THEN 'OTRO' ELSE c.code END
+              FROM (
+                SELECT id, left(btrim(regexp_replace(
+                         translate(upper(btrim(type)), 'ÁÉÍÓÚÜÑ', 'AEIOUUN'),
+                         '[^A-Z0-9]+', '_', 'g'), '_'), 20) AS code
+                FROM vehicle
+              ) c
+              WHERE vehicle.id = c.id;
+
+              ALTER TABLE vehicle
+                ADD CONSTRAINT fk_vehicle_type FOREIGN KEY (type) REFERENCES vehicle_type (code);
+              CREATE INDEX ix_vehicle_type ON vehicle (type);
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE vehicle DROP CONSTRAINT fk_vehicle_type;
+              DROP INDEX ix_vehicle_type;
+              DROP TABLE vehicle_type;

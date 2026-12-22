@@ -1,11 +1,22 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.common.validacion.Placa;
+import com.promethea.atlas.waypoint.common.validacion.Placas;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
+/** Alta de vehículo. La placa se normaliza (recorte y mayúsculas) antes de validarse. */
 public record VehicleRequest(
-        @NotBlank @Size(max = 20) String plate,
-        @NotBlank @Size(max = 30) String type,
-        @Nullable @PositiveOrZero Integer capacityKg) {}
+        @NotBlank @Placa String plate,
+        @NotBlank @Size(max = 20) String type,
+        @Nullable @Positive @Max(100000) Integer capacityKg) {
+
+    public VehicleRequest {
+        plate = Placas.normalizarONulo(plate);
+        type = type == null ? null : type.strip().toUpperCase(Locale.ROOT);
+    }
+}
