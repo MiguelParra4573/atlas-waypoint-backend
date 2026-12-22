@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,8 +23,8 @@ class SpeedingRuleTests {
             new PosicionEvaluada(
                     vehicleId, OffsetDateTime.parse("2026-12-15T10:00:00Z"), -12.05, -77.04, 100d);
 
-    private static AlertasProperties propiedades(Integer limiteGlobal) {
-        return new AlertasProperties(3, null, limiteGlobal, Map.of(), "alerts.events");
+    private static ReglasDeAlerta propiedades(Integer limiteGlobal) {
+        return ReglasDePrueba.con(ReglasDePrueba.speeding(3, limiteGlobal));
     }
 
     @BeforeEach
@@ -94,7 +93,7 @@ class SpeedingRuleTests {
 
     @Test
     void sinNConfiguradoNoSeEvalua() {
-        var sinN = new AlertasProperties(null, null, 80, Map.of(), "alerts.events");
+        var sinN = ReglasDePrueba.con(ReglasDePrueba.speeding(null, 80));
 
         StepVerifier.create(new SpeedingRule(zonas, ventanas, sinN).evaluar(posicion))
                 .verifyComplete();

@@ -15,13 +15,13 @@ public class LongStopRule implements AlertRule {
 
     private final EntregasVigiladas entregas;
     private final EstadoDeVentanas ventanas;
-    private final AlertasProperties propiedades;
+    private final ReglasDeAlerta reglas;
 
     public LongStopRule(
-            EntregasVigiladas entregas, EstadoDeVentanas ventanas, AlertasProperties propiedades) {
+            EntregasVigiladas entregas, EstadoDeVentanas ventanas, ReglasDeAlerta reglas) {
         this.entregas = entregas;
         this.ventanas = ventanas;
-        this.propiedades = propiedades;
+        this.reglas = reglas;
     }
 
     @Override
@@ -37,11 +37,18 @@ public class LongStopRule implements AlertRule {
 
     @Override
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
-        Duration paradaMinima = propiedades.paradaMinima();
-        // G-WPT-034: sin X configurado la regla no se evalúa.
-        if (paradaMinima == null) {
-            return Mono.empty();
-        }
+        return reglas.de(AlertType.LONG_STOP)
+                .flatMap(
+                        regla -> {
+                            Integer segundos = regla.paradaMinimaS();
+                            // G-WPT-034: sin X configurado la regla no se evalúa.
+                            return segundos == null
+                                    ? Mono.<Candidata>empty()
+                                    : evaluar(posicion, Duration.ofSeconds(segundos));
+                        });
+    }
+
+    private Mono<Candidata> evaluar(PosicionEvaluada posicion, Duration paradaMinima) {
         if (!posicion.detenido()) {
             return ventanas.reiniciar(posicion.vehicleId(), AlertType.LONG_STOP)
                     .then(Mono.<Candidata>empty());
