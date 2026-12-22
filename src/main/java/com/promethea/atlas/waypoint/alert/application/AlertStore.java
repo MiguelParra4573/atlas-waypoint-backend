@@ -1,32 +1,29 @@
 package com.promethea.atlas.waypoint.alert.application;
 
-/*
-ESQUELETO · AlertStore
-Qué es     Puerto de salida de P15: lo que el caso de uso necesita de la tabla alert.
-Lo usan    AlertService. Lo implementa AlertStoreAdapter.
-Concepto   Puerto. Una interfaz que dice qué necesita el caso de uso, sin decir que detrás hay
-           Postgres. Igual que UserStore en security.
-Ojo        Sin tipos de Spring Data: nada de Pageable ni de AlertRepository en las firmas.
-Terminaste Compila con las cinco firmas. Al terminar, borra este comentario.
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.common.PageParams;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-1 · buscar
-Firma     Mono<Alert> buscar(UUID id)
-Devuelve  La alerta, o vacío si no existe.
+/** Puerto de salida de P15: lo que el caso de uso necesita de la tabla {@code alert}. */
+public interface AlertStore {
 
-2 · reconocerSiActiva
-Firma     Mono<Boolean> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento)
-Devuelve  true si la alerta estaba ACTIVE y quedó ACKNOWLEDGED; false si no estaba ACTIVE (o no
-          existe). Lo decide la base en un solo UPDATE: así dos operadores a la vez no se pisan.
+    /** La alerta, o vacío si no existe. */
+    Mono<Alert> buscar(UUID id);
 
-3 · abiertas
-Firma     Flux<Alert> abiertas(PageParams pagina)
-Devuelve  Las no RESOLVED, por triggered_at descendente, una página.
+    /**
+     * {@code true} si la alerta estaba {@code ACTIVE} y quedó {@code ACKNOWLEDGED}; {@code false}
+     * si no estaba {@code ACTIVE} o no existe. Lo decide la base en un solo UPDATE.
+     */
+    Mono<Boolean> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento);
 
-4 · contarAbiertas
-Firma     Mono<Long> contarAbiertas()
+    /** Las no resueltas, por {@code triggered_at} descendente, una página. */
+    Flux<Alert> abiertas(PageParams pagina);
 
-5 · historialDe
-Firma     Flux<Alert> historialDe(UUID vehicleId)
-Devuelve  Todas las del vehículo, abiertas y cerradas, por triggered_at descendente.
-*/
-public interface AlertStore {}
+    Mono<Long> contarAbiertas();
+
+    /** Todas las del vehículo, abiertas y cerradas, por {@code triggered_at} descendente. */
+    Flux<Alert> historialDe(UUID vehicleId);
+}

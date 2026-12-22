@@ -1,31 +1,46 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.alert.application.AlertStore;
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.common.PageParams;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · AlertStoreAdapter
-Qué es     Adaptador de AlertStore sobre AlertRepository.
-Declara    `@Component public class AlertStoreAdapter implements AlertStore`
-Orden      Dentro del cuerpo: 1 campo y constructor, 2 los cinco métodos.
-Terminaste AlertStoreAdapterTests pasa entera. Al terminar, borra este comentario.
-Igual a    UserStoreAdapter, en security.
-*/
+/** Adaptador de {@link AlertStore} sobre {@link AlertRepository}. */
 @Component
-public class AlertStoreAdapter {
+public class AlertStoreAdapter implements AlertStore {
 
-    /*
-    1 · Campo y constructor
-    Campos    private final AlertRepository repositorio;
-    */
+    private final AlertRepository repositorio;
 
-    /*
-    2 · Los cinco métodos
-    Hace      buscar: repositorio.findById(id).
-              reconocerSiActiva: repositorio.reconocerSiActiva(id, usuario, momento) y
-                 .map(filas -> filas == 1).
-              abiertas: repositorio.findAbiertas(pagina.size(), pagina.desplazamiento()).
-              contarAbiertas: repositorio.contarAbiertas().
-              historialDe: repositorio.findByVehicleIdOrderByTriggeredAtDesc(vehicleId).
-    Igual a   RefreshTokenStoreAdapter.marcarUsado, que convierte filas afectadas en boolean.
-    */
+    public AlertStoreAdapter(AlertRepository repositorio) {
+        this.repositorio = repositorio;
+    }
+
+    @Override
+    public Mono<Alert> buscar(UUID id) {
+        return repositorio.findById(id);
+    }
+
+    @Override
+    public Mono<Boolean> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento) {
+        return repositorio.reconocerSiActiva(id, usuario, momento).map(filas -> filas == 1);
+    }
+
+    @Override
+    public Flux<Alert> abiertas(PageParams pagina) {
+        return repositorio.findAbiertas(pagina.size(), pagina.desplazamiento());
+    }
+
+    @Override
+    public Mono<Long> contarAbiertas() {
+        return repositorio.contarAbiertas();
+    }
+
+    @Override
+    public Flux<Alert> historialDe(UUID vehicleId) {
+        return repositorio.findByVehicleIdOrderByTriggeredAtDesc(vehicleId);
+    }
 }
