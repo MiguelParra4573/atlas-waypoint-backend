@@ -18,4 +18,14 @@ public interface AlertRule {
      * evaluar por un umbral sin decidir. Un fallo de Redis o de la base sale tal cual.
      */
     Mono<Candidata> evaluar(PosicionEvaluada posicion);
+
+    /**
+     * {@code true} si con esta posición la condición de la regla ya no se cumple y la alerta
+     * abierta de este tipo debe cerrarse (G-WPT-037). Cada regla declara su cese: una lectura bajo
+     * el límite, volver dentro de la geocerca, moverse, o llegar cualquier posición tras la falta
+     * de señal. {@code DELIVERY_DELAYED} no cesa por posición: la cierra la entrega al pasar a
+     * {@code DELIVERED}. Falso también cuando la regla no se puede evaluar: sin dato no se cierra
+     * nada.
+     */
+    Mono<Boolean> cesa(PosicionEvaluada posicion);
 }

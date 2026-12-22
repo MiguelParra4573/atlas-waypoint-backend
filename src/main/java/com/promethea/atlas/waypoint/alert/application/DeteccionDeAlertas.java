@@ -36,26 +36,40 @@ public class DeteccionDeAlertas {
     }
 
     /**
-     * Pasa la posición por todas las reglas, una tras otra, y registra cada candidata.
+     * Pasa la posición por todas las reglas, una tras otra. Si la regla encuentra la condición,
+     * registra la candidata; si no, pregunta si la condición cesó y, de ser así, cierra la alerta
+     * abierta de ese tipo en la misma evaluación (G-WPT-037).
      *
-     * <p>Sin decidir G-WPT-036: {@code NO_SIGNAL} llega con la expiración del TTL en Redis, no con
-     * una posición, y no hay disparador decidido; cuando lo haya, llamará a {@code registrar}.
+     * <p>{@code NO_SIGNAL} no nace aquí sino del barrido periódico ({@link DeteccionDeSinSenal},
+     * G-WPT-036); aquí solo cesa, cuando llega cualquier posición.
      */
     public Mono<Void> evaluar(PosicionEvaluada posicion) {
-        return Flux.fromIterable(reglas)
-                .concatMap(regla -> regla.evaluar(posicion))
-                .concatMap(this::registrar)
-                .then();
+        return Flux.fromIterable(reglas).concatMap(regla -> aplicar(regla, posicion)).then();
+    }
+
+    private Mono<Void> aplicar(AlertRule regla, PosicionEvaluada posicion) {
+        return regla.evaluar(posicion)
+                .flatMap(candidata -> registrar(candidata).thenReturn(Boolean.TRUE))
+                .hasElement()
+                .flatMap(
+                        hubo ->
+                                hubo
+                                        ? Mono.<Void>empty()
+                                        : regla.cesa(posicion)
+                                                .filter(cesa -> cesa)
+                                                .flatMap(
+                                                        cesa ->
+                                                                servicio.resolverAbierta(
+                                                                        posicion.vehicleId(),
+                                                                        regla.tipo())));
     }
 
     /**
      * Si ya hay una alerta abierta del mismo vehículo y tipo, la repite (refresca {@code
-     * lastSeenAt}) sin publicar; si no, crea una nueva.
-     *
-     * <p>Sin decidir G-WPT-037: quién pasa la alerta a {@code RESOLVED} al cesar la condición. Sin
-     * eso, el siguiente episodio se toma como repetición del anterior.
+     * lastSeenAt}) sin publicar; si no, crea una nueva. Solo {@code RESOLVED} libera la
+     * deduplicación (G-WPT-037): la cierra {@link #aplicar} al cesar la condición.
      */
-    private Mono<Void> registrar(Candidata candidata) {
+    Mono<Void> registrar(Candidata candidata) {
         return alertas.buscarAbierta(candidata.vehicleId(), candidata.type())
                 .flatMap(abierta -> alertas.guardar(abierta).thenReturn(Boolean.TRUE))
                 .defaultIfEmpty(Boolean.FALSE)

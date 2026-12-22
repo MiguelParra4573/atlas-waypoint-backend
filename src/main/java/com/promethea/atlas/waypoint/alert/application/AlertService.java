@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertNotActiveException;
 import com.promethea.atlas.waypoint.alert.domain.AlertNotFoundException;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
 import java.time.Clock;
@@ -102,5 +103,29 @@ public class AlertService {
 
     public Flux<Alert> historial(UUID vehicleId) {
         return alertas.historialDe(vehicleId);
+    }
+
+    /**
+     * Cierra la alerta abierta de ese vehículo y tipo porque la condición cesó (G-WPT-037); lo
+     * llama el motor de reglas. Vacío si no había ninguna abierta: cerrar dos veces no cambia nada.
+     * Libera la deduplicación y registra el evento en el outbox, en la misma transacción.
+     */
+    @Transactional
+    public Mono<Void> resolverAbierta(UUID vehicleId, AlertType type) {
+        return alertas.buscarAbierta(vehicleId, type).flatMap(this::cerrar).then();
+    }
+
+    /**
+     * Cierra las alertas abiertas de una entrega: P13 lo llama al pasarla a {@code DELIVERED}
+     * (G-WPT-037). Vacío si no había ninguna abierta. Una transacción por llamada, con un evento
+     * por alerta cerrada.
+     */
+    @Transactional
+    public Mono<Void> resolverPorEntrega(UUID deliveryId) {
+        return alertas.abiertasDeEntrega(deliveryId).concatMap(this::cerrar).then();
+    }
+
+    private Mono<Alert> cerrar(Alert abierta) {
+        return alertas.guardar(abierta.resuelta(OffsetDateTime.now(reloj))).flatMap(this::avisar);
     }
 }

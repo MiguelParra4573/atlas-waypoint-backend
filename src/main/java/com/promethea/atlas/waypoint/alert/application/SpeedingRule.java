@@ -30,6 +30,24 @@ public class SpeedingRule implements AlertRule {
         return AlertType.SPEEDING;
     }
 
+    /** Cesa con una lectura en o bajo el límite; sin velocidad o sin límite no se decide. */
+    @Override
+    public Mono<Boolean> cesa(PosicionEvaluada posicion) {
+        Double velocidad = posicion.speedKmh();
+        if (velocidad == null) {
+            return Mono.just(false);
+        }
+        return zonas.situacion(posicion.vehicleId(), posicion.punto())
+                .map(
+                        situacion -> {
+                            Integer limite = situacion.limiteKmh();
+                            if (limite == null) {
+                                limite = propiedades.limiteGlobalKmh();
+                            }
+                            return limite != null && velocidad <= limite;
+                        });
+    }
+
     @Override
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
         Double velocidad = posicion.speedKmh();

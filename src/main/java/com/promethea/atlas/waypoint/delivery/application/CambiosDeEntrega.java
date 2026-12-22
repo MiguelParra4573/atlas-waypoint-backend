@@ -17,16 +17,22 @@ public class CambiosDeEntrega {
 
     private final DeliveryStore entregas;
     private final DeliveryChangeNotifier notificador;
+    private final AlertasDeEntrega alertas;
 
-    public CambiosDeEntrega(DeliveryStore entregas, DeliveryChangeNotifier notificador) {
+    public CambiosDeEntrega(
+            DeliveryStore entregas, DeliveryChangeNotifier notificador, AlertasDeEntrega alertas) {
         this.entregas = entregas;
         this.notificador = notificador;
+        this.alertas = alertas;
     }
 
     /**
      * Guarda el nuevo estado solo si la entrega sigue en uno de {@code previos} y, únicamente
      * entonces, registra el evento. Devuelve {@code false}, sin evento, si otra transición ganó la
      * carrera y no se escribió nada.
+     *
+     * <p>Al pasar a {@code DELIVERED} cierra además las alertas abiertas de la entrega (G-WPT-037),
+     * dentro de la misma transacción.
      */
     @Transactional
     public Mono<Boolean> transicionar(Delivery nueva, Set<DeliveryStatus> previos) {
@@ -34,7 +40,14 @@ public class CambiosDeEntrega {
                 .flatMap(
                         cambio ->
                                 cambio
-                                        ? notificador.cambio(nueva).thenReturn(Boolean.TRUE)
+                                        ? notificador
+                                                .cambio(nueva)
+                                                .then(Mono.defer(() -> alAterrizar(nueva)))
+                                                .thenReturn(Boolean.TRUE)
                                         : Mono.just(Boolean.FALSE));
+    }
+
+    private Mono<Void> alAterrizar(Delivery nueva) {
+        return nueva.status() == DeliveryStatus.DELIVERED ? alertas.entregada(nueva) : Mono.empty();
     }
 }

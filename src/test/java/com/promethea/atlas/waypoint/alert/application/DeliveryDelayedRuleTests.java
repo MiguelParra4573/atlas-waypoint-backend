@@ -54,4 +54,9 @@ class DeliveryDelayedRuleTests {
 
         StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
     }
+
+    @Test
+    void noCesaPorPosicionLaCierraLaEntrega() {
+        StepVerifier.create(regla.cesa(posicion)).expectNext(false).verifyComplete();
+    }
 }

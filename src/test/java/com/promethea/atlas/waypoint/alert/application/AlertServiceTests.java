@@ -114,6 +114,47 @@ class AlertServiceTests {
     }
 
     @Test
+    void resolverAbiertaDejaLaAlertaResueltaConLaHora() {
+        when(alertas.buscarAbierta(activa.vehicleId(), AlertType.SPEEDING))
+                .thenReturn(Mono.just(activa));
+        when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(service.resolverAbierta(activa.vehicleId(), AlertType.SPEEDING))
+                .verifyComplete();
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
+        assertThat(captor.getValue().resolvedAt()).isEqualTo(ahora);
+        verify(notificador).cambio(captor.getValue());
+    }
+
+    @Test
+    void resolverSinAlertaAbiertaNoGuardaNada() {
+        when(alertas.buscarAbierta(any(), any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.resolverAbierta(UUID.randomUUID(), AlertType.LONG_STOP))
+                .verifyComplete();
+
+        verify(alertas, org.mockito.Mockito.never()).guardar(any());
+    }
+
+    @Test
+    void resolverPorEntregaCierraLasAbiertasDeEsaEntrega() {
+        UUID entrega = UUID.randomUUID();
+        when(alertas.abiertasDeEntrega(entrega))
+                .thenReturn(reactor.core.publisher.Flux.just(activa));
+        when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(service.resolverPorEntrega(entrega)).verifyComplete();
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
+        verify(notificador).cambio(any());
+    }
+
+    @Test
     void reconocerRegistraElEventoConElEstadoNuevo() {
         when(alertas.reconocerSiActiva(any(), any(), any())).thenReturn(Mono.just(true));
         Alert reconocida = activa.reconocida(usuario, ahora);

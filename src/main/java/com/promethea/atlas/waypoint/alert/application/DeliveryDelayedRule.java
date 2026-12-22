@@ -7,8 +7,15 @@ import reactor.core.publisher.Mono;
 
 /**
  * Regla {@code DELIVERY_DELAYED}: la ventana planificada venció y la entrega no está entregada. Es
- * la regla degradada, sin ETA (G-WPT-007). Compara con la hora de la lectura y no con la del reloj,
- * para probarla sin fijar la hora del sistema.
+ * la regla degradada, sin ETA. Compara con la hora de la lectura y no con la del reloj, para
+ * probarla sin fijar la hora del sistema.
+ *
+ * <p>Decisión G-WPT-007 (degradada y explícita): la alerta se crea cuando la hora actual es
+ * posterior al fin de la ventana planificada y la entrega no está {@code DELIVERED}. No hay ETA ni
+ * cálculo de ruta.
+ *
+ * <p>Decisión G-WPT-037: no cesa por posición. La cierra P13 al pasar la entrega a {@code
+ * DELIVERED}, llamando a {@link AlertService#resolverPorEntrega}.
  */
 @Component
 public class DeliveryDelayedRule implements AlertRule {
@@ -25,8 +32,12 @@ public class DeliveryDelayedRule implements AlertRule {
     }
 
     @Override
+    public Mono<Boolean> cesa(PosicionEvaluada posicion) {
+        return Mono.just(false);
+    }
+
+    @Override
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
-        // Sin decidir G-WPT-024: una entrega PENDING cuyo vehículo nunca publica no llega aquí.
         return entregas.activaDe(posicion.vehicleId())
                 .filter(
                         entrega ->

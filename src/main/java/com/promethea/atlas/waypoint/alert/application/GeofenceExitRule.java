@@ -23,6 +23,13 @@ public class GeofenceExitRule implements AlertRule {
         return AlertType.GEOFENCE_EXIT;
     }
 
+    /** Cesa al volver dentro de alguna geocerca, o si el vehículo ya no tiene ninguna. */
+    @Override
+    public Mono<Boolean> cesa(PosicionEvaluada posicion) {
+        return zonas.situacion(posicion.vehicleId(), posicion.punto())
+                .map(situacion -> !situacion.tieneZonas() || situacion.dentro());
+    }
+
     @Override
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
         return zonas.situacion(posicion.vehicleId(), posicion.punto())
