@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.fleet.application.DriverStore;
 import com.promethea.atlas.waypoint.fleet.domain.Driver;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicateDocumentException;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -39,12 +40,17 @@ public class DriverStoreAdapter implements DriverStore {
     }
 
     @Override
-    public Flux<Driver> listar(PageParams pagina) {
-        return driverRepository.findPagina(pagina.size(), pagina.desplazamiento());
+    public Mono<Boolean> existeDocumentoDeOtro(String document, UUID id) {
+        return driverRepository.existsByDocumentAndIdNot(document, id);
     }
 
     @Override
-    public Mono<Long> contar() {
-        return driverRepository.count();
+    public Flux<Driver> listar(PageParams pagina, @Nullable Boolean active) {
+        return driverRepository.findPagina(active, pagina.size(), pagina.desplazamiento());
+    }
+
+    @Override
+    public Mono<Long> contar(@Nullable Boolean active) {
+        return driverRepository.contar(active);
     }
 }

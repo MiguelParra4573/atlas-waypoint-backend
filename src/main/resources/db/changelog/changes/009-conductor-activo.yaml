@@ -1,0 +1,15 @@
+# Baja logica de conductores. No se edita 001-esquema-inicial.yaml.
+databaseChangeLog:
+  - changeSet:
+      id: 009-01-driver-active
+      author: miguel
+      comment: Un conductor dado de baja conserva su historico de asignaciones y alertas, por eso se desactiva y no se borra.
+      changes:
+        - addColumn:
+            tableName: driver
+            columns:
+              - column:
+                  name: active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints: { nullable: false }

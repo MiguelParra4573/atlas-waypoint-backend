@@ -16,10 +16,20 @@ public record Driver(
         @Id @Nullable UUID id,
         String fullName,
         @Nullable String document,
-        @CreatedDate @Nullable OffsetDateTime createdAt) {
+        @CreatedDate @Nullable OffsetDateTime createdAt,
+        boolean active) {
 
     public static Driver nuevo(String fullName, @Nullable String document) {
-        return new Driver(null, fullName, document, null);
+        return new Driver(null, fullName, document, null, true);
+    }
+
+    /** Copia con otro nombre y documento; el estado y la fecha de alta no cambian. */
+    public Driver editado(String nuevoNombre, @Nullable String nuevoDocumento) {
+        return new Driver(id, nuevoNombre, nuevoDocumento, createdAt, active);
+    }
+
+    public Driver conActividad(boolean nuevaActividad) {
+        return new Driver(id, fullName, document, createdAt, nuevaActividad);
     }
 
     public Driver {

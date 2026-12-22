@@ -1,6 +1,8 @@
 package com.promethea.atlas.waypoint.fleet.application;
 
+import com.promethea.atlas.waypoint.fleet.domain.Driver;
 import com.promethea.atlas.waypoint.fleet.domain.DriverAssignment;
+import com.promethea.atlas.waypoint.fleet.domain.DriverInactiveException;
 import com.promethea.atlas.waypoint.fleet.domain.DriverNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.NoActiveAssignmentException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
@@ -39,6 +41,8 @@ public class DriverAssignmentService {
         return driverStore
                 .buscarPorId(driverId)
                 .switchIfEmpty(Mono.error(() -> new DriverNotFoundException(driverId)))
+                .filter(Driver::active)
+                .switchIfEmpty(Mono.error(() -> new DriverInactiveException(driverId)))
                 .flatMap(
                         conductor ->
                                 vehicleStore
