@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.security.infrastructure.web;
 
+import com.promethea.atlas.waypoint.common.auditoria.AuditoriaFilter;
+import com.promethea.atlas.waypoint.common.auditoria.RegistroDeAuditoria;
 import com.promethea.atlas.waypoint.security.application.SecurityProperties;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.util.List;
@@ -37,13 +39,16 @@ public class SecurityConfig {
     public SecurityWebFilterChain cadena(
             ServerHttpSecurity http,
             SecurityProblemHandler problemas,
-            SecurityProperties propiedades) {
+            SecurityProperties propiedades,
+            RegistroDeAuditoria auditoria) {
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(cors -> cors.configurationSource(origenes(propiedades)))
                 .addFilterAfter(
                         new CambioDeClaveObligatorioFilter(problemas),
                         SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(rutas -> reglas(rutas, propiedades))
+                .addFilterAfter(
+                        new AuditoriaFilter(auditoria), SecurityWebFiltersOrder.AUTHORIZATION)
                 .exceptionHandling(
                         errores ->
                                 errores.authenticationEntryPoint(problemas)
