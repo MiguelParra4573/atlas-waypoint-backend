@@ -15,6 +15,7 @@ import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -55,11 +56,14 @@ class DeteccionDeAlertasTests {
     }
 
     private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
-        return new DeteccionDeAlertas(
-                List.of(regla),
-                alertas,
-                servicio,
-                new AlertasProperties(null, null, null, severidades, "alerts.events"));
+        return new DeteccionDeAlertas(List.of(regla), alertas, servicio, reglasCon(severidades));
+    }
+
+    private static ReglasDeAlerta reglasCon(Map<AlertType, AlertSeverity> severidades) {
+        return ReglasDePrueba.con(
+                severidades.entrySet().stream()
+                        .map(e -> ReglasDePrueba.de(e.getKey(), e.getValue(), true))
+                        .toArray(ReglaDeAlerta[]::new));
     }
 
     private DeteccionDeAlertas conSeveridades() {
@@ -132,14 +136,10 @@ class DeteccionDeAlertasTests {
                         List.of(regla, regla),
                         alertas,
                         servicio,
-                        new AlertasProperties(
-                                null,
-                                null,
-                                null,
+                        reglasCon(
                                 Map.of(
                                         AlertType.SPEEDING, AlertSeverity.HIGH,
-                                        AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM),
-                                "alerts.events"));
+                                        AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM)));
 
         StepVerifier.create(deteccion.evaluar(posicion)).verifyComplete();
 
@@ -153,15 +153,44 @@ class DeteccionDeAlertasTests {
     }
 
     @Test
-    void sinSeveridadParaElTipoNoCreaAlerta() {
+    void unTipoDesactivadoNoCreaAlerta() {
         when(regla.evaluar(posicion))
                 .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
         when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+        var desactivada =
+                new DeteccionDeAlertas(
+                        List.of(regla),
+                        alertas,
+                        servicio,
+                        ReglasDePrueba.con(
+                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)));
 
-        StepVerifier.create(deteccion(Map.of()).evaluar(posicion)).verifyComplete();
+        StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
 
         verify(alertas, never()).guardar(any());
         verifyNoInteractions(notificador);
+    }
+
+    @Test
+    void unTipoDesactivadoSigueResolviendoLaAbierta() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+        when(regla.cesa(posicion)).thenReturn(Mono.just(true));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING))
+                .thenReturn(Mono.just(abierta(vehicleId)));
+        when(notificador.cambio(any())).thenReturn(Mono.empty());
+        var desactivada =
+                new DeteccionDeAlertas(
+                        List.of(regla),
+                        alertas,
+                        servicio,
+                        ReglasDePrueba.con(
+                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)));
+
+        StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
     }
 
     @Test

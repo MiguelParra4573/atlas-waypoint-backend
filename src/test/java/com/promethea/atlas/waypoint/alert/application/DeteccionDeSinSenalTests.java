@@ -10,7 +10,6 @@ import com.promethea.atlas.waypoint.alert.application.UltimasSenales.UltimaSenal
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -30,7 +29,7 @@ class DeteccionDeSinSenalTests {
             new DeteccionDeSinSenal(
                     senales,
                     deteccion,
-                    new SinSenalProperties(true, Duration.ofSeconds(30), Duration.ofSeconds(60)),
+                    ReglasDePrueba.con(ReglasDePrueba.sinSenal(60)),
                     Clock.fixed(AHORA, ZoneOffset.UTC));
 
     private final UUID callado = UUID.randomUUID();
