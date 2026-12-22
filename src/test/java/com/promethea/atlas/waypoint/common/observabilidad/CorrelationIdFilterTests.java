@@ -1,57 +1,75 @@
 package com.promethea.atlas.waypoint.common.observabilidad;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
-/*
-ESQUELETO · CorrelationIdFilterTests
-Qué es     Prueba de integración del filtro, por HTTP y con la aplicación completa.
-Corre con  `./mvnw verify`, con Podman encendido.
-Terminaste Las cuatro pruebas pasan. Al terminar, borra este comentario.
-Igual a    HealthEndpointTests.java, para las anotaciones de la clase.
-*/
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/** El filtro del correlationId, por HTTP y con la aplicación completa. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "logging.level.org.springframework.security=DEBUG")
+@AutoConfigureWebTestClient
+@ExtendWith(OutputCaptureExtension.class)
 class CorrelationIdFilterTests {
 
-    /*
-    0 · Preparación común
-    Anota     @Import(TestcontainersConfiguration.class),
-              @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT),
-              @AutoConfigureWebTestClient y @ExtendWith(OutputCaptureExtension.class).
-    Campos    @Autowired WebTestClient client.
-    Pista     GET /actuator/health es público y sirve de ruta para todas.
-    */
+    private static final String RUTA = "/actuator/health";
 
-    /*
-    1 · siNoLlegaGeneraUno   (criterio 4)
-    Comprueba La respuesta trae la cabecera X-Correlation-Id y CorrelationId.esValido(ella).
-    */
-    @Test
-    void siNoLlegaGeneraUno() {}
+    @Autowired WebTestClient client;
 
-    /*
-    2 · respetaElQueLlega   (criterio 4)
-    Ejecuta   .header(CorrelationId.CABECERA_HTTP, "pedido-42").
-    Comprueba La respuesta devuelve "pedido-42".
-    */
     @Test
-    void respetaElQueLlega() {}
+    void siNoLlegaGeneraUno() {
+        String id =
+                client.get()
+                        .uri(RUTA)
+                        .exchange()
+                        .expectHeader()
+                        .exists(CorrelationId.CABECERA_HTTP)
+                        .returnResult(String.class)
+                        .getResponseHeaders()
+                        .getFirst(CorrelationId.CABECERA_HTTP);
 
-    /*
-    3 · unIdInvalidoSeReemplaza
-    Ejecuta   Manda "a b c".
-    Comprueba La respuesta trae otro id, distinto y válido.
-    */
-    @Test
-    void unIdInvalidoSeReemplaza() {}
+        assertThat(CorrelationId.esValido(id)).isTrue();
+    }
 
-    /*
-    4 · elIdApareceEnElLog   (criterio 4, regla 4)
-    Prepara   El parámetro CapturedOutput salida en el método de prueba.
-    Ejecuta   GET /no-existe con la cabecera "rastro-7" y token: responde 403 y la cadena de
-              seguridad escribe en el log.
-    Comprueba salida.getOut() contiene "[rastro-7]".
-    Ojo       Si la cadena no escribe nada con nivel INFO, agrega un log de prueba con
-              logging.level.org.springframework.security=DEBUG en @SpringBootTest(properties).
-    */
     @Test
-    void elIdApareceEnElLog() {}
+    void respetaElQueLlega() {
+        client.get()
+                .uri(RUTA)
+                .header(CorrelationId.CABECERA_HTTP, "pedido-42")
+                .exchange()
+                .expectHeader()
+                .valueEquals(CorrelationId.CABECERA_HTTP, "pedido-42");
+    }
+
+    @Test
+    void unIdInvalidoSeReemplaza() {
+        String id =
+                client.get()
+                        .uri(RUTA)
+                        .header(CorrelationId.CABECERA_HTTP, "a b c")
+                        .exchange()
+                        .returnResult(String.class)
+                        .getResponseHeaders()
+                        .getFirst(CorrelationId.CABECERA_HTTP);
+
+        assertThat(id).isNotEqualTo("a b c");
+        assertThat(CorrelationId.esValido(id)).isTrue();
+    }
+
+    @Test
+    void elIdApareceEnElLog(CapturedOutput salida) {
+        client.get().uri("/no-existe").header(CorrelationId.CABECERA_HTTP, "rastro-7").exchange();
+
+        assertThat(salida.getOut()).contains("[rastro-7]");
+    }
 }
