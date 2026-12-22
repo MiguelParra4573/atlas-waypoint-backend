@@ -1,34 +1,52 @@
 package com.promethea.atlas.waypoint.kpi.infrastructure.rest;
 
-/*
-ESQUELETO · KpiController
-Qué es     Controlador REST de P16: traduce GET /kpis a KpiService.
-Lo usan    Las tarjetas del dashboard, en el frontend (Fase 5).
-Declara    `@RestController @RequestMapping("/kpis") public class KpiController`
-Rutas      GET /kpis?desde=...&hasta=...  200 KpisResponse; 401 sin token; 403 sin VER_OPERACION;
-                                          422 si el rango termina antes de empezar
-Orden      Dentro del cuerpo: 1 campo y constructor, 2 consultar.
-Terminaste KpiControllerTests pasa entera. Al terminar, borra este comentario.
-Ojo        La ruta necesita su regla en SecurityConfig y su fila en AuthorizationMatrixTests: sin
-           ellas, denyAll la deja en 403 y ningunaRutaQuedaFueraDeLaMatriz falla.
-*/
+import com.promethea.atlas.waypoint.kpi.application.KpiService;
+import com.promethea.atlas.waypoint.kpi.domain.RangoDeKpis;
+import com.promethea.atlas.waypoint.kpi.domain.RangoInvalidoException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.time.OffsetDateTime;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+
+/** Controlador REST de P16: traduce {@code GET /kpis} a {@link KpiService}. */
+@RestController
+@RequestMapping("/kpis")
 public class KpiController {
 
-    /*
-    1 · Campo y constructor
-    Campos    private final KpiService service;
-    */
+    private final KpiService service;
 
-    /*
-    2 · consultar
-    Firma     @GetMapping public Mono<KpisResponse> consultar(
-                  @RequestParam OffsetDateTime desde, @RequestParam OffsetDateTime hasta)
-    Hace      new RangoDeKpis(desde, hasta), service.consultar(rango) y .map(KpisResponse::desde).
-    Sin decidir G-WPT-043: el rango por defecto, para que el dashboard pida GET /kpis sin
-              parámetros (la propuesta es el día operativo). Hasta decidirlo, los dos son
-              obligatorios.
-    Ojo       Un rango al revés lanza IllegalArgumentException en RangoDeKpis: conviértela en 422
-              con una BusinessRuleException, como las del resto de la API; si no, sale 500.
-    Pista     Con @Operation y un @ApiResponse por código, como UserController.
-    */
+    public KpiController(KpiService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    @Operation(
+            summary = "KPIs de la flota en un rango",
+            description =
+                    "Entregas a tiempo, km recorridos, tiempo detenido y utilización de la flota,"
+                            + " calculados sobre el mismo rango [desde, hasta). El resultado puede"
+                            + " venir de una caché de 30 s.")
+    @ApiResponse(responseCode = "200", description = "OK")
+    @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
+    @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")
+    @ApiResponse(responseCode = "422", description = "El rango termina antes de empezar")
+    public Mono<KpisResponse> consultar(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+                    OffsetDateTime hasta) {
+        // Sin decidir G-WPT-043: rango por defecto y largo máximo; por ahora los dos son
+        // obligatorios.
+        RangoDeKpis rango;
+        try {
+            rango = new RangoDeKpis(desde, hasta);
+        } catch (IllegalArgumentException e) {
+            throw new RangoInvalidoException(e.getMessage());
+        }
+        return service.consultar(rango).map(KpisResponse::desde);
+    }
 }

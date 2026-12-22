@@ -81,15 +81,9 @@ public class SecurityConfig {
                         "/vehicles/{id}/deliveries",
                         "/deliveries/pending",
                         "/geofences",
-                        "/locations")
+                        "/locations",
+                        "/kpis")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
-                /*
-                ESQUELETO · regla de GET /kpis   (P16)
-                Hace      Agrega "/kpis" a la lista de rutas GET de arriba, las que piden
-                          VER_OPERACION: los tres roles ven los KPIs. Al terminar, borra este
-                          comentario.
-                Ojo       Sin esta regla, denyAll responde 403 a todos.
-                */
                 .pathMatchers(HttpMethod.PUT, "/vehicles/{id}/geofences/{geofenceId}")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers("/geofences/**", "/locations/**")

@@ -84,11 +84,7 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/geofences/{id}/deactivate", GESTIONAR_GEOCERCAS),
                 new Regla(PUT, "/vehicles/{vehicleId}/geofences/{geofenceId}", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/geofences", VER_OPERACION),
-                /*
-                ESQUELETO · fila de GET /kpis   (P16)
-                Hace      new Regla(GET, "/kpis", VER_OPERACION), cuando exista KpiController.
-                          Al terminar, borra este comentario.
-                */
+                new Regla(GET, "/kpis", VER_OPERACION),
                 new Regla(POST, "/locations", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/locations", VER_OPERACION),
                 new Regla(POST, "/locations/{id}/deactivate", GESTIONAR_GEOCERCAS),

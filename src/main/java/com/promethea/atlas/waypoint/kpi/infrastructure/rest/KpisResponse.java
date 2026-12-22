@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.kpi.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.kpi.domain.Kpis;
 import java.time.OffsetDateTime;
 
 /**
@@ -23,18 +24,18 @@ public record KpisResponse(
         long vehiculosOperativos,
         OffsetDateTime calculadoEn) {
 
-    /*
-    ESQUELETO · KpisResponse
-    Qué es     DTO de respuesta. Ya están los componentes.
-    Orden      1 desde.
-    Terminaste KpiControllerTests pasa entera. Al terminar, borra este comentario.
-
-    1 · desde
-    Firma     public static KpisResponse desde(Kpis kpis)
-    Tipo      Fábrica estática: KpisResponse.desde(kpis).
-    Hace      Copia cada valor: el rango, entregas().porcentaje() y entregas().cerradas(),
-              kmRecorridos, tiempoDetenido().toMinutes(), utilizacion().porcentaje(), enUso(),
-              operativos() y calculadoEn.
-    Igual a   AccessTokenResponse.desde, en security.
-    */
+    /** Copia cada valor de los {@link Kpis}; la duración sale en minutos enteros. */
+    public static KpisResponse desde(Kpis kpis) {
+        return new KpisResponse(
+                kpis.rango().desde(),
+                kpis.rango().hasta(),
+                kpis.entregas().porcentaje(),
+                kpis.entregas().cerradas(),
+                kpis.kmRecorridos(),
+                kpis.tiempoDetenido().toMinutes(),
+                kpis.utilizacion().porcentaje(),
+                kpis.utilizacion().enUso(),
+                kpis.utilizacion().operativos(),
+                kpis.calculadoEn());
+    }
 }
