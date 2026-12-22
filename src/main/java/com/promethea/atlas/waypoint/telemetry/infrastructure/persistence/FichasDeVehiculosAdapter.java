@@ -1,39 +1,76 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.telemetry.application.ConductorActual;
+import com.promethea.atlas.waypoint.telemetry.application.EntregaActual;
+import com.promethea.atlas.waypoint.telemetry.application.FichaDeVehiculo;
+import com.promethea.atlas.waypoint.telemetry.application.FichasDeVehiculos;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · FichasDeVehiculosAdapter
-Qué es     Adaptador de FichasDeVehiculos: una consulta que junta vehicle, su entrega activa y su
-           conductor actual.
-Declara    `@Component public class FichasDeVehiculosAdapter implements FichasDeVehiculos`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 buscar.
-Terminaste FichasDeVehiculosAdapterTests pasa entera. Al terminar, borra este comentario.
-Igual a    FlotaConocidaAdapter, en este paquete: SQL directo con DatabaseClient.
-*/
+/**
+ * Una consulta que junta {@code vehicle} con su entrega activa y su conductor actual. Los dos
+ * {@code LEFT JOIN} evitan que un vehículo sin entrega o sin conductor desaparezca (criterio 6).
+ */
 @Component
-public class FichasDeVehiculosAdapter {
+public class FichasDeVehiculosAdapter implements FichasDeVehiculos {
 
-    /*
-    1 · Campos y constructor
-    Campos    private final DatabaseClient db;
-    */
+    private final DatabaseClient db;
 
-    /*
-    2 · buscar
-    Firma     @Override public Mono<FichaDeVehiculo> buscar(UUID vehicleId)
-    Hace      1. Un SELECT de vehicle v con dos LEFT JOIN, para que falte una sin perder la fila:
-                 - delivery d ON d.vehicle_id = v.id AND d.status IN ('PENDING', 'IN_TRANSIT',
-                   'DELAYED'); son los estados activos de findActivasPorVehiculo.
-                 - driver_assignment a ON a.vehicle_id = v.id AND a.ended_at IS NULL, y driver r
-                   ON r.id = a.driver_id.
-                 WHERE v.id = :id, ORDER BY d.planned_start y LIMIT 1, por si hay varias activas.
-              2. .map de la fila: EntregaActual solo si d.id no es nulo, y ConductorActual solo si
-                 r.id no es nulo. Arma la FichaDeVehiculo.
-              3. .one(): vacío si el vehículo no existe.
-    Pista     Con alias en el SELECT (d.id AS delivery_id) se lee fila.get("delivery_id",
-              UUID.class), que devuelve null si el LEFT JOIN no encontró nada.
-    Ojo       Con JOIN en vez de LEFT JOIN, un vehículo sin entrega desaparece y responde 404, cuando
-              el criterio 6 pide 200 con los campos vacíos.
-    */
+    public FichasDeVehiculosAdapter(DatabaseClient db) {
+        this.db = db;
+    }
+
+    @Override
+    public Mono<FichaDeVehiculo> buscar(UUID vehicleId) {
+        return db.sql(
+                        """
+                        SELECT v.id, v.plate, v.type, v.capacity_kg, v.status,
+                               d.id AS delivery_id, d.status AS delivery_status,
+                               d.planned_start, d.planned_end,
+                               r.id AS driver_id, r.full_name, a.started_at AS driver_since
+                        FROM vehicle v
+                        LEFT JOIN delivery d ON d.vehicle_id = v.id
+                            AND d.status IN ('PENDING', 'IN_TRANSIT', 'DELAYED')
+                        LEFT JOIN driver_assignment a ON a.vehicle_id = v.id AND a.ended_at IS NULL
+                        LEFT JOIN driver r ON r.id = a.driver_id
+                        WHERE v.id = :id
+                        ORDER BY d.planned_start
+                        LIMIT 1
+                        """)
+                .bind("id", vehicleId)
+                .map(
+                        fila -> {
+                            UUID deliveryId = fila.get("delivery_id", UUID.class);
+                            EntregaActual entrega =
+                                    deliveryId == null
+                                            ? null
+                                            : new EntregaActual(
+                                                    deliveryId,
+                                                    fila.get("delivery_status", String.class),
+                                                    fila.get("planned_start", OffsetDateTime.class),
+                                                    fila.get("planned_end", OffsetDateTime.class));
+                            Integer capacidad = fila.get("capacity_kg", Integer.class);
+                            UUID driverId = fila.get("driver_id", UUID.class);
+                            ConductorActual conductor =
+                                    driverId == null
+                                            ? null
+                                            : new ConductorActual(
+                                                    driverId,
+                                                    fila.get("full_name", String.class),
+                                                    fila.get("driver_since", OffsetDateTime.class));
+                            return new FichaDeVehiculo(
+                                    fila.get("id", UUID.class),
+                                    fila.get("plate", String.class),
+                                    fila.get("type", String.class),
+                                    capacidad == null ? null : BigDecimal.valueOf(capacidad),
+                                    fila.get("status", String.class),
+                                    entrega,
+                                    conductor);
+                        })
+                .one();
+    }
 }
