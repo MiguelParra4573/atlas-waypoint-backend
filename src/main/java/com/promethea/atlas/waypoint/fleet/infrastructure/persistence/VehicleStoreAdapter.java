@@ -65,6 +65,11 @@ public class VehicleStoreAdapter implements VehicleStore {
     }
 
     @Override
+    public Mono<Boolean> existenNoRetiradosDeTipo(String code) {
+        return vehicleRepository.existsByTypeAndStatusNot(code, VehicleStatus.DECOMMISSIONED);
+    }
+
+    @Override
     public Flux<Vehicle> listarAsignadosAGeocerca(UUID geofenceId, PageParams pagina) {
         return vehicleRepository
                 .findAsignadosAGeocerca(geofenceId, pagina.size(), pagina.desplazamiento())
