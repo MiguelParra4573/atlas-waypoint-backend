@@ -1,5 +1,8 @@
 package com.promethea.atlas.waypoint.security.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.common.ratelimit.IpDelCliente;
+import com.promethea.atlas.waypoint.common.ratelimit.LimitadorDeTasa;
+import com.promethea.atlas.waypoint.common.ratelimit.RateLimitProperties;
 import com.promethea.atlas.waypoint.security.application.AuthService;
 import com.promethea.atlas.waypoint.security.application.SecurityProperties;
 import com.promethea.atlas.waypoint.security.application.SessionTokens;
@@ -8,12 +11,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -32,9 +37,21 @@ public class AuthController {
     private final AuthService service;
     private final SecurityProperties propiedades;
 
-    public AuthController(AuthService service, SecurityProperties propiedades) {
+    private final LimitadorDeTasa limitador;
+    private final IpDelCliente ips;
+    private final RateLimitProperties limites;
+
+    public AuthController(
+            AuthService service,
+            SecurityProperties propiedades,
+            LimitadorDeTasa limitador,
+            IpDelCliente ips,
+            RateLimitProperties limites) {
         this.service = service;
         this.propiedades = propiedades;
+        this.limitador = limitador;
+        this.ips = ips;
+        this.limites = limites;
     }
 
     private ResponseCookie cookie(String valor, Duration duracion) {
@@ -62,9 +79,20 @@ public class AuthController {
     @ApiResponse(responseCode = "200", description = "Inicio de sesión exitoso")
     @ApiResponse(responseCode = "401", description = "Credenciales inválidas")
     @ApiResponse(responseCode = "422", description = "Datos de entrada inválidos")
+    @ApiResponse(
+            responseCode = "429",
+            description = "Demasiados intentos por IP o por correo: code RATE_LIMITED, Retry-After")
     public Mono<ResponseEntity<AccessTokenResponse>> login(
-            @Valid @RequestBody LoginRequest loginRequest) {
-        return service.iniciarSesion(loginRequest.email(), loginRequest.password())
+            @Valid @RequestBody LoginRequest loginRequest, ServerHttpRequest peticion) {
+        String correo = loginRequest.email().trim().toLowerCase(Locale.ROOT);
+        return limitador
+                .exigir("login:ip:" + ips.de(peticion), limites.loginPorIp())
+                .then(limitador.exigir("login:correo:" + correo, limites.loginPorCorreo()))
+                .then(
+                        Mono.defer(
+                                () ->
+                                        service.iniciarSesion(
+                                                loginRequest.email(), loginRequest.password())))
                 .map(this::conCookies);
     }
 

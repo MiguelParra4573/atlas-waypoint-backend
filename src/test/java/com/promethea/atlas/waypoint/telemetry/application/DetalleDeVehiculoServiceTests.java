@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class DetalleDeVehiculoServiceTests {
 
     @BeforeEach
     void preparar() {
-        DetalleProperties propiedades = new DetalleProperties(Duration.ofHours(2), null, null);
+        DetalleProperties propiedades = new DetalleProperties(Duration.ofHours(2), null, null, 5);
         Clock reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
         service = new DetalleDeVehiculoService(fichas, posiciones, alertas, propiedades, reloj);
         when(fichas.buscar(id)).thenReturn(Mono.just(ficha));
@@ -133,5 +134,48 @@ class DetalleDeVehiculoServiceTests {
         when(alertas.delVehiculo(id)).thenReturn(Flux.just(a, b));
 
         StepVerifier.create(service.alertas(id)).expectNext(a, b).verifyComplete();
+    }
+
+    @Test
+    void conMasPuntosQueElTopeLosReduceYLoAvisa() {
+        var propiedades = new DetalleProperties(Duration.ofHours(2), Duration.ofHours(24), 10, 5);
+        var reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
+        var conTope = new DetalleDeVehiculoService(fichas, posiciones, alertas, propiedades, reloj);
+        List<Position> recta = new java.util.ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            recta.add(
+                    Position.deTelemetria(
+                            id,
+                            AHORA.minusSeconds(100 - i),
+                            new BigDecimal("4.0")
+                                    .add(new BigDecimal("0.0001").multiply(BigDecimal.valueOf(i))),
+                            new BigDecimal("-74.0"),
+                            null,
+                            null));
+        }
+        when(posiciones.recorrido(any(), any(), anyInt())).thenReturn(Flux.fromIterable(recta));
+
+        StepVerifier.create(conTope.recorrido(id, null, null))
+                .assertNext(
+                        r -> {
+                            assertThat(r.reducido()).isTrue();
+                            assertThat(r.puntosOriginales()).isEqualTo(100);
+                            assertThat(r.puntos())
+                                    .containsExactly(recta.getFirst(), recta.getLast());
+                        })
+                .verifyComplete();
+    }
+
+    @Test
+    void sinSuperarElTopeNoReduce() {
+        when(posiciones.recorrido(any(), any(), anyInt())).thenReturn(Flux.just(posicion()));
+
+        StepVerifier.create(service.recorrido(id, null, null))
+                .assertNext(
+                        r -> {
+                            assertThat(r.reducido()).isFalse();
+                            assertThat(r.puntosOriginales()).isEqualTo(1);
+                        })
+                .verifyComplete();
     }
 }
