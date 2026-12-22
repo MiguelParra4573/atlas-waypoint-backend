@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.delivery.application.DeliveryStore;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -47,10 +48,8 @@ public class DeliveryStoreAdapter implements DeliveryStore {
         return entregas.findActivasPorVehiculo(vehicleId);
     }
 
-    /*
-    ESQUELETO · vencidasSinEntregar   (P13)
-    Firma     @Override public Flux<Delivery> vencidasSinEntregar(OffsetDateTime momento)
-    Hace      Delega en entregas.findVencidasSinEntregar(momento), que ya existe.
-    Terminaste Compila. Al terminar, borra este comentario.
-    */
+    @Override
+    public Flux<Delivery> vencidasSinEntregar(OffsetDateTime momento) {
+        return entregas.findVencidasSinEntregar(momento);
+    }
 }
