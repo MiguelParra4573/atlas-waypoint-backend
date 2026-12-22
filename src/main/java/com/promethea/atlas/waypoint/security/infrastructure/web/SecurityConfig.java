@@ -93,6 +93,11 @@ public class SecurityConfig {
                         "/locations",
                         "/kpis")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers(HttpMethod.GET, "/distribution-centers", "/delivery-window-templates")
+                .hasAnyAuthority(
+                        Permission.VER_OPERACION.name(), Permission.GESTIONAR_ENTREGAS.name())
+                .pathMatchers("/distribution-centers/**", "/delivery-window-templates/**")
+                .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/alert-rules", "/alert-rules/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ALERTAS.name())
                 .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
