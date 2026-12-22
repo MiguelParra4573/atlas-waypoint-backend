@@ -1,6 +1,8 @@
 package com.promethea.atlas.waypoint.telemetry.domain;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
+import org.jspecify.annotations.Nullable;
 
 /**
  * El rango efectivo del recorrido (etapa 3 de P12): el que pidió el usuario o las últimas 2 horas.
@@ -8,26 +10,25 @@ import java.time.OffsetDateTime;
  */
 public record RangoDeRecorrido(OffsetDateTime desde, OffsetDateTime hasta) {
 
-    /*
-    ESQUELETO · RangoDeRecorrido
-    Qué es     Record de dominio. Ya están los componentes.
-    Orden      1 resolver.
-    Terminaste RangoDeRecorridoTests pasa entera. Al terminar, borra este comentario.
-
-    1 · resolver
-    Firma     public static RangoDeRecorrido resolver(@Nullable OffsetDateTime desde,
-                  @Nullable OffsetDateTime hasta, OffsetDateTime ahora, Duration porDefecto,
-                  @Nullable Duration maximo)
-    Tipo      Fábrica estática: RangoDeRecorrido.resolver(...).
-    Hace      1. Si los dos son nulos: new RangoDeRecorrido(ahora.minus(porDefecto), ahora).
-              2. Si falta uno solo: hasta nulo es ahora; desde nulo es hasta.minus(porDefecto).
-              3. Si hasta no es posterior a desde: RangoInvalidoException("hasta debe ser
-                 posterior a desde").
-              4. Si maximo no es nulo y Duration.between(desde, hasta) lo supera:
-                 RangoInvalidoException("Reduce el rango: el máximo es " + maximo).
-              5. Devuelve el rango.
-    Sin decidir G-WPT-041: el máximo no tiene valor. Llega nulo y el paso 4 no corre; cuando se
-              decida, es una propiedad y este método no cambia.
-    Pista     Duration.between(desde, hasta).compareTo(maximo) > 0 dice si se pasa.
-    */
+    /**
+     * Resuelve el rango: completa el extremo que falta con {@code ahora} y {@code porDefecto},
+     * rechaza el rango invertido y, si hay {@code maximo} (G-WPT-041 sin decidir: llega nulo), el
+     * que lo supera.
+     */
+    public static RangoDeRecorrido resolver(
+            @Nullable OffsetDateTime desde,
+            @Nullable OffsetDateTime hasta,
+            OffsetDateTime ahora,
+            Duration porDefecto,
+            @Nullable Duration maximo) {
+        OffsetDateTime fin = hasta != null ? hasta : ahora;
+        OffsetDateTime inicio = desde != null ? desde : fin.minus(porDefecto);
+        if (!fin.isAfter(inicio)) {
+            throw new RangoInvalidoException("hasta debe ser posterior a desde");
+        }
+        if (maximo != null && Duration.between(inicio, fin).compareTo(maximo) > 0) {
+            throw new RangoInvalidoException("Reduce el rango: el máximo es " + maximo);
+        }
+        return new RangoDeRecorrido(inicio, fin);
+    }
 }

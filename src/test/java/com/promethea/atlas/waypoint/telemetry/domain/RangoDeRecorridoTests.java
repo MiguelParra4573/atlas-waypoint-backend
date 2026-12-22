@@ -1,54 +1,63 @@
 package com.promethea.atlas.waypoint.telemetry.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 
-/*
-ESQUELETO · RangoDeRecorridoTests
-Qué es     Prueba unitaria de cómo se resuelve el rango del recorrido, sin Spring.
-Corre con  `./mvnw test -Dtest=RangoDeRecorridoTests`
-Terminaste Las cinco pruebas pasan. Al terminar, borra este comentario.
-Pista      AHORA = OffsetDateTime.parse("2026-12-15T10:00:00Z") y DOS_HORAS = Duration.ofHours(2)
-           como constantes de la clase.
-*/
+/** Cómo se resuelve el rango del recorrido, sin Spring. */
 class RangoDeRecorridoTests {
 
-    /*
-    1 · sinRangoCubreLasUltimasDosHoras   (criterio 4)
-    Ejecuta   resolver(null, null, AHORA, DOS_HORAS, null)
-    Comprueba desde es AHORA menos 2 horas y hasta es AHORA.
-    */
-    @Test
-    void sinRangoCubreLasUltimasDosHoras() {}
+    private static final OffsetDateTime AHORA = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+    private static final Duration DOS_HORAS = Duration.ofHours(2);
 
-    /*
-    2 · conSoloDesdeTerminaAhora
-    Comprueba resolver(AHORA.minusHours(5), null, ...) termina en AHORA.
-    */
     @Test
-    void conSoloDesdeTerminaAhora() {}
+    void sinRangoCubreLasUltimasDosHoras() {
+        RangoDeRecorrido rango = RangoDeRecorrido.resolver(null, null, AHORA, DOS_HORAS, null);
 
-    /*
-    3 · rangoInvertidoFalla   (camino de error 2)
-    Comprueba assertThatThrownBy con hasta anterior a desde: RangoInvalidoException. También con
-              desde igual a hasta.
-    */
-    @Test
-    void rangoInvertidoFalla() {}
+        assertThat(rango.desde()).isEqualTo(AHORA.minusHours(2));
+        assertThat(rango.hasta()).isEqualTo(AHORA);
+    }
 
-    /*
-    4 · rangoQuePasaDelMaximoFalla   (criterio 3, camino de error 1)
-    Ejecuta   Un rango de 3 horas con maximo Duration.ofHours(2).
-    Comprueba RangoInvalidoException.
-    Sin decidir G-WPT-041: el máximo real no existe. La prueba usa uno inventado para probar el
-              mecanismo, no el número.
-    */
     @Test
-    void rangoQuePasaDelMaximoFalla() {}
+    void conSoloDesdeTerminaAhora() {
+        RangoDeRecorrido rango =
+                RangoDeRecorrido.resolver(AHORA.minusHours(5), null, AHORA, DOS_HORAS, null);
 
-    /*
-    5 · sinMaximoAceptaCualquierRango
-    Comprueba Un rango de 30 días con maximo null no falla.
-    */
+        assertThat(rango.desde()).isEqualTo(AHORA.minusHours(5));
+        assertThat(rango.hasta()).isEqualTo(AHORA);
+    }
+
     @Test
-    void sinMaximoAceptaCualquierRango() {}
+    void rangoInvertidoFalla() {
+        assertThatThrownBy(
+                        () ->
+                                RangoDeRecorrido.resolver(
+                                        AHORA, AHORA.minusHours(1), AHORA, DOS_HORAS, null))
+                .isInstanceOf(RangoInvalidoException.class);
+        assertThatThrownBy(() -> RangoDeRecorrido.resolver(AHORA, AHORA, AHORA, DOS_HORAS, null))
+                .isInstanceOf(RangoInvalidoException.class);
+    }
+
+    @Test
+    void rangoQuePasaDelMaximoFalla() {
+        // El máximo real no existe (G-WPT-041): se prueba el mecanismo con uno de prueba.
+        assertThatThrownBy(
+                        () ->
+                                RangoDeRecorrido.resolver(
+                                        AHORA.minusHours(3), AHORA, AHORA, DOS_HORAS, DOS_HORAS))
+                .isInstanceOf(RangoInvalidoException.class);
+    }
+
+    @Test
+    void sinMaximoAceptaCualquierRango() {
+        assertThatCode(
+                        () ->
+                                RangoDeRecorrido.resolver(
+                                        AHORA.minusDays(30), AHORA, AHORA, DOS_HORAS, null))
+                .doesNotThrowAnyException();
+    }
 }
