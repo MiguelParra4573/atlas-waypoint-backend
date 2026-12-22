@@ -22,7 +22,8 @@ class SnapshotDeFlotaTests {
 
     private final UltimasPosiciones cache = mock(UltimasPosiciones.class);
     private final UltimasDelHistorial historial = mock(UltimasDelHistorial.class);
-    private final SnapshotDeFlota servicio = new SnapshotDeFlota(cache, historial);
+    private final SnapshotDeFlota servicio =
+            new SnapshotDeFlota(cache, new ReconstruccionDeUltimas(cache, historial));
 
     private static UltimaPosicion posicion() {
         return new UltimaPosicion(
