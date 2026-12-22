@@ -1,0 +1,19 @@
+package com.promethea.atlas.waypoint.kpi.domain;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
+
+/**
+ * Los cuatro KPIs de un rango, calculados juntos y a la misma hora. Es lo que se guarda en la caché
+ * y lo que sale por la API.
+ *
+ * @param kmRecorridos 0 mientras G-WPT-042 no decida la fórmula de distancia
+ * @param calculadoEn cuándo se agregó: con la caché, puede ser hasta 30 s antes de la respuesta
+ */
+public record Kpis(
+        RangoDeKpis rango,
+        CumplimientoDeEntregas entregas,
+        double kmRecorridos,
+        Duration tiempoDetenido,
+        UtilizacionDeFlota utilizacion,
+        OffsetDateTime calculadoEn) {}

@@ -85,7 +85,8 @@ public class SecurityConfig {
                         "/vehicles/{id}/alerts",
                         "/deliveries/pending",
                         "/geofences",
-                        "/locations")
+                        "/locations",
+                        "/kpis")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
                 .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())
