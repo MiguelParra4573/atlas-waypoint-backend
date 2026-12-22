@@ -44,6 +44,7 @@ class CicloDeEntregaServiceTests {
     private UltimaPosicion posiciones;
     private AlertasDeEntrega alertas;
     private DeliveryChangeNotifier notificador;
+    private EstadoDelVehiculo vehiculos;
     private CicloDeEntregaService service;
 
     @BeforeEach
@@ -53,11 +54,15 @@ class CicloDeEntregaServiceTests {
         posiciones = mock(UltimaPosicion.class);
         alertas = mock(AlertasDeEntrega.class);
         notificador = mock(DeliveryChangeNotifier.class);
+        vehiculos = mock(EstadoDelVehiculo.class);
+        when(vehiculos.activarSiLibre(any())).thenReturn(Mono.just(true));
+        when(vehiculos.liberarSiActivo(any())).thenReturn(Mono.just(true));
+        when(entregas.activasDelVehiculo(any())).thenReturn(Flux.empty());
         when(notificador.cambio(any())).thenReturn(Mono.empty());
         service =
                 new CicloDeEntregaService(
                         entregas,
-                        new CambiosDeEntrega(entregas, notificador, alertas),
+                        new CambiosDeEntrega(entregas, notificador, alertas, vehiculos),
                         puntos,
                         posiciones,
                         alertas,
@@ -191,10 +196,58 @@ class CicloDeEntregaServiceTests {
     }
 
     @Test
+    void salirDelOrigenActivaElVehiculoLibre() {
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente(INICIO)));
+
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.009)))
+                .verifyComplete();
+
+        verify(vehiculos).activarSiLibre(vehiculo);
+    }
+
+    @Test
+    void entregarConOtraEnCursoDejaElVehiculoActivo() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO);
+        cuandoSeBusca(entrega);
+        cuandoLaPosicionEs(LAT_DESTINO + 0.00045);
+        Delivery otra = pendiente(INICIO).enTransito(INICIO).retrasada();
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(otra));
+
+        StepVerifier.create(service.confirmar(entrega.id())).expectNextCount(1).verifyComplete();
+
+        verify(vehiculos, never()).liberarSiActivo(any());
+    }
+
+    @Test
+    void entregarLaUltimaLiberaElVehiculo() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO);
+        cuandoSeBusca(entrega);
+        cuandoLaPosicionEs(LAT_DESTINO + 0.00045);
+        when(entregas.activasDelVehiculo(vehiculo))
+                .thenReturn(Flux.just(pendiente(INICIO.plusHours(2))));
+
+        StepVerifier.create(service.confirmar(entrega.id())).expectNextCount(1).verifyComplete();
+
+        verify(vehiculos).liberarSiActivo(vehiculo);
+    }
+
+    @Test
+    void retrasarNoTocaElVehiculo() {
+        Delivery enTransito = pendiente(INICIO).enTransito(INICIO);
+        when(entregas.vencidasSinEntregar(any())).thenReturn(Flux.just(enTransito));
+
+        StepVerifier.create(service.marcarVencidas()).expectNextCount(1).verifyComplete();
+
+        verify(vehiculos, never()).activarSiLibre(any());
+        verify(vehiculos, never()).liberarSiActivo(any());
+    }
+
+    @Test
     void confirmarDentroDelRadioEntrega() {
         Delivery entrega = pendiente(INICIO).enTransito(INICIO);
         cuandoSeBusca(entrega);
         cuandoLaPosicionEs(LAT_DESTINO + 0.00045);
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.empty());
 
         StepVerifier.create(service.confirmar(entrega.id()))
                 .assertNext(
