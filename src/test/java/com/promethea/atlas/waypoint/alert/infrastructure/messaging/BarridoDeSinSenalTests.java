@@ -19,9 +19,7 @@ class BarridoDeSinSenalTests {
     private final VirtualTimeScheduler reloj = VirtualTimeScheduler.create();
     private final BarridoDeSinSenal barrido =
             new BarridoDeSinSenal(
-                    deteccion,
-                    new SinSenalProperties(true, Duration.ofSeconds(30), Duration.ofSeconds(60)),
-                    reloj);
+                    deteccion, new SinSenalProperties(true, Duration.ofSeconds(30)), reloj);
 
     @Test
     void barreCadaPeriodoYSeDetieneAlApagar() {

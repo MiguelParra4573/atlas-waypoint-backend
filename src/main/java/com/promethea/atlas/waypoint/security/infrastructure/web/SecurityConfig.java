@@ -93,6 +93,8 @@ public class SecurityConfig {
                         "/locations",
                         "/kpis")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers("/alert-rules", "/alert-rules/**")
+                .hasAnyAuthority(Permission.GESTIONAR_ALERTAS.name())
                 .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
                 .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())
                 .pathMatchers(HttpMethod.PUT, "/vehicles/{id}/geofences/{geofenceId}")
