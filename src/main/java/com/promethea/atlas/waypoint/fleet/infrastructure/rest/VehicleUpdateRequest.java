@@ -1,9 +1,21 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.common.validacion.Placa;
+import com.promethea.atlas.waypoint.common.validacion.Placas;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
 
+/** Edición de vehículo. Una placa nula conserva la actual; una con valor la cambia. */
 public record VehicleUpdateRequest(
-        @NotBlank @Size(max = 30) String type, @Nullable @PositiveOrZero Integer capacityKg) {}
+        @Nullable @Placa String plate,
+        @NotBlank @Size(max = 30) String type,
+        @Nullable @Positive @Max(100000) Integer capacityKg) {
+
+    public VehicleUpdateRequest {
+        plate = Placas.normalizarONulo(plate);
+        type = type == null ? null : type.strip();
+    }
+}

@@ -48,7 +48,7 @@ class VehicleControllerTests {
     @Test
     void altaDevuelve201ConLocationYQuedaIdle() {
         // Preparar: el Json
-        var peticion = new VehicleRequest("ABC123", "TRUCK", 1000);
+        var peticion = new VehicleRequest("ABC-123", "TRUCK", 1000);
 
         // Actuar: el "send" de Postman
         var resultado =
@@ -71,7 +71,7 @@ class VehicleControllerTests {
 
     @Test
     void altaConPlacaRepetidaDevuelve422SinSegundaFila() {
-        var peticion = new VehicleRequest("ABC123", "TRUCK", 1000);
+        var peticion = new VehicleRequest("ABC-123", "TRUCK", 1000);
         client.post().uri("/vehicles").bodyValue(peticion).exchange().expectStatus().isCreated();
 
         client.post()
@@ -109,7 +109,7 @@ class VehicleControllerTests {
     @Test
     void editarUnVehiculoInexistenteDevuelve404() {
 
-        var peticion = new VehicleUpdateRequest("TRUCK", 2000);
+        var peticion = new VehicleUpdateRequest(null, "TRUCK", 2000);
         client.put()
                 .uri("/vehicles/{id}", UUID.randomUUID())
                 .bodyValue(peticion)
@@ -123,7 +123,7 @@ class VehicleControllerTests {
         VehicleResponse creado =
                 client.post()
                         .uri("/vehicles")
-                        .bodyValue(new VehicleRequest("ABC123", "TRUCK", 1000))
+                        .bodyValue(new VehicleRequest("ABC-123", "TRUCK", 1000))
                         .exchange()
                         .expectStatus()
                         .isCreated()
@@ -133,20 +133,20 @@ class VehicleControllerTests {
 
         client.put()
                 .uri("/vehicles/" + creado.id())
-                .bodyValue(new VehicleUpdateRequest("VAN", 1500))
+                .bodyValue(new VehicleUpdateRequest(null, "VAN", 1500))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.plate")
-                .isEqualTo("ABC123")
+                .isEqualTo("ABC-123")
                 .jsonPath("$.type")
                 .isEqualTo("VAN");
     }
 
     @Test
     void retiradoNoVuelveAOperarDevuelve422() {
-        UUID id = crear("ABC123").id();
+        UUID id = crear("ABC-123").id();
         client.post().uri("/vehicles/{id}/decommission", id).exchange().expectStatus().isOk();
 
         client.patch()
@@ -161,7 +161,7 @@ class VehicleControllerTests {
 
     @Test
     void retirarConEntregaEnTransitoDevuelve409YNoCambiaElEstado() {
-        UUID id = crear("ABC123").id();
+        UUID id = crear("ABC-123").id();
         entregaEnTransito(id);
 
         client.post()
@@ -186,8 +186,8 @@ class VehicleControllerTests {
 
     @Test
     void retiradoNoApareceEnElListado() {
-        UUID retirado = crear("RET001").id();
-        crear("OPE001");
+        UUID retirado = crear("PRE-001").id();
+        crear("POP-001");
         client.post().uri("/vehicles/{id}/decommission", retirado).exchange().expectStatus().isOk();
 
         client.get()
@@ -199,7 +199,7 @@ class VehicleControllerTests {
                 .jsonPath("$.items[*].plate")
                 .value(
                         new ParameterizedTypeReference<List<String>>() {},
-                        placas -> assertThat(placas).containsExactly("OPE001"))
+                        placas -> assertThat(placas).containsExactly("POP-001"))
                 .jsonPath("$.total")
                 .isEqualTo(1);
     }
@@ -208,7 +208,9 @@ class VehicleControllerTests {
     void listadoNuncaDevuelveMasDe200() {
         // 201 filas directo por el repositorio: 201 POST harían la prueba lenta sin probar más.
         vehiculos
-                .saveAll(Flux.range(0, 201).map(i -> VehicleRows.nueva("P" + i, "TRUCK", 1000)))
+                .saveAll(
+                        Flux.range(0, 201)
+                                .map(i -> VehicleRows.nueva("PAA-" + (1000 + i), "TRUCK", 1000)))
                 .then()
                 .block();
 
@@ -224,6 +226,189 @@ class VehicleControllerTests {
                 .isEqualTo(200)
                 .jsonPath("$.total")
                 .isEqualTo(201);
+    }
+
+    @Test
+    void placaConFormatoLibreDevuelve422ConElCampoPlate() {
+        client.post()
+                .uri("/vehicles")
+                .bodyValue(new VehicleRequest("abc 12", "TRUCK", 1000))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[0].field")
+                .isEqualTo("plate")
+                .jsonPath("$.errors[0].message")
+                .value(mensaje -> assertThat((String) mensaje).contains("ABC-123"));
+
+        assertThat(vehiculos.count().block()).isZero();
+    }
+
+    @Test
+    void provinciaInexistenteYCapacidadExcesivaSeRechazan() {
+        client.post()
+                .uri("/vehicles")
+                .bodyValue(new VehicleRequest("DBC-123", "TRUCK", 100001))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[*].field")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        campos ->
+                                assertThat(campos)
+                                        .containsExactlyInAnyOrder("plate", "capacityKg"));
+    }
+
+    @Test
+    void laPlacaSeGuardaEnMayusculas() {
+        client.post()
+                .uri("/vehicles")
+                .bodyValue(new VehicleRequest("  pba-1234 ", "TRUCK", 1000))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.plate")
+                .isEqualTo("PBA-1234");
+    }
+
+    @Test
+    void editarPuedeCambiarLaPlaca() {
+        UUID id = crear("ABC-123").id();
+
+        client.put()
+                .uri("/vehicles/{id}", id)
+                .bodyValue(new VehicleUpdateRequest("gaa-4321", "VAN", 1500))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.plate")
+                .isEqualTo("GAA-4321")
+                .jsonPath("$.id")
+                .isEqualTo(id.toString());
+    }
+
+    @Test
+    void editarConLaMismaPlacaNoChoca() {
+        UUID id = crear("ABC-123").id();
+
+        client.put()
+                .uri("/vehicles/{id}", id)
+                .bodyValue(new VehicleUpdateRequest("ABC-123", "VAN", 1500))
+                .exchange()
+                .expectStatus()
+                .isOk();
+    }
+
+    @Test
+    void editarConLaPlacaDeOtroVehiculoDevuelve409YNoCambiaNada() {
+        UUID id = crear("ABC-123").id();
+        crear("GAA-4321");
+
+        client.put()
+                .uri("/vehicles/{id}", id)
+                .bodyValue(new VehicleUpdateRequest("GAA-4321", "VAN", 1500))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectHeader()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON);
+
+        assertThat(vehiculos.findById(id).block().plate()).isEqualTo("ABC-123");
+    }
+
+    @Test
+    void editarConPlacaInvalidaDevuelve422() {
+        UUID id = crear("ABC-123").id();
+
+        client.put()
+                .uri("/vehicles/{id}", id)
+                .bodyValue(new VehicleUpdateRequest("ABC123", "VAN", 1500))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[0].field")
+                .isEqualTo("plate");
+    }
+
+    @Test
+    void filtraPorEstadoYPorTrozoDePlaca() {
+        crear("ABC-123");
+        crear("ABD-999");
+        UUID enMantenimiento = crear("PQR-555").id();
+        client.patch()
+                .uri("/vehicles/{id}/status", enMantenimiento)
+                .bodyValue(new VehicleStatusRequest(VehicleStatusDto.MAINTENANCE))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        client.get()
+                .uri("/vehicles?status=MAINTENANCE")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.items[*].plate")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        placas -> assertThat(placas).containsExactly("PQR-555"))
+                .jsonPath("$.total")
+                .isEqualTo(1);
+
+        client.get()
+                .uri("/vehicles?q=ab")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.items[*].plate")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        placas -> assertThat(placas).containsExactly("ABC-123", "ABD-999"))
+                .jsonPath("$.total")
+                .isEqualTo(2);
+
+        client.get()
+                .uri("/vehicles?q=ab&status=IDLE&size=1&page=1")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.items[*].plate")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        placas -> assertThat(placas).containsExactly("ABD-999"))
+                .jsonPath("$.total")
+                .isEqualTo(2);
+    }
+
+    @Test
+    void elFiltroPorRetiradoMuestraLosRetirados() {
+        UUID retirado = crear("PRE-001").id();
+        crear("POP-001");
+        client.post().uri("/vehicles/{id}/decommission", retirado).exchange().expectStatus().isOk();
+
+        client.get()
+                .uri("/vehicles?status=DECOMMISSIONED")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.items[*].plate")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        placas -> assertThat(placas).containsExactly("PRE-001"));
+    }
+
+    @Test
+    void estadoDesconocidoEnElFiltroDevuelve400() {
+        client.get().uri("/vehicles?status=VOLANDO").exchange().expectStatus().isBadRequest();
     }
 
     private VehicleResponse crear(String placa) {

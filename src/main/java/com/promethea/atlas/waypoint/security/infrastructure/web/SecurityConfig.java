@@ -104,6 +104,8 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())
                 .pathMatchers(HttpMethod.PUT, "/vehicles/{id}/geofences/{geofenceId}")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
+                .pathMatchers(HttpMethod.DELETE, "/vehicles/{id}/geofences/{geofenceId}")
+                .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers("/geofences/**", "/locations/**")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers(HttpMethod.POST, "/deliveries/{id}/confirm")
