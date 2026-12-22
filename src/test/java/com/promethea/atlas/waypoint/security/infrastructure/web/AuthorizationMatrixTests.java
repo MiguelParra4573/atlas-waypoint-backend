@@ -4,6 +4,7 @@ import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_FLOTA;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_GEOCERCAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_USUARIOS;
+import static com.promethea.atlas.waypoint.security.domain.Permission.RECONOCER_ALERTAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.VER_OPERACION;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpMethod.DELETE;
@@ -67,16 +68,6 @@ class AuthorizationMatrixTests {
     @Autowired
     @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping rutas;
 
-    /*
-    ESQUELETO · filas de alertas (P15, criterio 8)
-    Hace      Agrega tres reglas a reglas():
-              new Regla(GET, "/alerts", VER_OPERACION),
-              new Regla(GET, "/vehicles/{vehicleId}/alerts", VER_OPERACION),
-              new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS)
-              y el import estático de RECONOCER_ALERTAS.
-    Ojo       En cuanto AlertController tenga sus rutas, ningunaRutaQuedaFueraDeLaMatriz falla
-              hasta que estén estas filas. Al terminar, borra este comentario.
-    */
     static Stream<Regla> reglas() {
         return Stream.of(
                 new Regla(POST, "/vehicles", GESTIONAR_FLOTA),
@@ -113,7 +104,10 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
                 new Regla(GET, "/users", GESTIONAR_USUARIOS),
                 new Regla(GET, "/fleet/snapshot", VER_OPERACION),
-                new Regla(GET, "/fleet/stream", VER_OPERACION));
+                new Regla(GET, "/fleet/stream", VER_OPERACION),
+                new Regla(GET, "/alerts", VER_OPERACION),
+                new Regla(GET, "/vehicles/{vehicleId}/alerts", VER_OPERACION),
+                new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS));
     }
 
     @ParameterizedTest(name = "{0}")
