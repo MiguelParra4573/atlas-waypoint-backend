@@ -36,13 +36,21 @@ class MetricasExpuestasTests {
     void laLatenciaHttpTieneHistograma() {
         client.get().uri("/actuator/health").exchange().expectStatus().isOk();
 
-        client.get()
-                .uri("/actuator/prometheus")
-                .exchange()
-                .expectBody(String.class)
-                .value(
-                        cuerpo ->
-                                org.assertj.core.api.Assertions.assertThat(cuerpo)
-                                        .contains("http_server_requests_seconds_bucket"));
+        // WebFlux registra la muestra de http.server.requests al completar la respuesta, en otro
+        // hilo: el raspado inmediato puede llegar antes. Se reintenta hasta que aparezca.
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(5))
+                .untilAsserted(
+                        () ->
+                                client.get()
+                                        .uri("/actuator/prometheus")
+                                        .exchange()
+                                        .expectBody(String.class)
+                                        .value(
+                                                cuerpo ->
+                                                        org.assertj.core.api.Assertions.assertThat(
+                                                                        cuerpo)
+                                                                .contains(
+                                                                        "http_server_requests_seconds_bucket")));
     }
 }
