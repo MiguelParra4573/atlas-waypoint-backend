@@ -1,46 +1,56 @@
 package com.promethea.atlas.waypoint.kpi.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-/*
-ESQUELETO · TiempoDetenidoTests
-Qué es     Prueba unitaria del KPI 3, con muestras escritas a mano.
-Corre con  `./mvnw test -Dtest=TiempoDetenidoTests`
-Terminaste Las cuatro pruebas pasan. Al terminar, borra este comentario.
-Pista      Un ayudante privado muestra(vehiculo, segundo, velocidad) que arme la MuestraDePosicion
-           con ts = 2026-12-15T10:00Z más esos segundos.
-*/
+/** Prueba unitaria del KPI 3, con muestras escritas a mano. */
 class TiempoDetenidoTests {
 
-    /*
-    1 · cuentaParadasCortas   (criterio 6)
-    Prepara   Un vehículo: velocidad 0 en el segundo 0, 50 en el 60. Es una parada de un minuto,
-              más corta que cualquier umbral de LONG_STOP.
-    Comprueba sumar da 1 minuto.
-    */
-    @Test
-    void cuentaParadasCortas() {}
+    private static final OffsetDateTime BASE = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+    private static final UUID A = UUID.randomUUID();
+    private static final UUID B = UUID.randomUUID();
 
-    /*
-    2 · noMezclaVehiculos
-    Prepara   Vehículo A detenido en el segundo 0, y vehículo B con su primera lectura en el 300.
-    Comprueba sumar da cero: entre A y B no hay intervalo.
-    */
-    @Test
-    void noMezclaVehiculos() {}
+    private static MuestraDePosicion muestra(
+            UUID vehiculo, long segundo, @Nullable Double velocidad) {
+        return new MuestraDePosicion(vehiculo, BASE.plusSeconds(segundo), 4.6, -74.1, velocidad);
+    }
 
-    /*
-    3 · ordenaPorHoraAntesDeSumar
-    Prepara   Las muestras de un vehículo desordenadas.
-    Comprueba El mismo resultado que con las ordenadas.
-    */
     @Test
-    void ordenaPorHoraAntesDeSumar() {}
+    void cuentaParadasCortas() {
+        var total = TiempoDetenido.sumar(List.of(muestra(A, 0, 0.0), muestra(A, 60, 50.0)));
 
-    /*
-    4 · sinVelocidadNoCuentaComoDetenido
-    Comprueba Una muestra con speedKmh nulo no suma tiempo detenido; detenida() es false.
-    */
+        assertThat(total).isEqualTo(Duration.ofMinutes(1));
+    }
+
     @Test
-    void sinVelocidadNoCuentaComoDetenido() {}
+    void noMezclaVehiculos() {
+        var total = TiempoDetenido.sumar(List.of(muestra(A, 0, 0.0), muestra(B, 300, 40.0)));
+
+        assertThat(total).isEqualTo(Duration.ZERO);
+    }
+
+    @Test
+    void ordenaPorHoraAntesDeSumar() {
+        var ordenadas = List.of(muestra(A, 0, 0.0), muestra(A, 60, 0.0), muestra(A, 120, 50.0));
+        var desordenadas = List.of(muestra(A, 120, 50.0), muestra(A, 0, 0.0), muestra(A, 60, 0.0));
+
+        assertThat(TiempoDetenido.sumar(desordenadas))
+                .isEqualTo(TiempoDetenido.sumar(ordenadas))
+                .isEqualTo(Duration.ofMinutes(2));
+    }
+
+    @Test
+    void sinVelocidadNoCuentaComoDetenido() {
+        var sinVelocidad = muestra(A, 0, null);
+
+        assertThat(sinVelocidad.detenida()).isFalse();
+        assertThat(TiempoDetenido.sumar(List.of(sinVelocidad, muestra(A, 60, 0.0))))
+                .isEqualTo(Duration.ZERO);
+    }
 }

@@ -1,29 +1,20 @@
 package com.promethea.atlas.waypoint.kpi.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
 import org.junit.jupiter.api.Test;
 
-/*
-ESQUELETO · UtilizacionDeFlotaTests
-Qué es     Prueba unitaria de la fórmula del KPI 4, sin Spring.
-Corre con  `./mvnw test -Dtest=UtilizacionDeFlotaTests`
-Terminaste Las dos pruebas pasan. Al terminar, borra este comentario.
-Pista      Para decimales: assertThat(x).isCloseTo(75.0, within(0.01)).
-*/
+/** Prueba unitaria de la fórmula del KPI 4, sin Spring. */
 class UtilizacionDeFlotaTests {
 
-    /*
-    1 · sinFlotaOperativaEsCero   (regla 5)
-    Ejecuta   new UtilizacionDeFlota(0, 0).porcentaje().
-    Comprueba El resultado es 0, sin excepción.
-    */
     @Test
-    void sinFlotaOperativaEsCero() {}
+    void sinFlotaOperativaEsCero() {
+        assertThat(new UtilizacionDeFlota(0, 0).porcentaje()).isZero();
+    }
 
-    /*
-    2 · tresDeCuatroEsSetentaYCinco
-    Ejecuta   new UtilizacionDeFlota(3, 4).porcentaje().
-    Comprueba El resultado es 75.
-    */
     @Test
-    void tresDeCuatroEsSetentaYCinco() {}
+    void tresDeCuatroEsSetentaYCinco() {
+        assertThat(new UtilizacionDeFlota(3, 4).porcentaje()).isCloseTo(75.0, within(0.01));
+    }
 }

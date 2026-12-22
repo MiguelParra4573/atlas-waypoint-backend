@@ -1,28 +1,20 @@
 package com.promethea.atlas.waypoint.kpi.domain;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
 import org.junit.jupiter.api.Test;
 
-/*
-ESQUELETO · CumplimientoDeEntregasTests
-Qué es     Prueba unitaria de la fórmula del KPI 1, sin Spring.
-Corre con  `./mvnw test -Dtest=CumplimientoDeEntregasTests`
-Terminaste Las dos pruebas pasan. Al terminar, borra este comentario.
-Pista      Para decimales: assertThat(x).isCloseTo(66.67, within(0.01)).
-*/
+/** Prueba unitaria de la fórmula del KPI 1, sin Spring. */
 class CumplimientoDeEntregasTests {
 
-    /*
-    1 · sinEntregasCerradasEsCero   (criterio 4)
-    Comprueba new CumplimientoDeEntregas(0, 0).porcentaje() es 0, sin excepción.
-    */
     @Test
-    void sinEntregasCerradasEsCero() {}
+    void sinEntregasCerradasEsCero() {
+        assertThat(new CumplimientoDeEntregas(0, 0).porcentaje()).isZero();
+    }
 
-    /*
-    2 · dosDeTresEsDosTercios
-    Comprueba new CumplimientoDeEntregas(2, 3).porcentaje() cerca de 66,67: la división no es
-              entera.
-    */
     @Test
-    void dosDeTresEsDosTercios() {}
+    void dosDeTresEsDosTercios() {
+        assertThat(new CumplimientoDeEntregas(2, 3).porcentaje()).isCloseTo(66.67, within(0.01));
+    }
 }

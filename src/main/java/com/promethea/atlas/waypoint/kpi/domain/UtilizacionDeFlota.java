@@ -9,15 +9,11 @@ package com.promethea.atlas.waypoint.kpi.domain;
  */
 public record UtilizacionDeFlota(long enUso, long operativos) {
 
-    /*
-    ESQUELETO · UtilizacionDeFlota
-    Qué es     Record de dominio con la fórmula del KPI 4. Ya están los componentes.
-    Orden      1 porcentaje.
-    Terminaste UtilizacionDeFlotaTests pasa entera. Al terminar, borra este comentario.
-
-    1 · porcentaje
-    Firma     public double porcentaje()
-    Hace      Igual que CumplimientoDeEntregas.porcentaje: si operativos es 0, devuelve 0; si no,
-              (double) enUso * 100 / operativos.
-    */
+    /** Porcentaje de 0 a 100; sin vehículos operativos es 0. */
+    public double porcentaje() {
+        if (operativos == 0) {
+            return 0;
+        }
+        return (double) enUso * 100 / operativos;
+    }
 }

@@ -13,15 +13,8 @@ import org.jspecify.annotations.Nullable;
 public record MuestraDePosicion(
         UUID vehicleId, OffsetDateTime ts, double lat, double lon, @Nullable Double speedKmh) {
 
-    /*
-    ESQUELETO · MuestraDePosicion
-    Qué es     Record de dominio. Ya están los componentes.
-    Orden      1 detenida.
-    Terminaste TiempoDetenidoTests pasa entera. Al terminar, borra este comentario.
-
-    1 · detenida
-    Firma     public boolean detenida()
-    Devuelve  true si speedKmh no es nulo y es menor que 1. Sin velocidad, no se sabe: false.
-    Igual a   Position.detenido(), en telemetry: el mismo umbral de 1 km/h.
-    */
+    /** Detenida si la velocidad es conocida y menor que 1 km/h; sin velocidad no se sabe. */
+    public boolean detenida() {
+        return speedKmh != null && speedKmh < 1;
+    }
 }
