@@ -1,71 +1,174 @@
 package com.promethea.atlas.waypoint.alert.application;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-/*
-ESQUELETO · DeteccionDeAlertasTests
-Qué es     Prueba unitaria del caso de uso, con las reglas, AlertStore y PublicadorDeAlertas
-           simulados.
-Corre con  `./mvnw test -Dtest=DeteccionDeAlertasTests`
-Terminaste Las seis pruebas pasan. Al terminar, borra este comentario.
-Igual a    IngestaDeTelemetriaTests, en telemetry/application.
-*/
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
+import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DuplicateKeyException;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+
 class DeteccionDeAlertasTests {
 
-    /*
-    0 · Preparación común
-    Campos    Una regla simulada que devuelve una Candidata, mock(AlertStore.class),
-              mock(PublicadorDeAlertas.class) y el caso de uso con new, con
-              AlertasProperties cuyas severidades mapean SPEEDING a HIGH.
-    */
+    private final UUID vehicleId = UUID.randomUUID();
+    private final UUID deliveryId = UUID.randomUUID();
+    private final PosicionEvaluada posicion =
+            new PosicionEvaluada(
+                    vehicleId, OffsetDateTime.parse("2026-12-15T10:00:00Z"), -12.05, -77.04, 100d);
 
-    /*
-    1 · sinAlertaAbiertaCreaYPublica   (criterio 1)
-    Prepara   buscarAbierta devuelve Mono.empty(); guardar devuelve la alerta recibida.
-    Comprueba verify(publicador).publicar(...) una vez, y guardar con status ACTIVE.
-    */
-    @Test
-    void sinAlertaAbiertaCreaYPublica() {}
+    private final AlertRule regla = mock(AlertRule.class);
+    private final AlertStore alertas = mock(AlertStore.class);
+    private final PublicadorDeAlertas publicador = mock(PublicadorDeAlertas.class);
 
-    /*
-    2 · conAlertaAbiertaActualizaYNoPublica   (criterio 2, camino de error 1)
-    Prepara   buscarAbierta devuelve una Alert abierta.
-    Comprueba guardar se llama con esa alerta y publicador no se llama nunca.
-    */
-    @Test
-    void conAlertaAbiertaActualizaYNoPublica() {}
+    @BeforeEach
+    void preparar() {
+        when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(publicador.publicar(any())).thenReturn(Mono.empty());
+    }
 
-    /*
-    3 · unaCarreraEnElIndiceSeTrataComoRepeticion   (camino de error 7)
-    Prepara   buscarAbierta vacía la primera vez y con la alerta la segunda; el primer guardar
-              falla con DuplicateKeyException.
-    Comprueba Termina sin error, guarda la abierta y no publica.
-    */
-    @Test
-    void unaCarreraEnElIndiceSeTrataComoRepeticion() {}
+    private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
+        return new DeteccionDeAlertas(
+                List.of(regla),
+                alertas,
+                publicador,
+                new AlertasProperties(null, null, null, severidades, "alerts.events"));
+    }
 
-    /*
-    4 · soloDeliveryDelayedLlevaDeliveryId   (criterio 8)
-    Prepara   Una candidata con deliveryId y otra sin él.
-    Comprueba La alerta guardada de la primera tiene deliveryId y la de la segunda lo tiene nulo.
-    */
-    @Test
-    void soloDeliveryDelayedLlevaDeliveryId() {}
+    private DeteccionDeAlertas conSeveridades() {
+        return deteccion(
+                Map.of(
+                        AlertType.SPEEDING, AlertSeverity.HIGH,
+                        AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM));
+    }
 
-    /*
-    5 · sinSeveridadParaElTipoNoCreaAlerta
-    Prepara   AlertasProperties con severidades vacías.
-    Comprueba verify(alertas, never()).guardar(any()) y verifyComplete().
-    Sin decidir G-WPT-035: no hay severidad por tipo.
-    */
-    @Test
-    void sinSeveridadParaElTipoNoCreaAlerta() {}
+    private static Alert abierta(UUID vehicleId) {
+        return Alert.nueva(vehicleId, AlertType.SPEEDING, AlertSeverity.HIGH);
+    }
 
-    /*
-    6 · unaReglaSinCandidataNoTocaLaBase
-    Prepara   La regla devuelve Mono.empty().
-    Comprueba verifyNoInteractions(alertas, publicador).
-    */
     @Test
-    void unaReglaSinCandidataNoTocaLaBase() {}
+    void sinAlertaAbiertaCreaYPublica() {
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.ACTIVE);
+        assertThat(captor.getValue().severity()).isEqualTo(AlertSeverity.HIGH);
+        verify(publicador).publicar(captor.getValue());
+    }
+
+    @Test
+    void conAlertaAbiertaActualizaYNoPublica() {
+        Alert existente = abierta(vehicleId);
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.just(existente));
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(alertas).guardar(existente);
+        verifyNoInteractions(publicador);
+    }
+
+    @Test
+    void unaCarreraEnElIndiceSeTrataComoRepeticion() {
+        Alert existente = abierta(vehicleId);
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING))
+                .thenReturn(Mono.empty())
+                .thenReturn(Mono.just(existente));
+        doReturn(Mono.error(new DuplicateKeyException("uk_alert_abierta")))
+                .doReturn(Mono.just(existente))
+                .when(alertas)
+                .guardar(any());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(alertas, times(2)).guardar(any());
+        verify(alertas, times(2)).buscarAbierta(vehicleId, AlertType.SPEEDING);
+        verifyNoInteractions(publicador);
+    }
+
+    @Test
+    void soloDeliveryDelayedLlevaDeliveryId() {
+        when(alertas.buscarAbierta(any(), any())).thenReturn(Mono.empty());
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.deEntrega(vehicleId, deliveryId)))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        var deteccion =
+                new DeteccionDeAlertas(
+                        List.of(regla, regla),
+                        alertas,
+                        publicador,
+                        new AlertasProperties(
+                                null,
+                                null,
+                                null,
+                                Map.of(
+                                        AlertType.SPEEDING, AlertSeverity.HIGH,
+                                        AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM),
+                                "alerts.events"));
+
+        StepVerifier.create(deteccion.evaluar(posicion)).verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Alert.class);
+        verify(alertas, times(2)).guardar(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(Alert::type, Alert::deliveryId)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(AlertType.DELIVERY_DELAYED, deliveryId),
+                        org.assertj.core.groups.Tuple.tuple(AlertType.SPEEDING, null));
+    }
+
+    @Test
+    void sinSeveridadParaElTipoNoCreaAlerta() {
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(deteccion(Map.of()).evaluar(posicion)).verifyComplete();
+
+        verify(alertas, never()).guardar(any());
+        verifyNoInteractions(publicador);
+    }
+
+    @Test
+    void unaReglaSinCandidataNoTocaLaBase() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verifyNoInteractions(alertas, publicador);
+    }
+
+    @Test
+    void unFalloDeLaReglaSaleTalCual() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.error(new IllegalStateException("redis")));
+
+        StepVerifier.create(conSeveridades().evaluar(posicion))
+                .expectError(IllegalStateException.class)
+                .verify();
+    }
 }

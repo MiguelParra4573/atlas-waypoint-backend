@@ -1,32 +1,32 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.alert.application.AlertStore;
+import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 
-/*
-ESQUELETO · AlertStoreAdapter
-Qué es     Adaptador de AlertStore sobre AlertRepository, que ya existe.
-Declara    `@Component public class AlertStoreAdapter implements AlertStore`
-Orden      Dentro del cuerpo: 1 campos y constructor, 2 buscarAbierta, 3 guardar.
-Terminaste DeteccionDeAlertasIntegracionTests pasa entera. Al terminar, borra este comentario.
-*/
+/**
+ * Adaptador de {@link AlertStore} sobre {@link AlertRepository}. La {@code DuplicateKeyException}
+ * del índice único parcial sale tal cual: el caso de uso la atrapa.
+ */
 @Component
-public class AlertStoreAdapter {
+public class AlertStoreAdapter implements AlertStore {
 
-    /*
-    1 · Campos y constructor
-    Campos    private final AlertRepository repositorio;
-    */
+    private final AlertRepository repositorio;
 
-    /*
-    2 · buscarAbierta
-    Firma     @Override public Mono<Alert> buscarAbierta(UUID vehicleId, AlertType type)
-    Hace      Delega en repositorio.findAbierta(vehicleId, type).
-    */
+    public AlertStoreAdapter(AlertRepository repositorio) {
+        this.repositorio = repositorio;
+    }
 
-    /*
-    3 · guardar
-    Firma     @Override public Mono<Alert> guardar(Alert alerta)
-    Hace      Delega en repositorio.save(alerta).
-    Ojo       La DuplicateKeyException del índice único sale tal cual: el caso de uso la atrapa.
-    */
+    @Override
+    public Mono<Alert> buscarAbierta(UUID vehicleId, AlertType type) {
+        return repositorio.findAbierta(vehicleId, type);
+    }
+
+    @Override
+    public Mono<Alert> guardar(Alert alerta) {
+        return repositorio.save(alerta);
+    }
 }
