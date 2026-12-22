@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.security.infrastructure.web;
 
+import static com.promethea.atlas.waypoint.security.domain.Permission.CONFIRMAR_ENTREGAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_ENTREGAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_FLOTA;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_GEOCERCAS;
@@ -92,8 +93,12 @@ class AuthorizationMatrixTests {
                 new Regla(DELETE, "/locations/{id}", GESTIONAR_GEOCERCAS),
                 new Regla(POST, "/deliveries", GESTIONAR_ENTREGAS),
                 new Regla(PUT, "/deliveries/{id}/vehicle", GESTIONAR_ENTREGAS),
+                new Regla(POST, "/deliveries/{id}/confirm", CONFIRMAR_ENTREGAS),
                 new Regla(GET, "/deliveries/pending", VER_OPERACION),
                 new Regla(GET, "/vehicles/{vehicleId}/deliveries", VER_OPERACION),
+                new Regla(GET, "/vehicles/{id}/detail", VER_OPERACION),
+                new Regla(GET, "/vehicles/{id}/track", VER_OPERACION),
+                new Regla(GET, "/vehicles/{id}/alerts", VER_OPERACION),
                 new Regla(GET, "/permissions", GESTIONAR_USUARIOS),
                 new Regla(GET, "/roles", GESTIONAR_USUARIOS),
                 new Regla(POST, "/roles", GESTIONAR_USUARIOS),
@@ -107,7 +112,6 @@ class AuthorizationMatrixTests {
                 new Regla(GET, "/fleet/snapshot", VER_OPERACION),
                 new Regla(GET, "/fleet/stream", VER_OPERACION),
                 new Regla(GET, "/alerts", VER_OPERACION),
-                new Regla(GET, "/vehicles/{vehicleId}/alerts", VER_OPERACION),
                 new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS));
     }
 

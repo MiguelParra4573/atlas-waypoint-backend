@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /** Controlador REST de P15: el panel, el histórico de un vehículo y el reconocimiento. */
@@ -34,15 +33,6 @@ public class AlertController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         return service.abiertas(new PageParams(page, size)).map(AlertPageResponse::desde);
-    }
-
-    @GetMapping("/vehicles/{vehicleId}/alerts")
-    @Operation(
-            summary = "Histórico de alertas de un vehículo",
-            description = "Devuelve todas las alertas del vehículo, abiertas y cerradas.")
-    @ApiResponse(responseCode = "200", description = "Histórico devuelto correctamente.")
-    public Flux<AlertResponse> historial(@PathVariable UUID vehicleId) {
-        return service.historial(vehicleId).map(AlertResponse::desde);
     }
 
     @PostMapping("/alerts/{id}/acknowledge")

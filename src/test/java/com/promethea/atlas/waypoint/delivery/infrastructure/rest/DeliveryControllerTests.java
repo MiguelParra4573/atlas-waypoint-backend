@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import com.promethea.atlas.waypoint.delivery.infrastructure.persistence.DeliveryRepository;
 import com.promethea.atlas.waypoint.delivery.infrastructure.persistence.LocationRepository;
@@ -12,8 +14,10 @@ import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
+import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +31,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
 
@@ -42,6 +47,8 @@ class DeliveryControllerTests {
     @Autowired DeliveryRepository entregas;
     @Autowired LocationRepository puntos;
     @Autowired VehicleRepository vehiculos;
+    @Autowired DatabaseClient db;
+    @Autowired TokensDePrueba tokens;
 
     private UUID origen;
     private UUID destino;
@@ -236,6 +243,75 @@ class DeliveryControllerTests {
                 .uri("/deliveries/{id}/vehicle", entrega)
                 .bodyValue(Map.of("vehicleId", vehiculo))
                 .exchange();
+    }
+
+    @Test
+    void confirmarDentroDelRadioDevuelve200() {
+        UUID vehiculo = vehiculo("ENT001", VehicleStatus.ACTIVE);
+        UUID entrega = enTransito(vehiculo);
+        posicion(vehiculo, 4.750300);
+
+        confirmar(entrega, tokens.con(EnumSet.of(Permission.CONFIRMAR_ENTREGAS)))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.status")
+                .isEqualTo("DELIVERED")
+                .jsonPath("$.actualArrivalAt")
+                .isNotEmpty();
+    }
+
+    @Test
+    void confirmarFueraDelRadioDevuelve409() {
+        UUID vehiculo = vehiculo("ENT001", VehicleStatus.ACTIVE);
+        UUID entrega = enTransito(vehiculo);
+        posicion(vehiculo, 4.800000);
+
+        confirmar(entrega, tokens.con(EnumSet.of(Permission.CONFIRMAR_ENTREGAS)))
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        Delivery guardada = entregas.findById(entrega).block();
+        assertThat(guardada.status()).isEqualTo(DeliveryStatus.IN_TRANSIT);
+        assertThat(guardada.actualArrivalAt()).isNull();
+    }
+
+    @Test
+    void supervisorNoConfirma() {
+        UUID vehiculo = vehiculo("ENT001", VehicleStatus.ACTIVE);
+        UUID entrega = enTransito(vehiculo);
+        posicion(vehiculo, 4.750300);
+
+        confirmar(entrega, tokens.con(EnumSet.of(Permission.VER_OPERACION)))
+                .expectStatus()
+                .isForbidden();
+    }
+
+    private WebTestClient.ResponseSpec confirmar(UUID entrega, String token) {
+        return client.post()
+                .uri("/deliveries/{id}/confirm", entrega)
+                .headers(c -> c.setBearerAuth(token))
+                .exchange();
+    }
+
+    private UUID enTransito(UUID vehiculo) {
+        return Objects.requireNonNull(
+                entregas.save(nueva(INICIO).asignadaA(vehiculo).enTransito(INICIO)).block().id());
+    }
+
+    private void posicion(UUID vehiculo, double lat) {
+        db.sql(
+                        """
+                        INSERT INTO position (vehicle_id, ts, ingested_at, lat, lon)
+                        VALUES (:v, :ts, :ts, :lat, :lon)
+                        """)
+                .bind("v", vehiculo)
+                .bind("ts", INICIO.plusHours(1))
+                .bind("lat", lat)
+                .bind("lon", -74.050000)
+                .fetch()
+                .rowsUpdated()
+                .block();
     }
 
     private void verificaPendientes(int esperadas) {

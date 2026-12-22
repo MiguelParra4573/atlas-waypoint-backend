@@ -161,31 +161,6 @@ class AlertControllerTests {
                 .isEqualTo(200);
     }
 
-    @Test
-    void historialDelVehiculo() {
-        Alert otra =
-                Objects.requireNonNull(
-                        alertas.save(
-                                        Alert.nueva(
-                                                vehiculo.id(),
-                                                AlertType.LONG_STOP,
-                                                AlertSeverity.LOW))
-                                .block());
-        alertas.save(otra.resuelta(OffsetDateTime.now(ZoneOffset.UTC))).block();
-
-        client.get()
-                .uri("/vehicles/{id}/alerts", vehiculo.id())
-                .headers(c -> c.setBearerAuth(tokens.con(EnumSet.of(VER_OPERACION))))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.length()")
-                .isEqualTo(2)
-                .jsonPath("$[?(@.status=='RESOLVED')].resolvedAt")
-                .isNotEmpty();
-    }
-
     private String tokenDe(UUID usuario) {
         return tokens.deUsuario(usuario, EnumSet.of(RECONOCER_ALERTAS));
     }
