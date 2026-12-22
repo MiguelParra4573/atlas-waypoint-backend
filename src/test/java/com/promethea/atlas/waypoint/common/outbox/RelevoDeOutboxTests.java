@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.common.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +27,7 @@ class RelevoDeOutboxTests {
 
     private static final Instant AHORA = Instant.parse("2026-12-20T10:00:00Z");
 
+    private final SimpleMeterRegistry metricas = new SimpleMeterRegistry();
     private final OutboxStoreEnMemoria store = new OutboxStoreEnMemoria();
     private final BrokerEnMemoria broker = new BrokerEnMemoria();
     private final OutboxProperties propiedades =
@@ -42,7 +44,8 @@ class RelevoDeOutboxTests {
                     broker,
                     new TransaccionSinEfecto(),
                     propiedades,
-                    Clock.fixed(AHORA, ZoneOffset.UTC));
+                    Clock.fixed(AHORA, ZoneOffset.UTC),
+                    metricas);
 
     private OutboxMensaje alerta(String clave, String payload) {
         return OutboxMensaje.nuevo(
@@ -147,6 +150,19 @@ class RelevoDeOutboxTests {
         assertThat(store.purgas).containsExactly(OffsetDateTime.now(clock()).minusDays(7));
     }
 
+    @Test
+    void elGaugeReflejaLasFilasQueQuedanPendientes() {
+        for (int i = 0; i < 12; i++) {
+            store.agregar(alerta("v" + i, "p" + i));
+        }
+
+        relevo.pasada().block();
+        assertThat(metricas.get("waypoint.outbox.pendientes").gauge().value()).isEqualTo(2d);
+
+        relevo.pasada().block();
+        assertThat(metricas.get("waypoint.outbox.pendientes").gauge().value()).isZero();
+    }
+
     private static Clock clock() {
         return Clock.fixed(AHORA, ZoneOffset.UTC);
     }
@@ -202,6 +218,12 @@ class RelevoDeOutboxTests {
         public Mono<Void> registrarError(UUID id, String error) {
             errores.put(id, error);
             return Mono.empty();
+        }
+
+        @Override
+        public Mono<Long> contarPendientes() {
+            return Mono.fromSupplier(
+                    () -> filas.stream().filter(f -> !publicadas.containsKey(f.id())).count());
         }
 
         @Override

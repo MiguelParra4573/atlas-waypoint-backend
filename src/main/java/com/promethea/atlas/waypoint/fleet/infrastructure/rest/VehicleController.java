@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -51,11 +52,12 @@ public class VehicleController {
             description = "Actualiza la información de un vehículo existente.")
     @ApiResponse(responseCode = "200", description = "Vehículo actualizado exitosamente.")
     @ApiResponse(responseCode = "404", description = "Vehículo no encontrado.")
+    @ApiResponse(responseCode = "409", description = "La placa nueva pertenece a otro vehículo.")
     @ApiResponse(responseCode = "422", description = "Datos inválidos.")
     public Mono<ResponseEntity<VehicleResponse>> editar(
             @PathVariable UUID id, @Valid @RequestBody VehicleUpdateRequest request) {
         return vehicleService
-                .editar(id, request.type(), request.capacityKg())
+                .editar(id, request.plate(), request.type(), request.capacityKg())
                 .map(VehicleResponse::desde)
                 .map(ResponseEntity::ok);
     }
@@ -95,13 +97,20 @@ public class VehicleController {
     @GetMapping
     @Operation(
             summary = "Consultar vehículos",
-            description = "Lista los vehículos existentes con paginación.")
+            description =
+                    "Lista los vehículos con paginación. Sin status, los operativos (todos menos"
+                        + " retirados); con status, solo ese estado. q busca un trozo de placa.")
     @ApiResponse(responseCode = "200", description = "Lista de vehículos obtenida exitosamente.")
     public Mono<ResponseEntity<VehiclePageResponse>> listar(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) @Nullable VehicleStatusDto status,
+            @RequestParam(required = false) @Nullable String q) {
         return vehicleService
-                .listar(new PageParams(page, size))
+                .listar(
+                        status == null ? null : VehicleStatus.valueOf(status.name()),
+                        q,
+                        new PageParams(page, size))
                 .map(VehiclePageResponse::desde)
                 .map(ResponseEntity::ok);
     }

@@ -63,10 +63,10 @@ class VehicleRepositoryTests {
         VehicleRow retirado = repository.save(VehicleRows.nueva("OPE002", "VAN", null)).block();
         repository.save(VehicleRows.conEstado(retirado, VehicleStatus.DECOMMISSIONED)).block();
 
-        StepVerifier.create(repository.findOperativos(10, 0))
+        StepVerifier.create(repository.findFiltrados(null, null, 10, 0))
                 .assertNext(v -> assertThat(v.id()).isEqualTo(activo.id()))
                 .verifyComplete();
 
-        StepVerifier.create(repository.countOperativos()).expectNext(1L).verifyComplete();
+        StepVerifier.create(repository.countFiltrados(null, null)).expectNext(1L).verifyComplete();
     }
 }

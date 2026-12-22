@@ -2,12 +2,16 @@ package com.promethea.atlas.waypoint.fleet.application;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
+import com.promethea.atlas.waypoint.common.validacion.Placas;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
 import com.promethea.atlas.waypoint.fleet.domain.InvalidVehicleTransitionException;
+import com.promethea.atlas.waypoint.fleet.domain.InvalidVehicleTypeException;
+import com.promethea.atlas.waypoint.fleet.domain.PlateTakenException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleInUseException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -19,15 +23,32 @@ public class VehicleService {
 
     private final VehicleStore vehicleStore;
     private final OngoingDeliveries ongoingDeliveries;
+    private final VehicleTypeStore tipos;
+    private final GpsDeviceStore dispositivos;
 
-    public VehicleService(VehicleStore vehicleStore, OngoingDeliveries ongoingDeliveries) {
+    public VehicleService(
+            VehicleStore vehicleStore,
+            OngoingDeliveries ongoingDeliveries,
+            VehicleTypeStore tipos,
+            GpsDeviceStore dispositivos) {
         this.vehicleStore = vehicleStore;
         this.ongoingDeliveries = ongoingDeliveries;
+        this.tipos = tipos;
+        this.dispositivos = dispositivos;
     }
 
-    public Mono<Vehicle> crear(String plate, String type, @Nullable Integer capacityKg) {
-        return vehicleStore
-                .existePlaca(plate)
+    /** El tipo debe ser un código del catálogo y estar activo (422 en el campo {@code type}). */
+    private Mono<Void> validarTipo(String type) {
+        return tipos.buscar(type)
+                .filter(VehicleType::active)
+                .switchIfEmpty(Mono.error(() -> new InvalidVehicleTypeException(type)))
+                .then();
+    }
+
+    public Mono<Vehicle> crear(String rawPlate, String type, @Nullable Integer capacityKg) {
+        String plate = Placas.normalizar(rawPlate);
+        return validarTipo(type)
+                .then(Mono.defer(() -> vehicleStore.existePlaca(plate)))
                 .flatMap(
                         exists -> {
                             if (exists) {
@@ -39,12 +60,49 @@ public class VehicleService {
                         });
     }
 
-    @Transactional
     public Mono<Vehicle> editar(UUID id, String type, @Nullable Integer capacityKg) {
+        return editar(id, null, type, capacityKg);
+    }
+
+    /**
+     * Edita tipo y capacidad y, si viene {@code plate}, también la placa: 409 si es la de otro
+     * vehículo. Una placa nula o igual a la actual no consulta ni cambia nada.
+     */
+    @Transactional
+    public Mono<Vehicle> editar(
+            UUID id, @Nullable String plate, String type, @Nullable Integer capacityKg) {
         return vehicleStore
                 .buscarPorId(id)
                 .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
-                .map(v -> v.editar(type, capacityKg))
+                .flatMap(
+                        existente ->
+                                // Un tipo ya dado de baja sigue valiendo en el vehículo que lo
+                                // tiene.
+                                (type.equals(existente.type())
+                                                ? Mono.<Void>empty()
+                                                : validarTipo(type))
+                                        .thenReturn(existente))
+                .flatMap(
+                        existente -> {
+                            Vehicle editado = existente.editar(type, capacityKg);
+                            if (plate == null) {
+                                return Mono.just(editado);
+                            }
+                            String nueva = Placas.normalizar(plate);
+                            if (nueva.equals(existente.plate())) {
+                                return Mono.just(editado);
+                            }
+                            return vehicleStore
+                                    .existePlacaDeOtro(nueva, id)
+                                    .flatMap(
+                                            tomada ->
+                                                    tomada
+                                                            ? Mono.<Vehicle>error(
+                                                                    () ->
+                                                                            new PlateTakenException(
+                                                                                    nueva))
+                                                            : Mono.just(editado.conPlaca(nueva)));
+                        })
                 .flatMap(vehicleStore::guardar);
     }
 
@@ -118,13 +176,25 @@ public class VehicleService {
                                                     }
                                                 }))
                 .map(Vehicle::retirar)
-                .flatMap(vehicleStore::guardar);
+                .flatMap(vehicleStore::guardar)
+                .flatMap(retirado -> dispositivos.liberarDeVehiculo(id).thenReturn(retirado));
     }
 
     public Mono<PagedResult<Vehicle>> listar(PageParams pagina) {
+        return listar(null, null, pagina);
+    }
+
+    /**
+     * Listado de gestión. Sin {@code status} son los operativos (sin retirados); con {@code status}
+     * solo ese estado, retirados incluidos. {@code q} busca por trozo de placa sin distinguir
+     * mayúsculas.
+     */
+    public Mono<PagedResult<Vehicle>> listar(
+            @Nullable VehicleStatus status, @Nullable String q, PageParams pagina) {
+        String trozo = q == null || q.isBlank() ? null : Placas.normalizar(q);
         return Mono.zip(
-                vehicleStore.listarOperativos(pagina).collectList(),
-                vehicleStore.contarOperativos(),
+                vehicleStore.listar(status, trozo, pagina).collectList(),
+                vehicleStore.contar(status, trozo),
                 (lista, total) -> new PagedResult<>(lista, pagina.page(), pagina.size(), total));
     }
 

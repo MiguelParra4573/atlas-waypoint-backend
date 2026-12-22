@@ -45,7 +45,9 @@ public class VehicleDetailController {
             description =
                     "Puntos de la polilínea ordenados por la hora del dispositivo. Sin from ni to,"
                             + " las últimas 2 horas. Sin telemetría en el rango, 200 con la lista"
-                            + " vacía.")
+                            + " vacía. El rango máximo es 24 h (422 si lo excede); si hay más"
+                            + " puntos que el tope se reducen con Douglas-Peucker y la respuesta"
+                            + " trae truncated=true y originalPoints.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
     @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")

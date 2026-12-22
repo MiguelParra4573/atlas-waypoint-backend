@@ -13,6 +13,7 @@ import com.promethea.atlas.waypoint.alert.domain.AlertNotFoundException;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -29,7 +30,8 @@ class AlertServiceTests {
     private final AlertStore alertas = mock(AlertStore.class);
     private final Clock reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
     private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
-    private final AlertService service = new AlertService(alertas, notificador, reloj);
+    private final SimpleMeterRegistry metricas = new SimpleMeterRegistry();
+    private final AlertService service = new AlertService(alertas, notificador, reloj, metricas);
 
     private final UUID id = UUID.randomUUID();
     private final UUID usuario = UUID.randomUUID();
@@ -196,6 +198,27 @@ class AlertServiceTests {
         StepVerifier.create(service.crear(nueva)).expectNext(activa).verifyComplete();
 
         verify(notificador).cambio(activa);
+    }
+
+    @Test
+    void crearCuentaLaAlertaPorTipo() {
+        Alert nueva = Alert.nueva(activa.vehicleId(), AlertType.SPEEDING, AlertSeverity.HIGH);
+        when(alertas.guardar(nueva)).thenReturn(Mono.just(activa));
+
+        service.crear(nueva).block();
+
+        assertThat(metricas.counter("alertas.creadas", "tipo", "SPEEDING").count()).isEqualTo(1d);
+        assertThat(metricas.counter("alertas.creadas", "tipo", "LONG_STOP").count()).isZero();
+    }
+
+    @Test
+    void crearDuplicadaNoCuenta() {
+        Alert nueva = Alert.nueva(activa.vehicleId(), AlertType.SPEEDING, AlertSeverity.HIGH);
+        when(alertas.guardar(nueva)).thenReturn(Mono.error(new DuplicateKeyException("uk")));
+
+        service.crear(nueva).onErrorResume(e -> Mono.empty()).block();
+
+        assertThat(metricas.counter("alertas.creadas", "tipo", "SPEEDING").count()).isZero();
     }
 
     @Test

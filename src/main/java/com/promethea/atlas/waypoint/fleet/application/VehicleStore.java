@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -15,9 +16,23 @@ public interface VehicleStore {
 
     Mono<Boolean> existePlaca(String plate);
 
-    Flux<Vehicle> listarOperativos(PageParams pagina);
+    Mono<Boolean> existePlacaDeOtro(String plate, UUID id);
 
-    Mono<Long> contarOperativos();
+    /**
+     * Página por placa. {@code status} nulo es la flota operativa (sin retirados); con valor, solo
+     * ese estado. {@code q} es un trozo de placa en mayúsculas, nulo para no filtrar.
+     */
+    Flux<Vehicle> listar(@Nullable VehicleStatus status, @Nullable String q, PageParams pagina);
+
+    Mono<Long> contar(@Nullable VehicleStatus status, @Nullable String q);
+
+    /** Si hay vehículos no retirados con ese tipo. */
+    Mono<Boolean> existenNoRetiradosDeTipo(String code);
+
+    /** Vehículos con la geocerca asignada explícitamente (sin contar las globales). */
+    Flux<Vehicle> listarAsignadosAGeocerca(UUID geofenceId, PageParams pagina);
+
+    Mono<Long> contarAsignadosAGeocerca(UUID geofenceId);
 
     /**
      * Cambia el estado solo si en la base sigue en {@code esperado}: un UPDATE condicional.

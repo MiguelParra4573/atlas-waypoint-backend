@@ -41,11 +41,15 @@ public class DeliveryController {
             @Valid @RequestBody DeliveryRequest request) {
         return deliveryService
                 .crear(
-                        request.originLocationId(),
-                        request.destinationLocationId(),
-                        request.plannedStart(),
-                        request.plannedEnd(),
-                        request.cargoKg())
+                        new DeliveryService.NuevaEntrega(
+                                request.originLocationId(),
+                                request.originCenterId(),
+                                request.destinationLocationId(),
+                                request.plannedStart(),
+                                request.plannedEnd(),
+                                request.windowTemplateId(),
+                                request.date(),
+                                request.cargoKg()))
                 .map(
                         entrega ->
                                 ResponseEntity.created(

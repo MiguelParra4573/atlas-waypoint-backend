@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.common.validacion.CedulasDePrueba;
 import com.promethea.atlas.waypoint.fleet.domain.Driver;
 import com.promethea.atlas.waypoint.fleet.domain.DriverAssignment;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.DriverAssignmentRepository;
@@ -47,7 +48,7 @@ class DriverControllerTests {
         var resultado =
                 client.post()
                         .uri("/drivers")
-                        .bodyValue(new DriverRequest("Ana Gómez", "CC-1001"))
+                        .bodyValue(new DriverRequest("Ana Gómez", CedulasDePrueba.UNO))
                         .exchange()
                         .expectStatus()
                         .isCreated()
@@ -59,7 +60,7 @@ class DriverControllerTests {
 
         assertThat(cuerpo.id()).isNotNull();
         assertThat(cuerpo.fullName()).isEqualTo("Ana Gómez");
-        assertThat(cuerpo.document()).isEqualTo("CC-1001");
+        assertThat(cuerpo.document()).isEqualTo(CedulasDePrueba.UNO);
         assertThat(cuerpo.createdAt()).isNotNull();
         assertThat(location).hasToString("/drivers/" + cuerpo.id());
     }
@@ -85,14 +86,14 @@ class DriverControllerTests {
     void altaConDocumentoRepetidoDevuelve422SinSegundoConductor() {
         client.post()
                 .uri("/drivers")
-                .bodyValue(new DriverRequest("Ana Gómez", "CC-1001"))
+                .bodyValue(new DriverRequest("Ana Gómez", CedulasDePrueba.UNO))
                 .exchange()
                 .expectStatus()
                 .isCreated();
 
         client.post()
                 .uri("/drivers")
-                .bodyValue(new DriverRequest("Otra Persona", "CC-1001"))
+                .bodyValue(new DriverRequest("Otra Persona", CedulasDePrueba.UNO))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
@@ -144,11 +145,11 @@ class DriverControllerTests {
 
     @Test
     void editarDevuelve200ConLosDatosNuevos() {
-        UUID id = crear("Ana Gómez", "CC-1001");
+        UUID id = crear("Ana Gómez", CedulasDePrueba.UNO);
 
         client.put()
                 .uri("/drivers/{id}", id)
-                .bodyValue(new DriverRequest("Ana María Gómez", "CC-2002"))
+                .bodyValue(new DriverRequest("Ana María Gómez", CedulasDePrueba.DOS))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -158,18 +159,18 @@ class DriverControllerTests {
                 .jsonPath("$.fullName")
                 .isEqualTo("Ana María Gómez")
                 .jsonPath("$.document")
-                .isEqualTo("CC-2002")
+                .isEqualTo(CedulasDePrueba.DOS)
                 .jsonPath("$.active")
                 .isEqualTo(true);
     }
 
     @Test
     void editarConSuPropioDocumentoEsValido() {
-        UUID id = crear("Ana Gómez", "CC-1001");
+        UUID id = crear("Ana Gómez", CedulasDePrueba.UNO);
 
         client.put()
                 .uri("/drivers/{id}", id)
-                .bodyValue(new DriverRequest("Ana M. Gómez", "CC-1001"))
+                .bodyValue(new DriverRequest("Ana M. Gómez", CedulasDePrueba.UNO))
                 .exchange()
                 .expectStatus()
                 .isOk();
@@ -187,12 +188,12 @@ class DriverControllerTests {
 
     @Test
     void editarConDocumentoDeOtroDevuelve422() {
-        crear("Ana Gómez", "CC-1001");
-        UUID luis = crear("Luis Pérez", "CC-2002");
+        crear("Ana Gómez", CedulasDePrueba.UNO);
+        UUID luis = crear("Luis Pérez", CedulasDePrueba.DOS);
 
         client.put()
                 .uri("/drivers/{id}", luis)
-                .bodyValue(new DriverRequest("Luis Pérez", "CC-1001"))
+                .bodyValue(new DriverRequest("Luis Pérez", CedulasDePrueba.UNO))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
@@ -290,6 +291,123 @@ class DriverControllerTests {
                 .jsonPath("$.items[0].fullName")
                 .isEqualTo("Luis");
         client.get().uri("/drivers").exchange().expectBody().jsonPath("$.total").isEqualTo(2);
+    }
+
+    @Test
+    void cedulaConVerificadorInvalidoDevuelve422ConElCampoDocument() {
+        String mala = CedulasDePrueba.UNO.substring(0, 9) + "0";
+        if (mala.equals(CedulasDePrueba.UNO)) {
+            mala = CedulasDePrueba.UNO.substring(0, 9) + "1";
+        }
+
+        client.post()
+                .uri("/drivers")
+                .bodyValue(new DriverRequest("Ana Gómez", mala))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[0].field")
+                .isEqualTo("document")
+                .jsonPath("$.errors[0].message")
+                .value(mensaje -> assertThat((String) mensaje).contains("Cédula"));
+
+        assertThat(conductores.count().block()).isZero();
+    }
+
+    @Test
+    void documentoLibreComoCC1001SeRechaza() {
+        client.post()
+                .uri("/drivers")
+                .bodyValue(new DriverRequest("Ana Gómez", "CC-1001"))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    @Test
+    void laCedulaSeGuardaSinGuionesYUnBlancoEsSinDocumento() {
+        String conGuion =
+                CedulasDePrueba.UNO.substring(0, 9) + "-" + CedulasDePrueba.UNO.substring(9);
+
+        client.post()
+                .uri("/drivers")
+                .bodyValue(new DriverRequest("Ana Gómez", conGuion))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.document")
+                .isEqualTo(CedulasDePrueba.UNO);
+
+        client.post()
+                .uri("/drivers")
+                .bodyValue(new DriverRequest("Luis Pérez", "   "))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.document")
+                .doesNotExist();
+    }
+
+    @Test
+    void nombreDeSoloEspaciosOMasDe120SeRechaza() {
+        client.post()
+                .uri("/drivers")
+                .bodyValue(new DriverRequest("     ", null))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        client.post()
+                .uri("/drivers")
+                .bodyValue(new DriverRequest("N".repeat(121), null))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    @Test
+    void laRespuestaTraeElVehiculoAsignadoONulo() {
+        UUID ana = crear("Ana", null);
+        UUID luis = crear("Luis", null);
+        UUID vehiculo = vehiculos.save(VehicleRows.nueva("GAA-4321", "TRUCK", 1000)).block().id();
+        client.put()
+                .uri("/drivers/{id}/vehicle", ana)
+                .bodyValue(new AssignmentRequest(vehiculo, null))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        client.get()
+                .uri("/drivers")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.items[?(@.fullName=='Ana')].vehicleId")
+                .isEqualTo(vehiculo.toString())
+                .jsonPath("$.items[?(@.fullName=='Ana')].plate")
+                .isEqualTo("GAA-4321")
+                .jsonPath("$.items[?(@.fullName=='Luis')].plate")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        placas -> assertThat(placas).containsOnlyNulls());
+
+        client.put()
+                .uri("/drivers/{id}", ana)
+                .bodyValue(new DriverRequest("Ana M.", null))
+                .exchange()
+                .expectBody()
+                .jsonPath("$.plate")
+                .isEqualTo("GAA-4321");
+        client.put()
+                .uri("/drivers/{id}", luis)
+                .bodyValue(new DriverRequest("Luis P.", null))
+                .exchange()
+                .expectBody()
+                .jsonPath("$.plate")
+                .doesNotExist();
     }
 
     private UUID crear(String nombre, String documento) {
