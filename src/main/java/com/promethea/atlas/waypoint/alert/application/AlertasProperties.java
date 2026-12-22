@@ -13,8 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param lecturasDeExceso N de {@code SPEEDING}: lecturas seguidas sobre el límite (G-WPT-034)
  * @param paradaMinima X de {@code LONG_STOP}: cuánto tiempo casi detenido (G-WPT-034)
- * @param limiteGlobalKmh el límite cuando la geocerca no tiene uno (G-WPT-006: el modelo está
- *     decidido, el valor no)
+ * @param limiteGlobalKmh el límite cuando la geocerca no tiene uno (G-WPT-006)
  * @param severidades qué severidad lleva cada tipo (G-WPT-035). Sin entrada, la alerta no se crea
  * @param topic el topic de {@code alerts.events}
  */
