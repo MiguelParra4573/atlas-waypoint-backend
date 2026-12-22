@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.delivery.domain.Location;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.r2dbc.repository.Query;
@@ -20,6 +21,9 @@ public interface LocationRepository extends ReactiveCrudRepository<Location, UUI
             ORDER BY name LIMIT :size OFFSET :offset
             """)
     Flux<Location> findPagina(@Nullable Boolean activo, int size, long offset);
+
+    Mono<Location> findFirstByNameAndLatAndLonAndActiveTrue(
+            String name, BigDecimal lat, BigDecimal lon);
 
     @Query(
             """
