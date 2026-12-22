@@ -18,7 +18,7 @@ public class DatabaseCleaner {
             """
             TRUNCATE audit_log, outbox, alert, position, delivery, driver_assignment, vehicle_geofence,
                      route_point, route, geofence, location, distribution_center, delivery_window_template,
-                     driver, vehicle, app_user, alert_rule_config
+                     driver, gps_device, vehicle, vehicle_type, app_user, alert_rule_config
             RESTART IDENTITY CASCADE
             """;
 
@@ -38,6 +38,14 @@ public class DatabaseCleaner {
               ('DELIVERY_DELAYED', true, 'MEDIUM', NULL, NULL, NULL, NULL)
             """;
 
+    /** {@code vehicle_type} se vacía con {@code vehicle} (FK) y se resiembra como en 014. */
+    private static final String RESEMBRAR_TIPOS =
+            """
+            INSERT INTO vehicle_type (code, name) VALUES
+              ('VAN', 'Furgoneta'), ('TRUCK', 'Camión'),
+              ('MOTORCYCLE', 'Motocicleta'), ('CAR', 'Automóvil')
+            """;
+
     private static final String SEMBRADOS = "('ADMIN', 'DESPACHADOR', 'SUPERVISOR')";
 
     private final DatabaseClient client;
@@ -49,6 +57,7 @@ public class DatabaseCleaner {
     public void limpiar() {
         client.sql(TRUNCATE).fetch().rowsUpdated().block();
         client.sql(RESEMBRAR_REGLAS).fetch().rowsUpdated().block();
+        client.sql(RESEMBRAR_TIPOS).fetch().rowsUpdated().block();
         client.sql("DELETE FROM role_permission WHERE role_code NOT IN " + SEMBRADOS)
                 .fetch()
                 .rowsUpdated()

@@ -13,6 +13,7 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.domain.PlateTakenException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,12 @@ class VehicleServiceFiltrosYPlacaTests {
     @BeforeEach
     void setUp() {
         store = mock(VehicleStore.class);
-        service = new VehicleService(store, mock(OngoingDeliveries.class));
+        VehicleTypeStore tipos = mock(VehicleTypeStore.class);
+        when(tipos.buscar(any()))
+                .thenAnswer(inv -> Mono.just(VehicleType.nuevo("VAN", "Furgoneta")));
+        GpsDeviceStore dispositivos = mock(GpsDeviceStore.class);
+        when(dispositivos.liberarDeVehiculo(any())).thenReturn(Mono.empty());
+        service = new VehicleService(store, mock(OngoingDeliveries.class), tipos, dispositivos);
         when(store.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(store.buscarPorId(id))
                 .thenReturn(

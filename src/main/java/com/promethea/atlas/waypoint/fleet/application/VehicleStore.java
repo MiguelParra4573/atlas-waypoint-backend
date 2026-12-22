@@ -26,6 +26,9 @@ public interface VehicleStore {
 
     Mono<Long> contar(@Nullable VehicleStatus status, @Nullable String q);
 
+    /** Si hay vehículos no retirados con ese tipo. */
+    Mono<Boolean> existenNoRetiradosDeTipo(String code);
+
     /** Vehículos con la geocerca asignada explícitamente (sin contar las globales). */
     Flux<Vehicle> listarAsignadosAGeocerca(UUID geofenceId, PageParams pagina);
 

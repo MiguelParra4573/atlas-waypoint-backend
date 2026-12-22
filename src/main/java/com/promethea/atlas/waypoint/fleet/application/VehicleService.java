@@ -5,11 +5,13 @@ import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.common.validacion.Placas;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
 import com.promethea.atlas.waypoint.fleet.domain.InvalidVehicleTransitionException;
+import com.promethea.atlas.waypoint.fleet.domain.InvalidVehicleTypeException;
 import com.promethea.atlas.waypoint.fleet.domain.PlateTakenException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleInUseException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -21,16 +23,32 @@ public class VehicleService {
 
     private final VehicleStore vehicleStore;
     private final OngoingDeliveries ongoingDeliveries;
+    private final VehicleTypeStore tipos;
+    private final GpsDeviceStore dispositivos;
 
-    public VehicleService(VehicleStore vehicleStore, OngoingDeliveries ongoingDeliveries) {
+    public VehicleService(
+            VehicleStore vehicleStore,
+            OngoingDeliveries ongoingDeliveries,
+            VehicleTypeStore tipos,
+            GpsDeviceStore dispositivos) {
         this.vehicleStore = vehicleStore;
         this.ongoingDeliveries = ongoingDeliveries;
+        this.tipos = tipos;
+        this.dispositivos = dispositivos;
+    }
+
+    /** El tipo debe ser un código del catálogo y estar activo (422 en el campo {@code type}). */
+    private Mono<Void> validarTipo(String type) {
+        return tipos.buscar(type)
+                .filter(VehicleType::active)
+                .switchIfEmpty(Mono.error(() -> new InvalidVehicleTypeException(type)))
+                .then();
     }
 
     public Mono<Vehicle> crear(String rawPlate, String type, @Nullable Integer capacityKg) {
         String plate = Placas.normalizar(rawPlate);
-        return vehicleStore
-                .existePlaca(plate)
+        return validarTipo(type)
+                .then(Mono.defer(() -> vehicleStore.existePlaca(plate)))
                 .flatMap(
                         exists -> {
                             if (exists) {
@@ -56,6 +74,14 @@ public class VehicleService {
         return vehicleStore
                 .buscarPorId(id)
                 .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
+                .flatMap(
+                        existente ->
+                                // Un tipo ya dado de baja sigue valiendo en el vehículo que lo
+                                // tiene.
+                                (type.equals(existente.type())
+                                                ? Mono.<Void>empty()
+                                                : validarTipo(type))
+                                        .thenReturn(existente))
                 .flatMap(
                         existente -> {
                             Vehicle editado = existente.editar(type, capacityKg);
@@ -150,7 +176,8 @@ public class VehicleService {
                                                     }
                                                 }))
                 .map(Vehicle::retirar)
-                .flatMap(vehicleStore::guardar);
+                .flatMap(vehicleStore::guardar)
+                .flatMap(retirado -> dispositivos.liberarDeVehiculo(id).thenReturn(retirado));
     }
 
     public Mono<PagedResult<Vehicle>> listar(PageParams pagina) {

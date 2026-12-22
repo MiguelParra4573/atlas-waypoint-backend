@@ -116,7 +116,7 @@ public class SecurityConfig {
                 .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
                 .pathMatchers("/deliveries/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
-                .pathMatchers("/vehicles/**", "/drivers/**")
+                .pathMatchers("/vehicles/**", "/drivers/**", "/vehicle-types/**", "/gps-devices/**")
                 .hasAnyAuthority(Permission.GESTIONAR_FLOTA.name())
                 .pathMatchers(HttpMethod.GET, "/fleet/snapshot")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
