@@ -11,8 +11,8 @@ Un solo VPS con Docker. Caddy publica 80/443 y saca los certificados HTTPS solo;
 
 ## Pasos
 
-1. **VPS**: Linux con 4 GB de RAM como minimo (Kafka 512 MB, Postgres, Redis y dos JVM). Instala Docker y el plugin compose. Abre 80/tcp, 443/tcp y 443/udp en el firewall.
-2. **DNS**: dos registros A (o AAAA) hacia la IP del VPS: `DOMINIO` y `api.DOMINIO`. Sin ellos Caddy no obtiene certificados.
+1. **VPS**: Linux con 4 GB de RAM como minimo (Kafka 512 MB, Postgres, Redis y dos JVM). Instala Docker y el plugin compose. Abre 80/tcp, 443/tcp y 443/udp en el firewall (y los puertos de GPS, ver "GPS de hardware").
+2. **DNS**: tres registros A (o AAAA) hacia la IP del VPS: `DOMINIO`, `api.DOMINIO` y `traccar.DOMINIO`. Sin ellos Caddy no obtiene certificados.
 3. **Clonar** los dos repos uno al lado del otro:
    ```bash
    git clone https://github.com/MiguelParra4573/atlas-waypoint-backend
@@ -45,5 +45,40 @@ Un solo VPS con Docker. Caddy publica 80/443 y saca los certificados HTTPS solo;
 
 - Actualizar: `git pull` en ambos repos y `docker compose -f compose.prod.yaml up -d --build`.
 - Logs: `docker compose -f compose.prod.yaml logs -f backend`.
-- Datos en volumenes (`pgdata`, `redisdata`, `kafkadata`, `caddy_data`): respalda `pgdata` con `pg_dump`.
+- Datos en volumenes (`pgdata`, `redisdata`, `kafkadata`, `caddy_data`, `traccardata`): respalda `pgdata` con `pg_dump`.
 - `scripts/*.sql` y `init-topics.sh` son copias de `platform/` del workspace local; si cambian alla, actualizalas aqui.
+
+## GPS de hardware (Traccar)
+
+El servicio `traccar` (imagen `traccar/traccar:6.18.1`, base H2 en el volumen `traccardata`) habla los protocolos de los equipos y reenvia cada posicion en JSON a `POST http://backend:8080/ingesta/traccar` con la cabecera `X-Waypoint-Secreto` (= `WAYPOINT_TRACCAR_SECRETO` del `.env`; el mismo valor lo valida el backend). La configuracion llega por variables de entorno (`CONFIG_USE_ENVIRONMENT_VARIABLES`), que mandan sobre `traccar/traccar.xml`.
+
+**Puertos** (TCP, abrelos en el firewall del VPS; publica solo los de los protocolos que uses):
+
+| Puerto | Protocolo |
+| --- | --- |
+| 5027 | Teltonika |
+| 5023 | GT06 |
+| 5013 | H02 |
+| 5055 | OsmAnd (Traccar Client) |
+
+La web de Traccar (8082) no se publica: Caddy la sirve en `https://traccar.DOMINIO`. **Al crearla, el primer usuario que se registre es administrador**: registrate de inmediato y luego desactiva el registro publico (Configuracion > Servidor > Registro).
+
+**Alta de un equipo**
+
+1. En Atlas, pantalla **Dispositivos GPS**: registra el IMEI y asignalo a un vehiculo.
+2. En `https://traccar.DOMINIO`: **Dispositivos > +**, con el **mismo IMEI** como identificador (Traccar descarta los equipos que no conoce).
+3. Configura el equipo (SMS o software del fabricante): APN del operador de la SIM, servidor `DOMINIO` (o la IP del VPS), el puerto de su protocolo y el intervalo de reporte (30 s en movimiento es un buen punto de partida).
+4. Verifica: `docker compose -f compose.prod.yaml logs -f traccar` (conexion del equipo y reenvio sin errores), la metrica `ingesta_http_total` del backend sube (desde la red interna; `/actuator/prometheus` no sale por Caddy) y el vehiculo se mueve en la torre.
+
+## Celular con Traccar Client
+
+Instala Traccar Client (Android/iOS) y configura:
+
+- **Identificador**: el generado en Atlas al registrar el dispositivo del celular.
+- **URL del servidor**: `https://api.DOMINIO/ingesta/osmand?token=TOKEN` con el token que da Atlas. Va directo al backend por HTTPS (Caddy), sin pasar por Traccar.
+- Frecuencia: 30 s; activa el servicio.
+
+## A verificar
+
+- La documentacion oficial de Traccar no describe `forward.enable`/`forward.json`: en la version actual el formato se elige con `forward.type=json`. El formato exacto del valor de `forward.header` (`Nombre: valor`) y el puerto 5055 de OsmAnd no estan en la doc consultada; comprueba con una posicion de prueba (el log de Traccar muestra el error si el backend responde 401).
+- La version `6.18.1` es la que cita la doc de Docker; confirma que existe el tag al hacer `pull`.
