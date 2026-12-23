@@ -33,5 +33,12 @@ public final class NombresDeMetricas {
      */
     public static final String OUTBOX_PENDIENTES = "waypoint.outbox.pendientes";
 
+    /**
+     * Contador de lecturas recibidas por HTTP (Fase 10), con los tags {@code fuente} (osmand,
+     * traccar) y {@code resultado} (aceptada, token, desconocido, sin_vehiculo, invalida,
+     * limitada). En Prometheus es {@code ingesta_http_total}.
+     */
+    public static final String INGESTA_HTTP = "ingesta.http";
+
     private NombresDeMetricas() {}
 }
