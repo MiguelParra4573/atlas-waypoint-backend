@@ -21,7 +21,9 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
+import org.springframework.security.oauth2.server.resource.web.server.authentication.ServerBearerTokenAuthenticationConverter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.authentication.ServerAuthenticationConverter;
 import org.springframework.security.web.server.authorization.AuthorizationContext;
 import org.springframework.security.web.server.authorization.IpAddressReactiveAuthorizationManager;
 import org.springframework.web.cors.CorsConfiguration;
@@ -57,6 +59,7 @@ public class SecurityConfig {
                         servidor ->
                                 servidor.authenticationEntryPoint(problemas)
                                         .accessDeniedHandler(problemas)
+                                        .bearerTokenConverter(sinBearerEnIngesta())
                                         .jwt(
                                                 jwt ->
                                                         jwt.jwtAuthenticationConverter(
@@ -70,6 +73,12 @@ public class SecurityConfig {
                 .permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/logout", "/auth/password")
                 .authenticated()
+                // Ingesta HTTP (Fase 10): sin JWT, cada ruta se autentica sola con el token del
+                // dispositivo o el secreto de Traccar. No hay sesión: CSRF no aplica.
+                .pathMatchers(HttpMethod.GET, "/ingesta/osmand")
+                .permitAll()
+                .pathMatchers(HttpMethod.POST, "/ingesta/osmand")
+                .permitAll()
                 .pathMatchers(
                         HttpMethod.GET,
                         "/actuator/health",
@@ -124,6 +133,20 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .anyExchange()
                 .denyAll();
+    }
+
+    /**
+     * En {@code /ingesta/**} el {@code Authorization: Bearer} es el token del dispositivo, no un
+     * JWT: sin esto el filtro de OAuth2 lo validaría como JWT y respondería 401 antes de llegar al
+     * controlador.
+     */
+    private static ServerAuthenticationConverter sinBearerEnIngesta() {
+        ServerBearerTokenAuthenticationConverter jwt =
+                new ServerBearerTokenAuthenticationConverter();
+        return exchange ->
+                exchange.getRequest().getPath().value().startsWith("/ingesta/")
+                        ? Mono.empty()
+                        : jwt.convert(exchange);
     }
 
     private static Converter<Jwt, Mono<AbstractAuthenticationToken>> permisosDelToken() {

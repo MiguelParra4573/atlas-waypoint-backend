@@ -59,13 +59,19 @@ class AuthorizationMatrixTests {
         }
     }
 
-    /** Las rutas de autenticación no piden permiso: el login no puede pedir un token. */
+    /**
+     * Las rutas de autenticación no piden permiso: el login no puede pedir un token. Las de ingesta
+     * HTTP tampoco llevan JWT: cada una se autentica sola, con el token del dispositivo o con el
+     * secreto de Traccar (ver {@link #laIngestaHttpNoPideJwtYSeAutenticaSola()}).
+     */
     private static final Set<String> SIN_PERMISO =
             Set.of(
                     "POST /auth/login",
                     "POST /auth/refresh",
                     "POST /auth/logout",
-                    "POST /auth/password");
+                    "POST /auth/password",
+                    "GET /ingesta/osmand",
+                    "POST /ingesta/osmand");
 
     private static final String ID = "00000000-0000-0000-0000-000000000000";
 
@@ -174,6 +180,34 @@ class AuthorizationMatrixTests {
                 llamar(regla, tokens.deUsuario(UUID.fromString(ID), EnumSet.of(regla.permiso())));
 
         assertThat(estado).isNotIn(401, 403).isLessThan(500);
+    }
+
+    /**
+     * Sin JWT, la ingesta no responde con el 401 de OAuth2 (que lleva {@code WWW-Authenticate}),
+     * sino con el suyo; y un JWT en {@code Authorization} no lo frena el filtro de OAuth2, porque
+     * ahí viaja el token del dispositivo: llega a la ingesta, que no encuentra el dispositivo
+     * (404).
+     */
+    @Test
+    void laIngestaHttpNoPideJwtYSeAutenticaSola() {
+        WebTestClient sinJwt =
+                client.mutate()
+                        .defaultHeaders(cabeceras -> cabeceras.remove(HttpHeaders.AUTHORIZATION))
+                        .build();
+
+        sinJwt.get()
+                .uri("/ingesta/osmand?id=490154203237518&lat=1&lon=2")
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectHeader()
+                .doesNotExist(HttpHeaders.WWW_AUTHENTICATE);
+        sinJwt.post()
+                .uri("/ingesta/osmand?id=490154203237518&lat=1&lon=2")
+                .headers(h -> h.setBearerAuth(tokens.conTodos()))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
     }
 
     @Test
