@@ -77,7 +77,7 @@ public class SecurityConfig {
                 // dispositivo o el secreto de Traccar. No hay sesión: CSRF no aplica.
                 .pathMatchers(HttpMethod.GET, "/ingesta/osmand")
                 .permitAll()
-                .pathMatchers(HttpMethod.POST, "/ingesta/osmand")
+                .pathMatchers(HttpMethod.POST, "/ingesta/osmand", "/ingesta/traccar")
                 .permitAll()
                 .pathMatchers(
                         HttpMethod.GET,

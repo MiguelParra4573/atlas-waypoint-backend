@@ -213,4 +213,17 @@ class IngestaHttpControllerTests {
         get(basico(dispositivo.token()) + "&accuracy=200").expectStatus().isOk();
         verify(publicador).publicar(any(UUID.class), any());
     }
+
+    @Test
+    void traccarSinSecretoConfiguradoDa503() {
+        dispositivoClient
+                .post()
+                .uri("/ingesta/traccar")
+                .header("X-Waypoint-Secreto", "lo-que-sea")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    }
 }

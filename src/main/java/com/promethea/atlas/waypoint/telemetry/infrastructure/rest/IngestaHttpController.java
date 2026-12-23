@@ -20,6 +20,8 @@ import org.springframework.http.MediaType;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebExchange;
@@ -27,9 +29,9 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Entrada de posiciones por HTTP para celulares (Traccar Client, protocolo OsmAnd). No lleva JWT:
- * cada ruta se autentica sola (token del dispositivo o secreto compartido). Respuesta 200 sin
- * cuerpo si la lectura se aceptó y se publicó en {@code telemetry.raw}.
+ * Entrada de posiciones por HTTP para celulares (Traccar Client, protocolo OsmAnd) y servidores
+ * Traccar. No lleva JWT: cada ruta se autentica sola (token del dispositivo o secreto compartido).
+ * Respuesta 200 sin cuerpo si la lectura se aceptó y se publicó en {@code telemetry.raw}.
  */
 @RestController
 @RequestMapping("/ingesta")
@@ -82,6 +84,32 @@ public class IngestaHttpController {
     @ApiResponse(responseCode = "429", description = "Más lecturas por minuto que el límite")
     public Mono<Void> osmandPost(ServerWebExchange intercambio) {
         return osmand(intercambio);
+    }
+
+    @PostMapping("/traccar")
+    @Operation(
+            summary = "Recibe el reenvío JSON de un servidor Traccar",
+            description =
+                    "Cuerpo {position: {fixTime, latitude, longitude, speed en nudos, course,"
+                            + " accuracy}, device: {uniqueId}}. Se autentica con la cabecera"
+                            + " X-Waypoint-Secreto; sin secreto configurado en el servidor, 503.")
+    @ApiResponse(responseCode = "200", description = "Aceptada y publicada, sin cuerpo")
+    @ApiResponse(responseCode = "401", description = "Falta el secreto o no coincide")
+    @ApiResponse(responseCode = "404", description = "Dispositivo desconocido o de baja")
+    @ApiResponse(responseCode = "409", description = "Dispositivo sin vehículo asignado")
+    @ApiResponse(responseCode = "422", description = "Datos incompletos o imposibles")
+    @ApiResponse(responseCode = "429", description = "Más lecturas por minuto que el límite")
+    @ApiResponse(responseCode = "503", description = "El secreto de Traccar no está configurado")
+    public Mono<Void> traccar(
+            @RequestHeader(name = IngestaHttp.CABECERA_SECRETO, required = false)
+                    @Nullable String secreto,
+            @RequestBody(required = false) @Nullable Mono<String> cuerpo) {
+        Mono<String> texto = cuerpo == null ? Mono.just("") : cuerpo.defaultIfEmpty("");
+        return texto.flatMap(
+                t ->
+                        ingesta.deTraccar(
+                                secreto,
+                                () -> TraccarForwardParser.parsear(t, json, reloj.instant())));
     }
 
     private Mono<Void> osmand(ServerWebExchange intercambio) {

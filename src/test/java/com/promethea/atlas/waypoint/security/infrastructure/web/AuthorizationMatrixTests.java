@@ -71,7 +71,8 @@ class AuthorizationMatrixTests {
                     "POST /auth/logout",
                     "POST /auth/password",
                     "GET /ingesta/osmand",
-                    "POST /ingesta/osmand");
+                    "POST /ingesta/osmand",
+                    "POST /ingesta/traccar");
 
     private static final String ID = "00000000-0000-0000-0000-000000000000";
 
@@ -186,7 +187,7 @@ class AuthorizationMatrixTests {
      * Sin JWT, la ingesta no responde con el 401 de OAuth2 (que lleva {@code WWW-Authenticate}),
      * sino con el suyo; y un JWT en {@code Authorization} no lo frena el filtro de OAuth2, porque
      * ahí viaja el token del dispositivo: llega a la ingesta, que no encuentra el dispositivo
-     * (404).
+     * (404). El endpoint de Traccar, sin secreto configurado, da 503 y no 401 ni 403.
      */
     @Test
     void laIngestaHttpNoPideJwtYSeAutenticaSola() {
@@ -208,6 +209,13 @@ class AuthorizationMatrixTests {
                 .exchange()
                 .expectStatus()
                 .isNotFound();
+        sinJwt.post()
+                .uri("/ingesta/traccar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(503);
     }
 
     @Test
