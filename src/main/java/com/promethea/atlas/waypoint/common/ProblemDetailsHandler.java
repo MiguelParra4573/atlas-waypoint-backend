@@ -44,6 +44,12 @@ public class ProblemDetailsHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, excepcion.getMessage());
     }
 
+    @ExceptionHandler(ServicioNoDisponibleException.class)
+    public ProblemDetail handleServicioNoDisponible(ServicioNoDisponibleException excepcion) {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.SERVICE_UNAVAILABLE, excepcion.getMessage());
+    }
+
     @ExceptionHandler(RateLimitedException.class)
     public ResponseEntity<ProblemDetail> handleRateLimited(RateLimitedException excepcion) {
         ProblemDetail problemDetail =
