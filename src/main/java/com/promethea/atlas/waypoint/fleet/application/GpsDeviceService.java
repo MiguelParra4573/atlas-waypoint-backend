@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.application;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
+import com.promethea.atlas.waypoint.common.seguridad.TokenDeIngesta;
 import com.promethea.atlas.waypoint.common.validacion.Imeis;
 import com.promethea.atlas.waypoint.fleet.domain.DeviceAssignedToOtherVehicleException;
 import com.promethea.atlas.waypoint.fleet.domain.GpsDevice;
@@ -101,6 +102,24 @@ public class GpsDeviceService {
                                 d.vehicleId() == null
                                         ? Mono.just(d)
                                         : dispositivos.guardar(d.conVehiculo(null)));
+    }
+
+    /**
+     * Genera un token de ingesta nuevo, guarda solo su hash y lo devuelve: es la única vez que se
+     * ve en claro. Regenerar invalida el anterior. 409 si el dispositivo está de baja.
+     */
+    public Mono<String> generarToken(UUID id) {
+        return buscar(id)
+                .flatMap(
+                        d -> {
+                            if (!d.active()) {
+                                return Mono.<String>error(() -> new GpsDeviceInactiveException(id));
+                            }
+                            String token = TokenDeIngesta.generar();
+                            return dispositivos
+                                    .guardar(d.conTokenHash(TokenDeIngesta.hash(token)))
+                                    .thenReturn(token);
+                        });
     }
 
     public Mono<PagedResult<GpsDevice>> listar(

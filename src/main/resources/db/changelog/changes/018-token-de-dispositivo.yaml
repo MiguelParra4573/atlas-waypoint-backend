@@ -1,0 +1,12 @@
+# Fase 10: ingesta HTTP. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 018-01-token-de-dispositivo
+      author: miguel
+      comment: Fase 10. Hash SHA-256 del token con que un celular o GPS envia su ubicacion por HTTP. Nulo hasta que se genera uno; el token en claro nunca se guarda.
+      changes:
+        - sql:
+            sql: ALTER TABLE gps_device ADD COLUMN ingest_token_hash varchar;
+      rollback:
+        - sql:
+            sql: ALTER TABLE gps_device DROP COLUMN ingest_token_hash;

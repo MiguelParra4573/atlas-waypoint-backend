@@ -2,12 +2,14 @@ package com.promethea.atlas.waypoint.fleet.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.common.AuditInfo;
+import com.promethea.atlas.waypoint.common.seguridad.TokenDeIngesta;
 import com.promethea.atlas.waypoint.fleet.domain.DeviceAssignedToOtherVehicleException;
 import com.promethea.atlas.waypoint.fleet.domain.GpsDevice;
 import com.promethea.atlas.waypoint.fleet.domain.GpsDeviceInactiveException;
@@ -42,7 +44,7 @@ class GpsDeviceServiceTests {
     }
 
     private GpsDevice dispositivo(UUID vehiculo, boolean activo) {
-        return new GpsDevice(id, IMEI, "GT06", vehiculo, activo, null, null, null, null);
+        return new GpsDevice(id, IMEI, "GT06", vehiculo, activo, null, null, null, null, null);
     }
 
     private Vehicle vehiculo(VehicleStatus estado) {
@@ -170,5 +172,64 @@ class GpsDeviceServiceTests {
         StepVerifier.create(service.liberar(id))
                 .assertNext(d -> assertThat(d.vehicleId()).isNull())
                 .verifyComplete();
+    }
+
+    @Test
+    void generarTokenGuardaSoloElHashYDevuelveElTokenEnClaro() {
+        when(dispositivos.buscarPorId(id)).thenReturn(Mono.just(dispositivo(null, true)));
+
+        StepVerifier.create(service.generarToken(id))
+                .assertNext(token -> assertThat(token).hasSize(43))
+                .verifyComplete();
+
+        verify(dispositivos)
+                .guardar(
+                        argThat(
+                                d ->
+                                        d.tieneToken()
+                                                && d.ingestTokenHash().length() == 64
+                                                && !d.ingestTokenHash().contains("-")));
+    }
+
+    @Test
+    void generarTokenOtraVezInvalidaElAnterior() {
+        GpsDevice conToken = dispositivo(null, true).conTokenHash(TokenDeIngesta.hash("viejo"));
+        when(dispositivos.buscarPorId(id)).thenReturn(Mono.just(conToken));
+
+        StepVerifier.create(service.generarToken(id))
+                .assertNext(
+                        nuevo -> {
+                            assertThat(nuevo).isNotEqualTo("viejo");
+                            verify(dispositivos)
+                                    .guardar(
+                                            argThat(
+                                                    d ->
+                                                            TokenDeIngesta.coincide(
+                                                                            nuevo,
+                                                                            d.ingestTokenHash())
+                                                                    && !TokenDeIngesta.coincide(
+                                                                            "viejo",
+                                                                            d.ingestTokenHash())));
+                        })
+                .verifyComplete();
+    }
+
+    @Test
+    void generarTokenDeUnoDeBajaEs409() {
+        when(dispositivos.buscarPorId(id)).thenReturn(Mono.just(dispositivo(null, false)));
+
+        StepVerifier.create(service.generarToken(id))
+                .expectError(GpsDeviceInactiveException.class)
+                .verify();
+        verify(dispositivos, never()).guardar(any());
+    }
+
+    @Test
+    void generarTokenDeUnoInexistenteEs404() {
+        when(dispositivos.buscarPorId(id)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.generarToken(id))
+                .expectError(GpsDeviceNotFoundException.class)
+                .verify();
     }
 }
