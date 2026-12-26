@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -22,9 +23,10 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * La configuración vigente de las reglas de alerta (P18), con una caché corta en memoria que se
- * invalida al guardar. Las reglas y la detección preguntan aquí en vez de leer {@code
- * application.properties}: cambiar un umbral surte efecto sin reiniciar.
+ * Las reglas de alerta vigentes (P18), con una caché corta en memoria que se invalida al guardar o
+ * borrar. Las reglas y la detección preguntan aquí en vez de leer {@code application.properties}:
+ * cambiar un umbral surte efecto sin reiniciar. También decide cuál rige para un vehículo: la
+ * propia activa de su tipo o, si no hay, la de fábrica.
  *
  * <p>Si la base no responde al releer, se sigue con la última caché; si nunca hubo, con los valores
  * sembrados ({@link ReglaDeAlerta#porDefecto}).
@@ -36,38 +38,81 @@ public class ReglasDeAlerta {
 
     private static final Logger LOG = LoggerFactory.getLogger(ReglasDeAlerta.class);
 
-    private record Cache(Map<AlertType, ReglaDeAlerta> reglas, Instant cargadaEn) {}
+    private record Cache(
+            Map<AlertType, ReglaDeAlerta> fabrica, List<ReglaDeAlerta> propias, Instant cargadaEn) {
+
+        ReglaDeAlerta deFabrica(AlertType tipo) {
+            return fabrica.getOrDefault(tipo, ReglaDeAlerta.porDefecto(tipo));
+        }
+    }
 
     private final ReglaDeAlertaStore store;
+    private final TiposDeVehiculo tipos;
     private final Clock reloj;
     private final AtomicReference<@Nullable Cache> cache = new AtomicReference<>();
 
-    public ReglasDeAlerta(ReglaDeAlertaStore store, Clock reloj) {
+    public ReglasDeAlerta(ReglaDeAlertaStore store, TiposDeVehiculo tipos, Clock reloj) {
         this.store = store;
+        this.tipos = tipos;
         this.reloj = reloj;
     }
 
-    /** La regla vigente de un tipo. */
+    /** La regla de fábrica de un tipo. */
     public Mono<ReglaDeAlerta> de(AlertType tipo) {
-        return vigentes().map(reglas -> reglas.getOrDefault(tipo, ReglaDeAlerta.porDefecto(tipo)));
-    }
-
-    /** Las cinco reglas, en el orden de {@link AlertType}. */
-    public Flux<ReglaDeAlerta> todas() {
-        return vigentes()
-                .flatMapMany(
-                        reglas ->
-                                Flux.fromArray(AlertType.values())
-                                        .map(
-                                                tipo ->
-                                                        reglas.getOrDefault(
-                                                                tipo,
-                                                                ReglaDeAlerta.porDefecto(tipo))));
+        return vigentes().map(actual -> actual.deFabrica(tipo));
     }
 
     /**
-     * Valida y guarda la regla de un tipo; invalida la caché. {@code 404} si el tipo no existe,
-     * {@code 422} con el campo si algún valor está fuera de rango o no es del tipo.
+     * La regla que rige para ese vehículo: la propia activa de esa condición que incluya su tipo de
+     * vehículo; si no hay, la de fábrica. El tipo del vehículo solo se consulta cuando hay reglas
+     * propias activas de esa condición.
+     */
+    public Mono<ReglaDeAlerta> vigente(AlertType condicion, UUID vehicleId) {
+        return vigentes()
+                .flatMap(
+                        actual -> {
+                            ReglaDeAlerta fabrica = actual.deFabrica(condicion);
+                            List<ReglaDeAlerta> activas =
+                                    actual.propias().stream()
+                                            .filter(r -> r.type() == condicion && r.enabled())
+                                            .toList();
+                            return activas.isEmpty()
+                                    ? Mono.just(fabrica)
+                                    : propiaDe(vehicleId, activas).defaultIfEmpty(fabrica);
+                        });
+    }
+
+    /** Las de fábrica en el orden de {@link AlertType} y luego las propias por nombre. */
+    public Flux<ReglaDeAlerta> todas() {
+        return vigentes()
+                .flatMapMany(
+                        actual ->
+                                Flux.fromArray(AlertType.values())
+                                        .map(actual::deFabrica)
+                                        .concatWithValues(
+                                                actual.propias().toArray(ReglaDeAlerta[]::new)));
+    }
+
+    private Mono<ReglaDeAlerta> propiaDe(UUID vehicleId, List<ReglaDeAlerta> activas) {
+        return tipos.delVehiculo(vehicleId)
+                .flatMap(
+                        codigo ->
+                                Mono.justOrEmpty(
+                                        activas.stream()
+                                                .filter(r -> r.vehicleTypes().contains(codigo))
+                                                .findFirst()))
+                .onErrorResume(
+                        error -> {
+                            LOG.warn(
+                                    "No se pudo leer el tipo del vehículo; rige la de fábrica",
+                                    error);
+                            return Mono.empty();
+                        });
+    }
+
+    /**
+     * Valida y guarda la regla de fábrica de un tipo; invalida la caché. {@code 404} si el tipo no
+     * existe, {@code 422} con el campo si algún valor está fuera de rango o no es del tipo.
      */
     public Mono<ReglaDeAlerta> actualizar(
             String tipo, CambioDeRegla cambio, @Nullable UUID usuario) {
@@ -86,7 +131,10 @@ public class ReglasDeAlerta {
                                     cambio.limiteGlobalKmh(),
                                     cambio.sinSenalS(),
                                     OffsetDateTime.now(reloj),
-                                    usuario);
+                                    usuario,
+                                    null,
+                                    null,
+                                    List.of());
                     return store.guardar(regla).doOnSuccess(guardada -> invalidar());
                 });
     }
@@ -96,20 +144,24 @@ public class ReglasDeAlerta {
         cache.set(null);
     }
 
-    private Mono<Map<AlertType, ReglaDeAlerta>> vigentes() {
+    private Mono<Cache> vigentes() {
         Cache actual = cache.get();
         Instant ahora = reloj.instant();
         if (actual != null && ahora.isBefore(actual.cargadaEn().plus(VIGENCIA))) {
-            return Mono.just(actual.reglas());
+            return Mono.just(actual);
         }
         return store.listar()
-                .collectMap(ReglaDeAlerta::type)
+                .collectList()
                 .map(
                         leidas -> {
-                            var reglas = new EnumMap<AlertType, ReglaDeAlerta>(AlertType.class);
-                            reglas.putAll(leidas);
-                            cache.set(new Cache(reglas, ahora));
-                            return (Map<AlertType, ReglaDeAlerta>) reglas;
+                            var fabrica = new EnumMap<AlertType, ReglaDeAlerta>(AlertType.class);
+                            leidas.stream()
+                                    .filter(ReglaDeAlerta::deFabrica)
+                                    .forEach(r -> fabrica.put(r.type(), r));
+                            var propias = leidas.stream().filter(r -> !r.deFabrica()).toList();
+                            var nueva = new Cache(fabrica, propias, ahora);
+                            cache.set(nueva);
+                            return nueva;
                         })
                 .onErrorResume(
                         error -> {
@@ -118,8 +170,8 @@ public class ReglasDeAlerta {
                                     error);
                             return Mono.just(
                                     actual != null
-                                            ? actual.reglas()
-                                            : Map.<AlertType, ReglaDeAlerta>of());
+                                            ? actual
+                                            : new Cache(Map.of(), List.of(), ahora));
                         });
     }
 
@@ -130,7 +182,7 @@ public class ReglasDeAlerta {
                 .orElseThrow(() -> new ReglaDeAlertaNoEncontradaException(tipo));
     }
 
-    private static AlertSeverity severidadDe(@Nullable String severidad) {
+    static AlertSeverity severidadDe(@Nullable String severidad) {
         return Arrays.stream(AlertSeverity.values())
                 .filter(s -> s.name().equals(severidad))
                 .findFirst()
@@ -140,7 +192,7 @@ public class ReglasDeAlerta {
                                         "severity", "La severidad debe ser LOW, MEDIUM o HIGH"));
     }
 
-    private static void validarParametros(AlertType tipo, CambioDeRegla c) {
+    static void validarParametros(AlertType tipo, CambioDeRegla c) {
         boolean speeding = tipo == AlertType.SPEEDING;
         parametro("lecturasDeExceso", c.lecturasDeExceso(), speeding, 1, 20, tipo);
         parametro("limiteGlobalKmh", c.limiteGlobalKmh(), speeding, 5, 200, tipo);

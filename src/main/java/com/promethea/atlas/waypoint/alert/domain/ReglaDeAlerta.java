@@ -1,12 +1,14 @@
 package com.promethea.atlas.waypoint.alert.domain;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * La configuración vigente de un tipo de alerta (P18): si está encendido, con qué severidad nace y
- * los parámetros que aplican a su tipo; los demás van nulos.
+ * Una regla de alerta (P18): si está encendida, con qué severidad nace y los parámetros que aplican
+ * a su tipo; los demás van nulos. Cada tipo tiene una regla de fábrica para toda la flota y puede
+ * tener reglas propias, que la reemplazan para unos tipos de vehículo.
  *
  * @param lecturasDeExceso N de {@code SPEEDING}: lecturas seguidas sobre el límite
  * @param paradaMinimaS X de {@code LONG_STOP}: segundos casi detenido
@@ -14,6 +16,9 @@ import org.jspecify.annotations.Nullable;
  * @param sinSenalS de {@code NO_SIGNAL}: segundos sin posición
  * @param updatedAt cuándo se cambió por última vez
  * @param updatedBy quién la cambió; nulo en la siembra
+ * @param id nulo solo en los valores de respaldo de {@link #porDefecto}
+ * @param name el nombre de una regla propia; nulo en las de fábrica
+ * @param vehicleTypes códigos de los tipos de vehículo de una regla propia; vacío en las de fábrica
  */
 public record ReglaDeAlerta(
         AlertType type,
@@ -24,7 +29,34 @@ public record ReglaDeAlerta(
         @Nullable Integer limiteGlobalKmh,
         @Nullable Integer sinSenalS,
         @Nullable OffsetDateTime updatedAt,
-        @Nullable UUID updatedBy) {
+        @Nullable UUID updatedBy,
+        @Nullable UUID id,
+        @Nullable String name,
+        List<String> vehicleTypes) {
+
+    public ReglaDeAlerta {
+        vehicleTypes = List.copyOf(vehicleTypes);
+    }
+
+    /** Solo las reglas propias tienen nombre. */
+    public boolean deFabrica() {
+        return name == null;
+    }
+
+    /**
+     * El límite de {@code SPEEDING} para un vehículo que está en una geocerca con ese límite, nulo
+     * si no está en ninguna o no tiene. En la de fábrica la geocerca manda y el global es respaldo;
+     * en una propia manda el menor de los dos.
+     */
+    public @Nullable Integer limiteDeVelocidad(@Nullable Integer deGeocerca) {
+        if (deGeocerca == null) {
+            return limiteGlobalKmh;
+        }
+        if (deFabrica() || limiteGlobalKmh == null) {
+            return deGeocerca;
+        }
+        return Integer.valueOf(Math.min(deGeocerca, limiteGlobalKmh));
+    }
 
     /**
      * Los valores sembrados por la migración 012: lo que usa el detector si la base no responde y
@@ -46,6 +78,17 @@ public record ReglaDeAlerta(
             @Nullable Integer limite,
             @Nullable Integer sinSenal) {
         return new ReglaDeAlerta(
-                type, true, AlertSeverity.MEDIUM, lecturas, parada, limite, sinSenal, null, null);
+                type,
+                true,
+                AlertSeverity.MEDIUM,
+                lecturas,
+                parada,
+                limite,
+                sinSenal,
+                null,
+                null,
+                null,
+                null,
+                List.of());
     }
 }
