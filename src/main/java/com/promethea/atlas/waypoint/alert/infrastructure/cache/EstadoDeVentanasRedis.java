@@ -1,10 +1,13 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.cache;
 
+import com.promethea.atlas.waypoint.alert.application.AlertasProperties;
 import com.promethea.atlas.waypoint.alert.application.EstadoDeVentanas;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -13,16 +16,41 @@ import reactor.core.publisher.Mono;
  * inicio de {@code LONG_STOP} viven aquí y no en memoria, así un reinicio del servicio no los
  * pierde. Una clave por vehículo y por tipo: {@code alert:speeding:{id}} y {@code alert:stop:{id}}.
  *
+ * <p>Las claves caducan tras {@code waypoint.alertas.ttl-ventanas} sin lecturas. El plazo es
+ * deslizante: cada lectura que toca la clave lo renueva, así una parada larga conserva su inicio y
+ * solo se pierde la ventana de un vehículo que dejó de emitir. Un script Lua escribe y pone el
+ * vencimiento en un solo paso: si el proceso muriera entre los dos comandos, la clave quedaría sin
+ * vencer para siempre.
+ *
  * <p>Sin decidir G-WPT-046: si Redis no responde, el error sale tal cual y la regla no cuenta.
- * Tampoco está decidido cuánto vive una clave sin lecturas: hoy no expira.
  */
 @Component
 public class EstadoDeVentanasRedis implements EstadoDeVentanas {
 
-    private final ReactiveStringRedisTemplate redis;
+    private static final RedisScript<Long> SUMAR =
+            RedisScript.of(
+                    """
+                    local c = redis.call('INCR', KEYS[1])
+                    redis.call('PEXPIRE', KEYS[1], ARGV[1])
+                    return c
+                    """,
+                    Long.class);
 
-    public EstadoDeVentanasRedis(ReactiveStringRedisTemplate redis) {
+    private static final RedisScript<String> MARCAR =
+            RedisScript.of(
+                    """
+                    redis.call('SETNX', KEYS[1], ARGV[2])
+                    redis.call('PEXPIRE', KEYS[1], ARGV[1])
+                    return redis.call('GET', KEYS[1])
+                    """,
+                    String.class);
+
+    private final ReactiveStringRedisTemplate redis;
+    private final String ttlMs;
+
+    public EstadoDeVentanasRedis(ReactiveStringRedisTemplate redis, AlertasProperties propiedades) {
         this.redis = redis;
+        this.ttlMs = String.valueOf(propiedades.ttlVentanas().toMillis());
     }
 
     static String claveDeExceso(UUID vehicleId) {
@@ -35,15 +63,14 @@ public class EstadoDeVentanasRedis implements EstadoDeVentanas {
 
     @Override
     public Mono<Long> sumarExceso(UUID vehicleId) {
-        return redis.opsForValue().increment(claveDeExceso(vehicleId));
+        return redis.execute(SUMAR, List.of(claveDeExceso(vehicleId)), List.of(ttlMs)).next();
     }
 
     @Override
     public Mono<OffsetDateTime> inicioDeParada(UUID vehicleId, OffsetDateTime ahora) {
-        String clave = claveDeParada(vehicleId);
-        return redis.opsForValue()
-                .setIfAbsent(clave, ahora.toString())
-                .then(redis.opsForValue().get(clave))
+        return redis.execute(
+                        MARCAR, List.of(claveDeParada(vehicleId)), List.of(ttlMs, ahora.toString()))
+                .next()
                 .map(OffsetDateTime::parse);
     }
 
