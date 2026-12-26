@@ -73,6 +73,20 @@ public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUI
             @Nullable OffsetDateTime llegada,
             List<String> previos);
 
+    /** Escribe la llegada al origen una sola vez; devuelve las filas afectadas. */
+    @Modifying
+    @Query(
+            """
+            UPDATE delivery
+            SET origin_arrived_at = :llegada,
+                updated_at = now()
+            WHERE id = :id
+              AND status = 'PENDING'
+              AND vehicle_id = :vehicleId
+              AND origin_arrived_at IS NULL
+            """)
+    Mono<Integer> anotarLlegadaAlOrigen(UUID id, UUID vehicleId, OffsetDateTime llegada);
+
     /** Entregas sin vehículo: la bandeja de pendientes del despachador. */
     @Query(
             "SELECT * FROM delivery WHERE vehicle_id IS NULL ORDER BY planned_start LIMIT :size"

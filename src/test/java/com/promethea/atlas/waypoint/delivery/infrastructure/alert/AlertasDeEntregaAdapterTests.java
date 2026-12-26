@@ -33,6 +33,7 @@ class AlertasDeEntregaAdapterTests {
                     null,
                     null,
                     null,
+                    null,
                     null);
 
     @Test

@@ -50,4 +50,29 @@ class DeliveryTests {
     private Delivery nueva() {
         return Delivery.nueva(origen, destino, INICIO, INICIO.plusHours(2));
     }
+
+    @Test
+    void reasignarElMismoVehiculoConservaLaLlegadaYOtroLaBorra() {
+        UUID vehiculo = UUID.randomUUID();
+        Delivery enSuOrigen =
+                new Delivery(
+                        UUID.randomUUID(),
+                        vehiculo,
+                        origen,
+                        destino,
+                        INICIO,
+                        INICIO.plusHours(2),
+                        null,
+                        DeliveryStatus.PENDING,
+                        null,
+                        null,
+                        INICIO,
+                        null,
+                        null,
+                        null,
+                        null);
+
+        assertThat(enSuOrigen.asignadaA(vehiculo).originArrivedAt()).isEqualTo(INICIO);
+        assertThat(enSuOrigen.asignadaA(UUID.randomUUID()).originArrivedAt()).isNull();
+    }
 }

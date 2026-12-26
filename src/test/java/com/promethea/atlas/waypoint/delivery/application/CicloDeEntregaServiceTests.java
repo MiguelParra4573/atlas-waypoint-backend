@@ -449,6 +449,7 @@ class CicloDeEntregaServiceTests {
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
