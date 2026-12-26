@@ -4,7 +4,8 @@
 #   cp .env.example .env     # y rellenarlo
 #   docker compose -f compose.prod.yaml up -d --build
 #
-# Solo Caddy publica puertos (80 y 443). Todo lo demas vive en la red interna.
+# Caddy publica 80 y 443; Traccar publica ademas los puertos de protocolo de los GPS (5013, 5023,
+# 5027, 5055). Todo lo demas vive en la red interna.
 # El repo del frontend se espera clonado al lado de este (FRONTEND_CONTEXT).
 
 name: waypoint-prod
@@ -18,6 +19,8 @@ volumes:
   kafkadata:
   caddy_data:
   caddy_config:
+  traccardata:
+  traccarlogs:
 
 services:
   postgres:
@@ -127,6 +130,7 @@ services:
       WAYPOINT_JWT_SECRET: ${WAYPOINT_JWT_SECRET:?define WAYPOINT_JWT_SECRET en deploy/.env}
       WAYPOINT_FRONTEND_ORIGIN: https://${DOMINIO:?define DOMINIO en deploy/.env}
       WAYPOINT_COOKIE_SECURE: "true"
+      WAYPOINT_TRACCAR_SECRETO: ${WAYPOINT_TRACCAR_SECRETO:?define WAYPOINT_TRACCAR_SECRETO en deploy/.env}
       JAVA_OPTS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError}
     networks: [interna]
 
@@ -158,10 +162,33 @@ services:
     restart: unless-stopped
     networks: [interna]
 
+  # Pasarela de GPS de hardware: traduce los protocolos de los equipos y reenvia JSON a
+  # POST /ingesta/traccar. Su web (8082) no se publica: solo Caddy la expone en traccar.DOMINIO.
+  traccar:
+    image: docker.io/traccar/traccar:6.18.1
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
+      FORWARD_TYPE: json
+      FORWARD_URL: http://backend:8080/ingesta/traccar
+      FORWARD_HEADER: "X-Waypoint-Secreto: ${WAYPOINT_TRACCAR_SECRETO}"
+      FORWARD_RETRY_ENABLE: "true"
+    ports:
+      - "5013:5013"   # H02 (TCP)
+      - "5023:5023"   # GT06 (TCP)
+      - "5027:5027"   # Teltonika (TCP)
+      - "5055:5055"   # OsmAnd / Traccar Client (TCP)
+    volumes:
+      - ./traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro
+      - traccardata:/opt/traccar/data
+      - traccarlogs:/opt/traccar/logs
+    networks: [interna]
+
   caddy:
     image: docker.io/library/caddy:2-alpine
     restart: unless-stopped
-    depends_on: [backend, frontend]
+    depends_on: [backend, frontend, traccar]
     ports:
       - "80:80"
       - "443:443"

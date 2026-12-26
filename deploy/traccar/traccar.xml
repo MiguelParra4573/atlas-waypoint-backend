@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE properties SYSTEM 'http://java.sun.com/dtd/properties.dtd'>
+<!--
+  Traccar como pasarela de GPS de hardware: recibe los protocolos de los equipos y reenvia cada
+  posicion en JSON al backend. Las claves con secretos o dependientes del entorno (forward.url,
+  forward.header) las inyecta compose por variables de entorno (CONFIG_USE_ENVIRONMENT_VARIABLES=true,
+  que tienen prioridad sobre este archivo): este archivo solo fija la base de datos.
+-->
+<properties>
+  <!-- H2 en el volumen /opt/traccar/data: sobra para una pasarela. -->
+  <entry key='database.driver'>org.h2.Driver</entry>
+  <entry key='database.url'>jdbc:h2:/opt/traccar/data/database</entry>
+  <entry key='database.user'>sa</entry>
+  <entry key='database.password'></entry>
+
+  <entry key='forward.type'>json</entry>
+  <entry key='forward.url'>http://backend:8080/ingesta/traccar</entry>
+  <entry key='forward.retry.enable'>true</entry>
+</properties>
