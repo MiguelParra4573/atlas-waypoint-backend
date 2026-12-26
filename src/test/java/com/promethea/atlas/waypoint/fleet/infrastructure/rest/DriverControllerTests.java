@@ -124,6 +124,21 @@ class DriverControllerTests {
     }
 
     @Test
+    void nombreConNumerosDevuelve422EnFullName() {
+        client.post()
+                .uri("/drivers")
+                .bodyValue(new DriverRequest("Juan2", null))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[*].field")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        campos -> assertThat(campos).containsExactly("fullName"));
+    }
+
+    @Test
     void listadoNuncaDevuelveMasDe200() {
         conductores
                 .saveAll(Flux.range(0, 201).map(i -> Driver.nuevo("Conductor " + i, null)))

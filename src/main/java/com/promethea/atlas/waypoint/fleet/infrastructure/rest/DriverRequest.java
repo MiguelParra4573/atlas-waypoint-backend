@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.validacion.Cedula;
 import com.promethea.atlas.waypoint.common.validacion.Cedulas;
+import com.promethea.atlas.waypoint.common.validacion.NombrePersona;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
@@ -11,7 +12,8 @@ import org.jspecify.annotations.Nullable;
  * se quitan y un blanco equivale a no enviarlo.
  */
 public record DriverRequest(
-        @NotBlank @Size(max = 120) String fullName, @Cedula @Nullable String document) {
+        @NotBlank @Size(max = 120) @NombrePersona String fullName,
+        @Cedula @Nullable String document) {
 
     public DriverRequest {
         fullName = fullName == null ? null : fullName.strip();
