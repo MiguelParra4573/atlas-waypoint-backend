@@ -59,13 +59,20 @@ class AuthorizationMatrixTests {
         }
     }
 
-    /** Las rutas de autenticación no piden permiso: el login no puede pedir un token. */
+    /**
+     * Las rutas de autenticación no piden permiso: el login no puede pedir un token. Las de ingesta
+     * HTTP tampoco llevan JWT: cada una se autentica sola, con el token del dispositivo o con el
+     * secreto de Traccar (ver {@link #laIngestaHttpNoPideJwtYSeAutenticaSola()}).
+     */
     private static final Set<String> SIN_PERMISO =
             Set.of(
                     "POST /auth/login",
                     "POST /auth/refresh",
                     "POST /auth/logout",
-                    "POST /auth/password");
+                    "POST /auth/password",
+                    "GET /ingesta/osmand",
+                    "POST /ingesta/osmand",
+                    "POST /ingesta/traccar");
 
     private static final String ID = "00000000-0000-0000-0000-000000000000";
 
@@ -124,6 +131,7 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/gps-devices/{id}", GESTIONAR_FLOTA),
                 new Regla(PATCH, "/gps-devices/{id}", GESTIONAR_FLOTA),
                 new Regla(PUT, "/gps-devices/{id}/vehicle", GESTIONAR_FLOTA),
+                new Regla(POST, "/gps-devices/{id}/token", GESTIONAR_FLOTA),
                 new Regla(DELETE, "/gps-devices/{id}/vehicle", GESTIONAR_FLOTA),
                 new Regla(GET, "/permissions", GESTIONAR_USUARIOS),
                 new Regla(GET, "/roles", GESTIONAR_USUARIOS),
@@ -173,6 +181,41 @@ class AuthorizationMatrixTests {
                 llamar(regla, tokens.deUsuario(UUID.fromString(ID), EnumSet.of(regla.permiso())));
 
         assertThat(estado).isNotIn(401, 403).isLessThan(500);
+    }
+
+    /**
+     * Sin JWT, la ingesta no responde con el 401 de OAuth2 (que lleva {@code WWW-Authenticate}),
+     * sino con el suyo; y un JWT en {@code Authorization} no lo frena el filtro de OAuth2, porque
+     * ahí viaja el token del dispositivo: llega a la ingesta, que no encuentra el dispositivo
+     * (404). El endpoint de Traccar, sin secreto configurado, da 503 y no 401 ni 403.
+     */
+    @Test
+    void laIngestaHttpNoPideJwtYSeAutenticaSola() {
+        WebTestClient sinJwt =
+                client.mutate()
+                        .defaultHeaders(cabeceras -> cabeceras.remove(HttpHeaders.AUTHORIZATION))
+                        .build();
+
+        sinJwt.get()
+                .uri("/ingesta/osmand?id=490154203237518&lat=1&lon=2")
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectHeader()
+                .doesNotExist(HttpHeaders.WWW_AUTHENTICATE);
+        sinJwt.post()
+                .uri("/ingesta/osmand?id=490154203237518&lat=1&lon=2")
+                .headers(h -> h.setBearerAuth(tokens.conTodos()))
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        sinJwt.post()
+                .uri("/ingesta/traccar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(503);
     }
 
     @Test

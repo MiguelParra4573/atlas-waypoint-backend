@@ -78,6 +78,7 @@ public record AccionAuditada(
             case "status" -> "CAMBIAR_ESTADO";
             case "role" -> "CAMBIAR_ROL";
             case "permissions" -> "CAMBIAR_PERMISOS";
+            case "token" -> "GENERAR_TOKEN";
             default ->
                     metodo.equals("DELETE") ? "BAJA" : s.toUpperCase(Locale.ROOT).replace('-', '_');
         };

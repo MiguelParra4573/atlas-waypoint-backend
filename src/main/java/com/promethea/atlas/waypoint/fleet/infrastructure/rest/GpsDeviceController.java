@@ -98,6 +98,19 @@ public class GpsDeviceController {
         return service.asignar(id, request.vehicleId()).map(GpsDeviceResponse::desde);
     }
 
+    @PostMapping("/{id}/token")
+    @Operation(
+            summary = "Genera el token de ingesta del dispositivo",
+            description =
+                    "Devuelve el token una sola vez; solo se guarda su hash. Generar otro invalida"
+                            + " el anterior. El dispositivo lo manda a /ingesta/osmand.")
+    @ApiResponse(responseCode = "200", description = "Token generado: {token}")
+    @ApiResponse(responseCode = "404", description = "Dispositivo no encontrado")
+    @ApiResponse(responseCode = "409", description = "Dispositivo de baja")
+    public Mono<TokenDeDispositivoResponse> generarToken(@PathVariable UUID id) {
+        return service.generarToken(id).map(TokenDeDispositivoResponse::new);
+    }
+
     @DeleteMapping("/{id}/vehicle")
     @Operation(summary = "Libera el dispositivo de su vehículo", description = "Idempotente.")
     @ApiResponse(responseCode = "200", description = "Dispositivo libre")

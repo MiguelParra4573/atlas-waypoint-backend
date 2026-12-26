@@ -21,6 +21,7 @@ public record GpsDevice(
         String model,
         @Nullable UUID vehicleId,
         boolean active,
+        @Nullable String ingestTokenHash,
         @CreatedDate @Nullable OffsetDateTime createdAt,
         @CreatedBy @Nullable UUID createdBy,
         @LastModifiedDate @Nullable OffsetDateTime updatedAt,
@@ -36,7 +37,7 @@ public record GpsDevice(
     }
 
     public static GpsDevice nuevo(String imei, String model) {
-        return new GpsDevice(null, imei, model, null, true, null, null, null, null);
+        return new GpsDevice(null, imei, model, null, true, null, null, null, null, null);
     }
 
     public GpsDevice editado(String nuevoImei, String nuevoModelo) {
@@ -46,6 +47,7 @@ public record GpsDevice(
                 nuevoModelo,
                 vehicleId,
                 active,
+                ingestTokenHash,
                 createdAt,
                 createdBy,
                 updatedAt,
@@ -54,7 +56,27 @@ public record GpsDevice(
 
     public GpsDevice conVehiculo(@Nullable UUID nuevoVehiculo) {
         return new GpsDevice(
-                id, imei, model, nuevoVehiculo, active, createdAt, createdBy, updatedAt, updatedBy);
+                id,
+                imei,
+                model,
+                nuevoVehiculo,
+                active,
+                ingestTokenHash,
+                createdAt,
+                createdBy,
+                updatedAt,
+                updatedBy);
+    }
+
+    /** Guarda el hash del token de ingesta; uno nuevo invalida el anterior. */
+    public GpsDevice conTokenHash(String nuevoHash) {
+        return new GpsDevice(
+                id, imei, model, vehicleId, active, nuevoHash, createdAt, createdBy, updatedAt,
+                updatedBy);
+    }
+
+    public boolean tieneToken() {
+        return ingestTokenHash != null;
     }
 
     /** Dar de baja libera el vehículo; reactivar lo deja libre. */
@@ -65,6 +87,7 @@ public record GpsDevice(
                 model,
                 nueva ? vehicleId : null,
                 nueva,
+                ingestTokenHash,
                 createdAt,
                 createdBy,
                 updatedAt,

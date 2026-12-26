@@ -249,4 +249,69 @@ class GpsDeviceControllerTests {
                 .jsonPath("$.total")
                 .isEqualTo(2);
     }
+
+    @Test
+    void generarTokenLoDevuelveUnaVezYMarcaTieneToken() {
+        UUID id = registrar(IMEI_1).id();
+        assertThat(registrar(IMEI_2).tieneToken()).isFalse();
+
+        TokenDeDispositivoResponse primero = generarToken(id);
+
+        assertThat(primero.token()).matches("[A-Za-z0-9_-]{43}");
+        client.get()
+                .uri("/gps-devices")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .value(
+                        cuerpo -> {
+                            assertThat(cuerpo).contains("\"tieneToken\":true");
+                            assertThat(cuerpo).doesNotContain(primero.token());
+                        });
+    }
+
+    @Test
+    void regenerarElTokenDaUnoDistinto() {
+        UUID id = registrar(IMEI_1).id();
+
+        assertThat(generarToken(id).token()).isNotEqualTo(generarToken(id).token());
+    }
+
+    @Test
+    void generarTokenDeUnoInexistenteEs404() {
+        client.post()
+                .uri("/gps-devices/{id}/token", UUID.randomUUID())
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+    }
+
+    @Test
+    void generarTokenDeUnoDeBajaEs409() {
+        UUID id = registrar(IMEI_1).id();
+        client.patch()
+                .uri("/gps-devices/{id}", id)
+                .bodyValue(new ActivoRequest(false))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        client.post()
+                .uri("/gps-devices/{id}/token", id)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private TokenDeDispositivoResponse generarToken(UUID id) {
+        return client.post()
+                .uri("/gps-devices/{id}/token", id)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(TokenDeDispositivoResponse.class)
+                .returnResult()
+                .getResponseBody();
+    }
 }
