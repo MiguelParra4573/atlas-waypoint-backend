@@ -162,31 +162,28 @@ class IngestaHttpTests {
     }
 
     @Test
-    void unaLecturaImposibleEs422YNoSePublica() {
+    void unaLecturaImposibleSeDescartaSinErrorYNoSePublica() {
         StepVerifier.create(
                         ingesta.conToken(
                                 FuenteDeIngesta.OSMAND, TOKEN, () -> solicitud(95, 10d, AHORA)))
-                .expectError(LecturaInvalidaException.class)
-                .verify();
+                .verifyComplete();
         StepVerifier.create(
                         ingesta.conToken(
                                 FuenteDeIngesta.OSMAND, TOKEN, () -> solicitud(-12, 500d, AHORA)))
-                .expectError(LecturaInvalidaException.class)
-                .verify();
+                .verifyComplete();
         StepVerifier.create(
                         ingesta.conToken(
                                 FuenteDeIngesta.OSMAND,
                                 TOKEN,
                                 () -> solicitud(-12, 10d, AHORA.plus(Duration.ofMinutes(6)))))
-                .expectError(LecturaInvalidaException.class)
-                .verify();
+                .verifyComplete();
 
         verify(publicador, never()).publicar(any(), any());
         assertThat(contados("osmand", "invalida")).isEqualTo(3);
     }
 
     @Test
-    void unErrorDeFormatoAlParsearEs422() {
+    void unaPosicionSinCoordenadasSeDescartaSinError() {
         StepVerifier.create(
                         ingesta.conToken(
                                 FuenteDeIngesta.OSMAND,
@@ -194,8 +191,20 @@ class IngestaHttpTests {
                                 () -> {
                                     throw new LecturaInvalidaException("Faltan lat y lon");
                                 }))
+                .verifyComplete();
+
+        verify(publicador, never()).publicar(any(), any());
+        assertThat(contados("osmand", "invalida")).isEqualTo(1);
+    }
+
+    @Test
+    void unaLecturaImposibleDeTraccarEs422() {
+        StepVerifier.create(ingesta.deTraccar(SECRETO, () -> solicitud(95, 10d, AHORA)))
                 .expectError(LecturaInvalidaException.class)
                 .verify();
+
+        verify(publicador, never()).publicar(any(), any());
+        assertThat(contados("traccar", "invalida")).isEqualTo(1);
     }
 
     @Test

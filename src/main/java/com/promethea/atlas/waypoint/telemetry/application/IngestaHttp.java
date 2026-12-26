@@ -25,8 +25,8 @@ import reactor.core.publisher.Mono;
  * dispositivo, se limita su tasa y se descarta lo imposible.
  *
  * <p>Orden: credencial ausente (401), dispositivo desconocido o de baja (404), credencial que no
- * coincide (401), sin vehículo (409), tasa excedida (429), lectura imposible (422). Cuenta cada
- * resultado en {@code ingesta.http}.
+ * coincide (401), sin vehículo (409), tasa excedida (429), lectura imposible (se descarta si viene
+ * de un celular, 422 si viene de Traccar). Cuenta cada resultado en {@code ingesta.http}.
  */
 @Service
 public class IngestaHttp {
@@ -58,8 +58,11 @@ public class IngestaHttp {
 
     /**
      * Ingesta de un dispositivo que se identifica con su token (protocolo OsmAnd). {@code
-     * solicitud} se evalúa después de comprobar que hay token, y sus errores de formato salen como
-     * 422.
+     * solicitud} se evalúa después de comprobar que hay token.
+     *
+     * <p>Una lectura inválida se descarta y se da por recibida: Traccar Client reintenta la misma
+     * posición hasta recibir un 2xx, así que un error dejaría atascadas todas las siguientes. Queda
+     * contada como {@code invalida}.
      */
     public Mono<Void> conToken(
             FuenteDeIngesta fuente,
@@ -75,7 +78,8 @@ public class IngestaHttp {
         }
         Predicate<DispositivoDeIngesta> autentica =
                 d -> d.tokenHash() != null && TokenDeIngesta.coincide(token, d.tokenHash());
-        return contar(fuente, procesar(solicitud, autentica));
+        return contar(fuente, procesar(solicitud, autentica))
+                .onErrorComplete(LecturaInvalidaException.class);
     }
 
     /**

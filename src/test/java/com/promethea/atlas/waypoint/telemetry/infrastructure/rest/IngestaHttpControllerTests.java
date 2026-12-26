@@ -187,15 +187,15 @@ class IngestaHttpControllerTests {
     }
 
     @Test
-    void losDatosImposiblesDan422() {
+    void losDatosImposiblesDan200YNoSePublican() {
         String t = dispositivo.token();
-        get("id=" + IMEI + "&lat=95&lon=2&token=" + t).expectStatus().isEqualTo(422);
-        get("id=" + IMEI + "&lon=2&token=" + t).expectStatus().isEqualTo(422);
-        get("id=" + IMEI + "&lat=abc&lon=2&token=" + t).expectStatus().isEqualTo(422);
-        get(basico(t) + "&accuracy=500").expectStatus().isEqualTo(422);
+        get("id=" + IMEI + "&lat=95&lon=2&token=" + t).expectStatus().isOk();
+        get("id=" + IMEI + "&lon=2&token=" + t).expectStatus().isOk();
+        get("id=" + IMEI + "&lat=abc&lon=2&token=" + t).expectStatus().isOk();
+        get(basico(t) + "&accuracy=500").expectStatus().isOk();
         get("id=" + IMEI + "&lat=1&lon=2&token=" + t + "&timestamp=" + (ahora() + 600))
                 .expectStatus()
-                .isEqualTo(422);
+                .isOk();
         dispositivoClient
                 .post()
                 .uri("/ingesta/osmand?token=" + t)
@@ -203,7 +203,7 @@ class IngestaHttpControllerTests {
                 .bodyValue("{no es json")
                 .exchange()
                 .expectStatus()
-                .isEqualTo(422);
+                .isOk();
 
         verify(publicador, never()).publicar(any(), any());
     }

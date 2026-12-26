@@ -31,7 +31,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Entrada de posiciones por HTTP para celulares (Traccar Client, protocolo OsmAnd) y servidores
  * Traccar. No lleva JWT: cada ruta se autentica sola (token del dispositivo o secreto compartido).
- * Respuesta 200 sin cuerpo si la lectura se aceptó y se publicó en {@code telemetry.raw}.
+ * Respuesta 200 sin cuerpo si la lectura se aceptó y se publicó en {@code telemetry.raw}. En {@code
+ * /ingesta/osmand} también responde 200 a una lectura inválida, que se descarta: con un error, el
+ * celular la reintentaría sin fin y no enviaría las siguientes.
  */
 @RestController
 @RequestMapping("/ingesta")
@@ -59,11 +61,12 @@ public class IngestaHttpController {
                             + " nudos, bearing en grados, accuracy en metros; altitude y batt se"
                             + " ignoran. Token del dispositivo en el parámetro token o en"
                             + " Authorization: Bearer.")
-    @ApiResponse(responseCode = "200", description = "Aceptada y publicada, sin cuerpo")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Recibida, sin cuerpo; si es inválida, se descarta")
     @ApiResponse(responseCode = "401", description = "Falta el token o no es el del dispositivo")
     @ApiResponse(responseCode = "404", description = "Dispositivo desconocido o de baja")
     @ApiResponse(responseCode = "409", description = "Dispositivo sin vehículo asignado")
-    @ApiResponse(responseCode = "422", description = "Datos incompletos o imposibles")
     @ApiResponse(responseCode = "429", description = "Más lecturas por minuto que el límite")
     public Mono<Void> osmandGet(ServerWebExchange intercambio) {
         return osmand(intercambio);
@@ -76,11 +79,12 @@ public class IngestaHttpController {
                     "Los mismos parámetros que el GET, en la query o en un formulario, o el JSON"
                             + " de Traccar Client: {device_id, location: {timestamp ISO, coords:"
                             + " {latitude, longitude, speed en m/s, heading, accuracy}}}.")
-    @ApiResponse(responseCode = "200", description = "Aceptada y publicada, sin cuerpo")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Recibida, sin cuerpo; si es inválida, se descarta")
     @ApiResponse(responseCode = "401", description = "Falta el token o no es el del dispositivo")
     @ApiResponse(responseCode = "404", description = "Dispositivo desconocido o de baja")
     @ApiResponse(responseCode = "409", description = "Dispositivo sin vehículo asignado")
-    @ApiResponse(responseCode = "422", description = "Datos incompletos o imposibles")
     @ApiResponse(responseCode = "429", description = "Más lecturas por minuto que el límite")
     public Mono<Void> osmandPost(ServerWebExchange intercambio) {
         return osmand(intercambio);
