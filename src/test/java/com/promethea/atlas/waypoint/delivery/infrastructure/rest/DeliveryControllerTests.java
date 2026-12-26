@@ -18,6 +18,7 @@ import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -172,6 +173,28 @@ class DeliveryControllerTests {
                 .value(
                         new ParameterizedTypeReference<List<String>>() {},
                         campos -> assertThat(campos).containsExactly("cargoKg"));
+    }
+
+    @Test
+    void cargaDe100001Devuelve422EnCargoKg() {
+        alta(cuerpoConCarga(100_001))
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[*].field")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        campos -> assertThat(campos).containsExactly("cargoKg"));
+    }
+
+    @Test
+    void cargaDe100000PasaLaValidacion() {
+        alta(cuerpoConCarga(100_000))
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.cargoKg")
+                .isEqualTo(100_000);
     }
 
     @Test
@@ -393,6 +416,12 @@ class DeliveryControllerTests {
                 fin.toString(),
                 "cargoKg",
                 300);
+    }
+
+    private Map<String, Object> cuerpoConCarga(int cargoKg) {
+        Map<String, Object> datos = new HashMap<>(cuerpo(origen, INICIO.plusHours(2)));
+        datos.put("cargoKg", cargoKg);
+        return datos;
     }
 
     private Delivery nueva(OffsetDateTime inicio) {

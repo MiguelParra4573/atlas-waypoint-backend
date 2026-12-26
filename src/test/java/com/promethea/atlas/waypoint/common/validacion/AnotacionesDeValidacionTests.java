@@ -18,6 +18,7 @@ class AnotacionesDeValidacionTests {
             @Placa @Nullable String placa,
             @Cedula @Nullable String cedula,
             @Imei @Nullable String imei,
+            @NombrePersona @Nullable String nombre,
             @CoordenadaEcuador(eje = Eje.LATITUD) double lat,
             @CoordenadaEcuador(eje = Eje.LONGITUD) @Nullable Double lon) {}
 
@@ -32,29 +33,32 @@ class AnotacionesDeValidacionTests {
 
     @Test
     void datosValidosNoDanErrores() {
-        Muestra muestra = new Muestra("pba-1234", "1710034065", "490154203237518", -0.18, -78.47);
+        Muestra muestra =
+                new Muestra(
+                        "pba-1234", "1710034065", "490154203237518", "José Ñúñez", -0.18, -78.47);
 
         assertThat(validador.validate(muestra)).isEmpty();
     }
 
     @Test
     void nulosYBlancosSeDejanAlNotBlank() {
-        assertThat(validador.validate(new Muestra(null, null, null, 0, null))).isEmpty();
-        assertThat(validador.validate(new Muestra(" ", "", "  ", 0, null))).isEmpty();
+        assertThat(validador.validate(new Muestra(null, null, null, null, 0, null))).isEmpty();
+        assertThat(validador.validate(new Muestra(" ", "", "  ", " ", 0, null))).isEmpty();
     }
 
     @Test
     void cadaCampoInvalidoSaleConSuNombre() {
-        Muestra muestra = new Muestra("abc 12", "1710034066", "490154203237519", 4.6, -74.0);
+        Muestra muestra =
+                new Muestra("abc 12", "1710034066", "490154203237519", "Juan2", 4.6, -74.0);
 
         assertThat(camposInvalidos(muestra))
-                .containsExactly("cedula", "imei", "lat", "lon", "placa");
+                .containsExactly("cedula", "imei", "lat", "lon", "nombre", "placa");
     }
 
     @Test
     void elMensajeDiceElFormatoEsperado() {
         Set<String> mensajes =
-                validador.validate(new Muestra("abc 12", null, null, 0, null)).stream()
+                validador.validate(new Muestra("abc 12", null, null, null, 0, null)).stream()
                         .map(v -> v.getMessage())
                         .collect(Collectors.toSet());
 
