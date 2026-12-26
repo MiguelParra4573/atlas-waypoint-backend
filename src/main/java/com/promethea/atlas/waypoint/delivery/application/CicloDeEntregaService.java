@@ -50,24 +50,26 @@ public class CicloDeEntregaService {
         this.reloj = reloj;
     }
 
-    /** Una posición nueva puede significar que la entrega pendiente del vehículo ya salió. */
+    /**
+     * Una posición nueva puede significar que una o varias entregas pendientes del vehículo ya
+     * salieron (G-WPT-032): se evalúan todas, de a una y en el orden de {@code planned_start}.
+     */
     public Mono<Void> alLlegarPosicion(PosicionDeVehiculo posicion) {
         return entregas.activasDelVehiculo(posicion.vehicleId())
-                .next()
                 .filter(entrega -> entrega.status() == DeliveryStatus.PENDING)
-                .flatMap(
-                        entrega ->
-                                puntos.buscarPorId(entrega.originLocationId())
-                                        .filter(
-                                                origen ->
-                                                        !origen.contiene(
-                                                                posicion.lat(), posicion.lon()))
-                                        .flatMap(
-                                                origen ->
-                                                        cambios.transicionar(
-                                                                entrega.enTransito(posicion.ts()),
-                                                                Set.of(DeliveryStatus.PENDING))))
+                .concatMap(entrega -> salirSiDejoElOrigen(entrega, posicion))
                 .then();
+    }
+
+    /** Pasa a IN_TRANSIT la pendiente si la posición ya está fuera del radio de su origen. */
+    private Mono<Boolean> salirSiDejoElOrigen(Delivery entrega, PosicionDeVehiculo posicion) {
+        return puntos.buscarPorId(entrega.originLocationId())
+                .filter(origen -> !origen.contiene(posicion.lat(), posicion.lon()))
+                .flatMap(
+                        origen ->
+                                cambios.transicionar(
+                                        entrega.enTransito(posicion.ts()),
+                                        Set.of(DeliveryStatus.PENDING)));
     }
 
     /** Pasa a DELAYED las IN_TRANSIT vencidas y avisa; devuelve las que cambiaron. */
