@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.common.validacion.Placas;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
+import com.promethea.atlas.waypoint.fleet.domain.ExencionPicoPlaca;
 import com.promethea.atlas.waypoint.fleet.domain.InvalidVehicleTransitionException;
 import com.promethea.atlas.waypoint.fleet.domain.InvalidVehicleTypeException;
 import com.promethea.atlas.waypoint.fleet.domain.PlateTakenException;
@@ -46,6 +47,14 @@ public class VehicleService {
     }
 
     public Mono<Vehicle> crear(String rawPlate, String type, @Nullable Integer capacityKg) {
+        return crear(rawPlate, type, capacityKg, null);
+    }
+
+    public Mono<Vehicle> crear(
+            String rawPlate,
+            String type,
+            @Nullable Integer capacityKg,
+            @Nullable DatosDeExencion exencion) {
         String plate = Placas.normalizar(rawPlate);
         return validarTipo(type)
                 .then(Mono.defer(() -> vehicleStore.existePlaca(plate)))
@@ -54,23 +63,37 @@ public class VehicleService {
                             if (exists) {
                                 return Mono.error(() -> new DuplicatePlateException(plate));
                             } else {
-                                Vehicle vehiculo = Vehicle.nuevo(plate, type, capacityKg);
+                                Vehicle vehiculo =
+                                        Vehicle.nuevo(plate, type, capacityKg)
+                                                .conExencion(aDominio(exencion));
                                 return vehicleStore.guardar(vehiculo);
                             }
                         });
     }
 
+    @Transactional
     public Mono<Vehicle> editar(UUID id, String type, @Nullable Integer capacityKg) {
         return editar(id, null, type, capacityKg);
     }
 
-    /**
-     * Edita tipo y capacidad y, si viene {@code plate}, también la placa: 409 si es la de otro
-     * vehículo. Una placa nula o igual a la actual no consulta ni cambia nada.
-     */
     @Transactional
     public Mono<Vehicle> editar(
             UUID id, @Nullable String plate, String type, @Nullable Integer capacityKg) {
+        return editar(id, plate, type, capacityKg, null);
+    }
+
+    /**
+     * Edita tipo y capacidad y, si viene {@code plate}, también la placa: 409 si es la de otro
+     * vehículo. Una placa nula o igual a la actual no consulta ni cambia nada. La exención de pico
+     * y placa solo cambia si viene {@code exencion}.
+     */
+    @Transactional
+    public Mono<Vehicle> editar(
+            UUID id,
+            @Nullable String plate,
+            String type,
+            @Nullable Integer capacityKg,
+            @Nullable CambioDeExencion exencion) {
         return vehicleStore
                 .buscarPorId(id)
                 .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(id)))
@@ -84,7 +107,11 @@ public class VehicleService {
                                         .thenReturn(existente))
                 .flatMap(
                         existente -> {
-                            Vehicle editado = existente.editar(type, capacityKg);
+                            Vehicle conDatos = existente.editar(type, capacityKg);
+                            Vehicle editado =
+                                    exencion == null
+                                            ? conDatos
+                                            : conDatos.conExencion(aDominio(exencion.nueva()));
                             if (plate == null) {
                                 return Mono.just(editado);
                             }
@@ -104,6 +131,10 @@ public class VehicleService {
                                                             : Mono.just(editado.conPlaca(nueva)));
                         })
                 .flatMap(vehicleStore::guardar);
+    }
+
+    private static @Nullable ExencionPicoPlaca aDominio(@Nullable DatosDeExencion datos) {
+        return datos == null ? null : datos.aDominio();
     }
 
     @Transactional

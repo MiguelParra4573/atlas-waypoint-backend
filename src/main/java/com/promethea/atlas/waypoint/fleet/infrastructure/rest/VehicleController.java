@@ -1,12 +1,14 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.fleet.application.CambioDeExencion;
 import com.promethea.atlas.waypoint.fleet.application.VehicleService;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
@@ -36,8 +38,14 @@ public class VehicleController {
     @ApiResponse(responseCode = "201", description = "Vehículo creado exitosamente.")
     @ApiResponse(responseCode = "422", description = "Datos inválidos o placa duplicada.")
     public Mono<ResponseEntity<VehicleResponse>> crear(@Valid @RequestBody VehicleRequest request) {
-        return vehicleService
-                .crear(request.plate(), request.type(), request.capacityKg())
+        ExemptionDto exencion = request.picoPlacaExemption();
+        return Mono.defer(
+                        () ->
+                                vehicleService.crear(
+                                        request.plate(),
+                                        request.type(),
+                                        request.capacityKg(),
+                                        exencion == null ? null : exencion.aDatos()))
                 .map(VehicleResponse::desde)
                 .map(
                         vehicleResponse ->
@@ -56,10 +64,24 @@ public class VehicleController {
     @ApiResponse(responseCode = "422", description = "Datos inválidos.")
     public Mono<ResponseEntity<VehicleResponse>> editar(
             @PathVariable UUID id, @Valid @RequestBody VehicleUpdateRequest request) {
-        return vehicleService
-                .editar(id, request.plate(), request.type(), request.capacityKg())
+        return Mono.defer(
+                        () ->
+                                vehicleService.editar(
+                                        id,
+                                        request.plate(),
+                                        request.type(),
+                                        request.capacityKg(),
+                                        cambioDe(request.picoPlacaExemption())))
                 .map(VehicleResponse::desde)
                 .map(ResponseEntity::ok);
+    }
+
+    // Optional nulo = campo ausente del JSON; vacío = llegó null.
+    @SuppressWarnings("NullableOptional")
+    private static @Nullable CambioDeExencion cambioDe(@Nullable Optional<ExemptionDto> campo) {
+        return campo == null
+                ? null
+                : new CambioDeExencion(campo.map(ExemptionDto::aDatos).orElse(null));
     }
 
     @PatchMapping("/{id}/status")

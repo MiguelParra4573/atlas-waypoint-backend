@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +33,9 @@ public record VehicleRow(
         String type,
         @Nullable Integer capacityKg,
         VehicleStatus status,
+        boolean picoPlacaExento,
+        @Nullable String picoPlacaMotivo,
+        @Nullable LocalDate picoPlacaExentoHasta,
         @CreatedDate @Nullable OffsetDateTime createdAt,
         @CreatedBy @Nullable UUID createdBy,
         @LastModifiedBy @Nullable UUID updatedBy,

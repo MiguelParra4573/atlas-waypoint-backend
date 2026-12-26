@@ -38,3 +38,27 @@ databaseChangeLog:
       rollback:
         - sql:
             sql: DROP TABLE holiday;
+
+  - changeSet:
+      id: 021-02-exencion-pico-y-placa
+      author: miguel
+      comment: P22. Exencion de pico y placa por vehiculo, con motivo y vigencia opcional. Los existentes quedan sin exencion.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE vehicle
+                ADD COLUMN pico_placa_exento boolean NOT NULL DEFAULT false,
+                ADD COLUMN pico_placa_motivo varchar(120),
+                ADD COLUMN pico_placa_exento_hasta date;
+              ALTER TABLE vehicle ADD CONSTRAINT ck_vehicle_pico_placa CHECK (
+                (pico_placa_exento AND pico_placa_motivo IS NOT NULL AND btrim(pico_placa_motivo) <> '')
+                OR (NOT pico_placa_exento AND pico_placa_motivo IS NULL AND pico_placa_exento_hasta IS NULL)
+              );
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE vehicle DROP CONSTRAINT ck_vehicle_pico_placa;
+              ALTER TABLE vehicle
+                DROP COLUMN pico_placa_exento,
+                DROP COLUMN pico_placa_motivo,
+                DROP COLUMN pico_placa_exento_hasta;

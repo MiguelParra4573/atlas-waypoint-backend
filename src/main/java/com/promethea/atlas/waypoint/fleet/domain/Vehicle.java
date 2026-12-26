@@ -19,13 +19,16 @@ public final class Vehicle {
 
     private final AuditInfo auditoria;
 
+    @Nullable private final ExencionPicoPlaca exencion;
+
     private Vehicle(
             @Nullable UUID id,
             String plate,
             String type,
             @Nullable Integer capacityKg,
             VehicleStatus status,
-            AuditInfo auditoria) {
+            AuditInfo auditoria,
+            @Nullable ExencionPicoPlaca exencion) {
         if (plate.isBlank()) {
             throw new IllegalArgumentException("La placa no puede estar vacía.");
         }
@@ -45,10 +48,12 @@ public final class Vehicle {
         this.capacityKg = capacityKg;
         this.status = status;
         this.auditoria = auditoria;
+        this.exencion = exencion;
     }
 
     public static Vehicle nuevo(String plate, String type, @Nullable Integer capacityKg) {
-        return new Vehicle(null, plate, type, capacityKg, VehicleStatus.IDLE, AuditInfo.vacia());
+        return new Vehicle(
+                null, plate, type, capacityKg, VehicleStatus.IDLE, AuditInfo.vacia(), null);
     }
 
     public static Vehicle reconstituir(
@@ -58,17 +63,47 @@ public final class Vehicle {
             @Nullable Integer capacityKg,
             VehicleStatus status,
             AuditInfo auditoria) {
-        return new Vehicle(id, plate, type, capacityKg, status, auditoria);
+        return reconstituir(id, plate, type, capacityKg, status, auditoria, null);
+    }
+
+    public static Vehicle reconstituir(
+            UUID id,
+            String plate,
+            String type,
+            @Nullable Integer capacityKg,
+            VehicleStatus status,
+            AuditInfo auditoria,
+            @Nullable ExencionPicoPlaca exencion) {
+        return new Vehicle(id, plate, type, capacityKg, status, auditoria, exencion);
     }
 
     public Vehicle editar(String type, @Nullable Integer capacityKg) {
-        return new Vehicle(this.id, this.plate, type, capacityKg, this.status, this.auditoria);
+        return new Vehicle(
+                this.id, this.plate, type, capacityKg, this.status, this.auditoria, this.exencion);
     }
 
     /** Copia con otra placa; el resto, incluido el estado, no cambia. */
     public Vehicle conPlaca(String nuevaPlaca) {
         return new Vehicle(
-                this.id, nuevaPlaca, this.type, this.capacityKg, this.status, this.auditoria);
+                this.id,
+                nuevaPlaca,
+                this.type,
+                this.capacityKg,
+                this.status,
+                this.auditoria,
+                this.exencion);
+    }
+
+    /** Copia con esa exención de pico y placa; nula la quita. */
+    public Vehicle conExencion(@Nullable ExencionPicoPlaca nueva) {
+        return new Vehicle(
+                this.id,
+                this.plate,
+                this.type,
+                this.capacityKg,
+                this.status,
+                this.auditoria,
+                nueva);
     }
 
     public Vehicle cambiarEstado(VehicleStatus destino) {
@@ -79,7 +114,13 @@ public final class Vehicle {
             throw new InvalidVehicleTransitionException(this.status, destino);
         }
         return new Vehicle(
-                this.id, this.plate, this.type, this.capacityKg, destino, this.auditoria);
+                this.id,
+                this.plate,
+                this.type,
+                this.capacityKg,
+                destino,
+                this.auditoria,
+                this.exencion);
     }
 
     public Vehicle retirar() {
@@ -108,6 +149,10 @@ public final class Vehicle {
 
     public AuditInfo auditoria() {
         return auditoria;
+    }
+
+    public @Nullable ExencionPicoPlaca exencion() {
+        return exencion;
     }
 
     @Override
