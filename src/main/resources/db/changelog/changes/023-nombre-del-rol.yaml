@@ -1,0 +1,25 @@
+# Nombre legible del rol, para el menu de usuario. No se edita ningun changeSet anterior.
+# Los numeros 020 a 022 estan reservados para otras ramas.
+databaseChangeLog:
+  - changeSet:
+      id: 023-01-nombre-del-rol
+      author: miguel
+      comment: >-
+        El rol solo tenia codigo y una descripcion larga; el menu de usuario muestra el rol como
+        cargo y necesita un nombre. Los roles creados a mano antes de esta migracion toman su
+        codigo como nombre, que se puede cambiar despues en Configuracion.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE role ADD COLUMN name varchar(60);
+              UPDATE role SET name = CASE code
+                WHEN 'ADMIN' THEN 'Administrador'
+                WHEN 'DESPACHADOR' THEN 'Despachador'
+                WHEN 'SUPERVISOR' THEN 'Supervisor'
+                ELSE code
+              END;
+              ALTER TABLE role ALTER COLUMN name SET NOT NULL;
+              ALTER TABLE role ADD CONSTRAINT ck_role_name_no_vacio CHECK (btrim(name) <> '');
+      rollback:
+        - sql:
+            sql: ALTER TABLE role DROP COLUMN name;
