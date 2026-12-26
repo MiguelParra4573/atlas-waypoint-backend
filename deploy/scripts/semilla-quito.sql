@@ -109,14 +109,19 @@ FROM (VALUES
   ('Carcelén',     -0.0900, -78.4730, 150),
   ('Quitumbe',     -0.2940, -78.5430, 150),
   ('La Mariscal',  -0.2020, -78.4900, 120),
-  ('El Inca',      -0.1470, -78.4800, 120)
+  ('El Inca',      -0.1470, -78.4800, 250)
 ) AS l (name, lat, lon, radius)
 WHERE NOT EXISTS (SELECT 1 FROM location x WHERE x.name = l.name);
 
--- Entregas PENDING: origen y destino distintos, hoy y manana; las pares sin vehiculo
+-- Entregas PENDING: origen y destino distintos, hoy y manana. Una entrega solo sale si su vehiculo
+-- paso antes por el origen, asi que las asignadas salen de puntos que estan sobre una ruta y llevan
+-- un vehiculo que la recorre (el simulador da al vehiculo n la ruta n % 10): Quicentro y El Inca,
+-- ruta 9; La Carolina, ruta 6. El resto queda sin vehiculo, en la bandeja del despachador.
 INSERT INTO delivery (vehicle_id, origin_location_id, destination_location_id,
                       planned_start, planned_end, status, cargo_kg)
-SELECT CASE WHEN i % 2 = 1 THEN (SELECT id FROM vehicle WHERE plate = format('PBA-%s', lpad((i * 4 + 1)::text, 4, '0'))) END,
+SELECT (SELECT id FROM vehicle
+         WHERE plate = 'PBA-' || lpad((CASE i % 8 WHEN 0 THEN 9 WHEN 2 THEN 6 WHEN 7 THEN 39 END
+                                       + 10 * (i / 8))::text, 4, '0')),
        o.id, d.id,
        date_trunc('day', now()) + ((i / 10) * interval '1 day') + ((8 + i % 10) * interval '1 hour'),
        date_trunc('day', now()) + ((i / 10) * interval '1 day') + ((10 + i % 10) * interval '1 hour'),
