@@ -25,7 +25,10 @@ class AccionAuditadaTests {
         "DELETE,/vehicles/" + ID + "/geofences/" + ID + ",DESASIGNAR",
         "POST,/deliveries/" + ID + "/confirm,CONFIRMAR",
         "PUT,/users/" + ID + "/role,CAMBIAR_ROL",
-        "PUT,/alert-rules/SPEEDING,EDITAR"
+        "PUT,/alert-rules/SPEEDING,EDITAR",
+        "POST,/alert-rules/custom,CREAR",
+        "PUT,/alert-rules/custom/" + ID + ",EDITAR",
+        "DELETE,/alert-rules/custom/" + ID + ",BAJA"
     })
     void derivaLaAccion(String metodo, String ruta, String esperada) {
         assertThat(AccionAuditada.derivar(metodo, ruta))
@@ -48,6 +51,15 @@ class AccionAuditadaTests {
 
         assertThat(a.entityId()).isNull();
         assertThat(a.referencia()).isEqualTo("SPEEDING");
+    }
+
+    @Test
+    void enUnaReglaPropiaLaEntidadEsLaDelSegmentoSiguienteACustom() {
+        AccionAuditada a = AccionAuditada.derivar("PUT", "/alert-rules/custom/" + ID).orElseThrow();
+
+        assertThat(a.entityType()).isEqualTo("alert-rules");
+        assertThat(a.entityId()).isEqualTo(UUID.fromString(ID));
+        assertThat(a.referencia()).isEqualTo("custom");
     }
 
     @ParameterizedTest
