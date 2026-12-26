@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
+import com.promethea.atlas.waypoint.delivery.application.PosicionDeVehiculo;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
@@ -40,6 +42,8 @@ class DeliveryTransicionTests {
     @Autowired LocationRepository ubicaciones;
 
     @Autowired VehicleRepository vehiculos;
+
+    @Autowired CicloDeEntregaService ciclo;
 
     DeliveryStoreAdapter store;
     UUID vehiculoId;
@@ -149,6 +153,27 @@ class DeliveryTransicionTests {
         store.guardar(guardada.asignadaA(otro.id())).block();
 
         assertThat(entregas.findById(entrega.id()).block().originArrivedAt()).isNull();
+    }
+
+    @Test
+    void conPosicionesLaEntregaSaleSoloDespuesDePasarPorElOrigen() {
+        ciclo.alLlegarPosicion(posicion(1, 4.80)).block();
+        assertThat(entregas.findById(entrega.id()).block().status())
+                .isEqualTo(DeliveryStatus.PENDING);
+
+        ciclo.alLlegarPosicion(posicion(2, 4.75)).block();
+        ciclo.alLlegarPosicion(posicion(3, 4.80)).block();
+
+        Delivery guardada = entregas.findById(entrega.id()).block();
+        assertThat(guardada.status()).isEqualTo(DeliveryStatus.IN_TRANSIT);
+        assertThat(guardada.originArrivedAt().toInstant())
+                .isEqualTo(ahora.plusMinutes(2).toInstant());
+        assertThat(guardada.actualDepartureAt().toInstant())
+                .isEqualTo(ahora.plusMinutes(3).toInstant());
+    }
+
+    private PosicionDeVehiculo posicion(int minuto, double lat) {
+        return new PosicionDeVehiculo(vehiculoId, ahora.plusMinutes(minuto), lat, -74.05);
     }
 
     @Test

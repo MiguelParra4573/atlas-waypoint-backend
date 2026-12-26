@@ -66,6 +66,14 @@ public record Delivery(
                 updatedAt);
     }
 
+    /**
+     * Si el vehículo ya había estado en el origen antes de {@code momento}: sin eso, verlo fuera
+     * del radio no es una salida, y una posición atrasada tampoco lo es.
+     */
+    public boolean estuvoEnElOrigenAntesDe(OffsetDateTime momento) {
+        return originArrivedAt != null && momento.isAfter(originArrivedAt);
+    }
+
     public boolean admiteAsignacion() {
         // G-WPT-049: si ya salió, la hora de salida y el recorrido son del vehículo que la lleva.
         return status == DeliveryStatus.PENDING;
