@@ -73,6 +73,8 @@ public class SecurityConfig {
                 .permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/logout", "/auth/password")
                 .authenticated()
+                .pathMatchers(HttpMethod.GET, "/auth/me")
+                .authenticated()
                 // Ingesta HTTP (Fase 10): sin JWT, cada ruta se autentica sola con el token del
                 // dispositivo o el secreto de Traccar. No hay sesión: CSRF no aplica.
                 .pathMatchers(HttpMethod.GET, "/ingesta/osmand")

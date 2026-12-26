@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.common.ratelimit.IpDelCliente;
 import com.promethea.atlas.waypoint.common.ratelimit.LimitadorDeTasa;
 import com.promethea.atlas.waypoint.common.ratelimit.RateLimitProperties;
 import com.promethea.atlas.waypoint.security.application.AuthService;
+import com.promethea.atlas.waypoint.security.application.ProfileService;
 import com.promethea.atlas.waypoint.security.application.SecurityProperties;
 import com.promethea.atlas.waypoint.security.application.SessionTokens;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
@@ -22,6 +23,7 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,6 +37,7 @@ public class AuthController {
     private static final String COOKIE = "refresh_token";
 
     private final AuthService service;
+    private final ProfileService perfiles;
     private final SecurityProperties propiedades;
 
     private final LimitadorDeTasa limitador;
@@ -43,11 +46,13 @@ public class AuthController {
 
     public AuthController(
             AuthService service,
+            ProfileService perfiles,
             SecurityProperties propiedades,
             LimitadorDeTasa limitador,
             IpDelCliente ips,
             RateLimitProperties limites) {
         this.service = service;
+        this.perfiles = perfiles;
         this.propiedades = propiedades;
         this.limitador = limitador;
         this.ips = ips;
@@ -131,6 +136,24 @@ public class AuthController {
                                                         HttpHeaders.SET_COOKIE,
                                                         cookie("", Duration.ZERO).toString())
                                                 .build()));
+    }
+
+    @GetMapping("/me")
+    @Operation(
+            summary = "Perfil propio",
+            description =
+                    "Nombre, correo y rol del dueño del token, leídos de la base. No pide ningún"
+                            + " permiso y no admite consultar a otro usuario.")
+    @ApiResponse(responseCode = "200", description = "Perfil devuelto correctamente")
+    @ApiResponse(
+            responseCode = "401",
+            description = "Falta el token de acceso, o el usuario ya no existe o está inactivo")
+    @ApiResponse(responseCode = "403", description = "Debe cambiar la contraseña primero")
+    public Mono<MeResponse> perfil(@AuthenticationPrincipal Jwt jwt) {
+        return Mono.justOrEmpty(jwt.getSubject())
+                .switchIfEmpty(Mono.error(InvalidSessionException::new))
+                .flatMap(sujeto -> perfiles.perfilDe(UUID.fromString(sujeto)))
+                .map(MeResponse::desde);
     }
 
     @PostMapping("/password")
