@@ -2,9 +2,11 @@ package com.promethea.atlas.waypoint.telemetry.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.telemetry.application.ConductorActual;
 import com.promethea.atlas.waypoint.telemetry.application.EntregaActual;
+import com.promethea.atlas.waypoint.telemetry.application.ExencionDeFicha;
 import com.promethea.atlas.waypoint.telemetry.application.FichaDeVehiculo;
 import com.promethea.atlas.waypoint.telemetry.application.FichasDeVehiculos;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -29,6 +31,7 @@ public class FichasDeVehiculosAdapter implements FichasDeVehiculos {
         return db.sql(
                         """
                         SELECT v.id, v.plate, v.type, v.capacity_kg, v.status,
+                               v.pico_placa_motivo, v.pico_placa_exento_hasta,
                                d.id AS delivery_id, d.status AS delivery_status,
                                d.planned_start, d.planned_end,
                                r.id AS driver_id, r.full_name, a.started_at AS driver_since
@@ -62,6 +65,16 @@ public class FichasDeVehiculosAdapter implements FichasDeVehiculos {
                                                     driverId,
                                                     fila.get("full_name", String.class),
                                                     fila.get("driver_since", OffsetDateTime.class));
+                            // La base solo admite motivo si el vehículo está exento.
+                            String motivo = fila.get("pico_placa_motivo", String.class);
+                            ExencionDeFicha exencion =
+                                    motivo == null
+                                            ? null
+                                            : new ExencionDeFicha(
+                                                    motivo,
+                                                    fila.get(
+                                                            "pico_placa_exento_hasta",
+                                                            LocalDate.class));
                             return new FichaDeVehiculo(
                                     fila.get("id", UUID.class),
                                     fila.get("plate", String.class),
@@ -69,7 +82,8 @@ public class FichasDeVehiculosAdapter implements FichasDeVehiculos {
                                     capacidad == null ? null : BigDecimal.valueOf(capacidad),
                                     fila.get("status", String.class),
                                     entrega,
-                                    conductor);
+                                    conductor,
+                                    exencion);
                         })
                 .one();
     }

@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 import com.promethea.atlas.waypoint.telemetry.application.ConductorActual;
 import com.promethea.atlas.waypoint.telemetry.application.DetalleDeVehiculo;
 import com.promethea.atlas.waypoint.telemetry.application.EntregaActual;
+import com.promethea.atlas.waypoint.telemetry.application.ExencionDeFicha;
 import com.promethea.atlas.waypoint.telemetry.application.FichaDeVehiculo;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import java.math.BigDecimal;
@@ -31,7 +32,8 @@ public record VehicleDetailResponse(
         @Nullable UUID deliveryId,
         @Nullable String deliveryStatus,
         @Nullable UUID driverId,
-        @Nullable String driverName) {
+        @Nullable String driverName,
+        @Nullable ExencionDeFicha picoPlacaExemption) {
 
     public static VehicleDetailResponse desde(DetalleDeVehiculo detalle) {
         FichaDeVehiculo ficha = detalle.ficha();
@@ -52,6 +54,7 @@ public record VehicleDetailResponse(
                 entrega == null ? null : entrega.id(),
                 entrega == null ? null : entrega.status(),
                 conductor == null ? null : conductor.driverId(),
-                conductor == null ? null : conductor.fullName());
+                conductor == null ? null : conductor.fullName(),
+                ficha.exencion());
     }
 }
