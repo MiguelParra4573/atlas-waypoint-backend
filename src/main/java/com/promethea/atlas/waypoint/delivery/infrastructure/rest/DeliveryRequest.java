@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import java.time.LocalDate;
@@ -20,4 +21,4 @@ public record DeliveryRequest(
         @Nullable OffsetDateTime plannedEnd,
         @Nullable UUID windowTemplateId,
         @Nullable LocalDate date,
-        @NotNull @Positive Integer cargoKg) {}
+        @NotNull @Positive @Max(value = 100000, message = "la carga no puede superar 100000 kg") Integer cargoKg) {}
