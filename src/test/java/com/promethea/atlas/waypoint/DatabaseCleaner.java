@@ -18,7 +18,7 @@ public class DatabaseCleaner {
             """
             TRUNCATE audit_log, outbox, alert, position, delivery, driver_assignment, vehicle_geofence,
                      route_point, route, geofence, location, distribution_center, delivery_window_template,
-                     driver, gps_device, vehicle, vehicle_type, app_user, alert_rule_config
+                     driver, gps_device, vehicle, vehicle_type, app_user, alert_rule_config, holiday
             RESTART IDENTITY CASCADE
             """;
 
@@ -36,6 +36,23 @@ public class DatabaseCleaner {
               ('LONG_STOP', true, 'MEDIUM', NULL, 120, NULL, NULL),
               ('NO_SIGNAL', true, 'MEDIUM', NULL, NULL, NULL, 60),
               ('DELIVERY_DELAYED', true, 'MEDIUM', NULL, NULL, NULL, NULL)
+            """;
+
+    /** {@code holiday} también apunta a {@code app_user}; se resiembra como en 021. */
+    private static final String RESEMBRAR_FERIADOS =
+            """
+            INSERT INTO holiday (date, name, kind) VALUES
+              ('2027-01-01', 'Año Nuevo', 'FERIADO'),
+              ('2027-02-08', 'Carnaval', 'FERIADO'),
+              ('2027-02-09', 'Carnaval', 'FERIADO'),
+              ('2027-03-26', 'Viernes Santo', 'FERIADO'),
+              ('2027-04-30', 'Día del Trabajo (trasladado)', 'FERIADO'),
+              ('2027-05-24', 'Batalla de Pichincha', 'FERIADO'),
+              ('2027-08-09', 'Primer Grito de Independencia (trasladado)', 'FERIADO'),
+              ('2027-10-08', 'Independencia de Guayaquil (trasladado)', 'FERIADO'),
+              ('2027-11-01', 'Independencia de Cuenca (trasladado)', 'FERIADO'),
+              ('2027-11-02', 'Día de los Difuntos', 'FERIADO'),
+              ('2027-12-25', 'Navidad', 'FERIADO')
             """;
 
     /** {@code vehicle_type} se vacía con {@code vehicle} (FK) y se resiembra como en 014. */
@@ -58,6 +75,7 @@ public class DatabaseCleaner {
         client.sql(TRUNCATE).fetch().rowsUpdated().block();
         client.sql(RESEMBRAR_REGLAS).fetch().rowsUpdated().block();
         client.sql(RESEMBRAR_TIPOS).fetch().rowsUpdated().block();
+        client.sql(RESEMBRAR_FERIADOS).fetch().rowsUpdated().block();
         client.sql("DELETE FROM role_permission WHERE role_code NOT IN " + SEMBRADOS)
                 .fetch()
                 .rowsUpdated()

@@ -25,7 +25,10 @@ class AccionAuditadaTests {
         "DELETE,/vehicles/" + ID + "/geofences/" + ID + ",DESASIGNAR",
         "POST,/deliveries/" + ID + "/confirm,CONFIRMAR",
         "PUT,/users/" + ID + "/role,CAMBIAR_ROL",
-        "PUT,/alert-rules/SPEEDING,EDITAR"
+        "PUT,/alert-rules/SPEEDING,EDITAR",
+        "POST,/holidays,CREAR",
+        "PUT,/holidays/" + ID + ",EDITAR",
+        "DELETE,/holidays/" + ID + ",BAJA"
     })
     void derivaLaAccion(String metodo, String ruta, String esperada) {
         assertThat(AccionAuditada.derivar(metodo, ruta))
