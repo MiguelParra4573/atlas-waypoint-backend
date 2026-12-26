@@ -143,6 +143,21 @@ class UserControllerTests {
     }
 
     @Test
+    void nombreConNumerosDevuelve422EnFullName() {
+        client.post()
+                .uri("/users")
+                .bodyValue(Map.of("email", "ana@flota.com", "fullName", "Ana 2", "role", "ADMIN"))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[*].field")
+                .value(
+                        new ParameterizedTypeReference<List<String>>() {},
+                        campos -> assertThat(campos).containsExactly("fullName"));
+    }
+
+    @Test
     void elCorreoSeGuardaSinEspaciosYEnMinusculas() {
         CreatedUserResponse cuerpo = crear("  Ana@Flota.COM ", "ADMIN");
 
