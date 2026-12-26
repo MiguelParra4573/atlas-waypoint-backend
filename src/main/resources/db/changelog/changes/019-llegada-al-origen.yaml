@@ -1,0 +1,12 @@
+# Fase 6: llegada del vehiculo al origen de la entrega. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 019-01-llegada-al-origen
+      author: miguel
+      comment: Fase 6. Hora de la primera posicion del vehiculo dentro del origen de una entrega pendiente; sin ella no cuenta como salida. Nulo en las entregas existentes.
+      changes:
+        - sql:
+            sql: ALTER TABLE delivery ADD COLUMN origin_arrived_at timestamptz;
+      rollback:
+        - sql:
+            sql: ALTER TABLE delivery DROP COLUMN origin_arrived_at;

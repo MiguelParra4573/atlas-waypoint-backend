@@ -30,6 +30,13 @@ public interface DeliveryStore {
     Flux<Delivery> activasDelVehiculo(UUID vehicleId);
 
     /**
+     * Anota cuándo el vehículo estuvo por primera vez en el origen, con un UPDATE condicional: solo
+     * si la entrega sigue PENDING, con ese vehículo y sin llegada anotada. Devuelve {@code false}
+     * si no escribió nada.
+     */
+    Mono<Boolean> registrarLlegadaAlOrigen(UUID deliveryId, UUID vehicleId, OffsetDateTime llegada);
+
+    /**
      * Guarda el nuevo estado de la entrega solo si en la base sigue en uno de {@code previos}: un
      * UPDATE condicional, para que dos transiciones simultáneas no se pisen. Devuelve {@code false}
      * si ya no estaba en ninguno de esos estados y no escribió nada.

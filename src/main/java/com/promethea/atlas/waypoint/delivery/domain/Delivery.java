@@ -29,6 +29,7 @@ public record Delivery(
         DeliveryStatus status,
         @Nullable OffsetDateTime actualDepartureAt,
         @Nullable OffsetDateTime actualArrivalAt,
+        @Nullable OffsetDateTime originArrivedAt,
         @CreatedDate @Nullable OffsetDateTime createdAt,
         @CreatedBy @Nullable UUID createdBy,
         @LastModifiedBy @Nullable UUID updatedBy,
@@ -58,10 +59,19 @@ public record Delivery(
                 status,
                 actualDepartureAt,
                 actualArrivalAt,
+                originArrivedAt,
                 createdAt,
                 createdBy,
                 updatedBy,
                 updatedAt);
+    }
+
+    /**
+     * Si el vehículo ya había estado en el origen antes de {@code momento}: sin eso, verlo fuera
+     * del radio no es una salida, y una posición atrasada tampoco lo es.
+     */
+    public boolean estuvoEnElOrigenAntesDe(OffsetDateTime momento) {
+        return originArrivedAt != null && momento.isAfter(originArrivedAt);
     }
 
     public boolean admiteAsignacion() {
@@ -88,9 +98,11 @@ public record Delivery(
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
+    /** Con otro vehículo, la llegada al origen se descarta: la registró el anterior. */
     public Delivery asignadaA(UUID vehicle) {
         return new Delivery(
                 id,
@@ -103,6 +115,7 @@ public record Delivery(
                 status,
                 actualDepartureAt,
                 actualArrivalAt,
+                vehicle.equals(vehicleId) ? originArrivedAt : null,
                 createdAt,
                 createdBy,
                 updatedBy,
@@ -122,6 +135,7 @@ public record Delivery(
                 DeliveryStatus.IN_TRANSIT,
                 salida,
                 actualArrivalAt,
+                originArrivedAt,
                 createdAt,
                 createdBy,
                 updatedBy,
@@ -140,6 +154,7 @@ public record Delivery(
                 DeliveryStatus.DELIVERED,
                 actualDepartureAt,
                 llegada,
+                originArrivedAt,
                 createdAt,
                 createdBy,
                 updatedBy,
@@ -158,6 +173,7 @@ public record Delivery(
                 DeliveryStatus.DELAYED,
                 actualDepartureAt,
                 actualArrivalAt,
+                originArrivedAt,
                 createdAt,
                 createdBy,
                 updatedBy,

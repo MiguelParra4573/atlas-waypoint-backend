@@ -16,11 +16,11 @@ import reactor.core.publisher.Mono;
 
 /**
  * Caso de uso de P13: mueve la entrega por su máquina de estados. PENDING pasa a IN_TRANSIT al
- * salir del origen, IN_TRANSIT a DELAYED al vencer la ventana, y la confirmación del despachador la
- * lleva a DELIVERED, y solo ella (G-WPT-025). Cada transición es un UPDATE condicional al estado
- * previo: si otra se adelantó, no se escribe nada (409 al confirmar, se omite en el resto). {@link
- * #alLlegarPosicion} lo llama la ingesta de telemetría con cada posición aceptada (G-WPT-019) y
- * {@link #marcarVencidas} el barrido programado (G-WPT-024).
+ * salir del origen después de haber estado en él, IN_TRANSIT a DELAYED al vencer la ventana, y la
+ * confirmación del despachador la lleva a DELIVERED, y solo ella (G-WPT-025). Cada transición es un
+ * UPDATE condicional al estado previo: si otra se adelantó, no se escribe nada (409 al confirmar,
+ * se omite en el resto). {@link #alLlegarPosicion} lo llama la ingesta de telemetría con cada
+ * posición aceptada (G-WPT-019) y {@link #marcarVencidas} el barrido programado (G-WPT-024).
  */
 @Service
 public class CicloDeEntregaService {
@@ -50,24 +50,44 @@ public class CicloDeEntregaService {
         this.reloj = reloj;
     }
 
-    /** Una posición nueva puede significar que la entrega pendiente del vehículo ya salió. */
+    /**
+     * Una posición nueva puede significar que el vehículo llegó al origen de una entrega pendiente
+     * o que ya salió de él. Se evalúan todas las pendientes (G-WPT-032), de a una y en el orden de
+     * {@code planned_start}.
+     */
     public Mono<Void> alLlegarPosicion(PosicionDeVehiculo posicion) {
         return entregas.activasDelVehiculo(posicion.vehicleId())
-                .next()
                 .filter(entrega -> entrega.status() == DeliveryStatus.PENDING)
-                .flatMap(
-                        entrega ->
-                                puntos.buscarPorId(entrega.originLocationId())
-                                        .filter(
-                                                origen ->
-                                                        !origen.contiene(
-                                                                posicion.lat(), posicion.lon()))
-                                        .flatMap(
-                                                origen ->
-                                                        cambios.transicionar(
-                                                                entrega.enTransito(posicion.ts()),
-                                                                Set.of(DeliveryStatus.PENDING))))
+                .concatMap(entrega -> evaluarOrigen(entrega, posicion))
                 .then();
+    }
+
+    /** Dentro del radio del origen es una llegada; fuera, puede ser la salida. */
+    private Mono<Boolean> evaluarOrigen(Delivery entrega, PosicionDeVehiculo posicion) {
+        return puntos.buscarPorId(entrega.originLocationId())
+                .flatMap(
+                        origen ->
+                                origen.contiene(posicion.lat(), posicion.lon())
+                                        ? anotarLlegada(entrega, posicion)
+                                        : salir(entrega, posicion));
+    }
+
+    /** Solo la primera vez, y sin evento: el estado no cambia. */
+    private Mono<Boolean> anotarLlegada(Delivery entrega, PosicionDeVehiculo posicion) {
+        if (entrega.originArrivedAt() != null) {
+            return Mono.empty();
+        }
+        return entregas.registrarLlegadaAlOrigen(
+                Objects.requireNonNull(entrega.id()), posicion.vehicleId(), posicion.ts());
+    }
+
+    /** Pasa a IN_TRANSIT solo si el vehículo había estado antes en el origen. */
+    private Mono<Boolean> salir(Delivery entrega, PosicionDeVehiculo posicion) {
+        if (!entrega.estuvoEnElOrigenAntesDe(posicion.ts())) {
+            return Mono.empty();
+        }
+        return cambios.transicionar(
+                entrega.enTransito(posicion.ts()), Set.of(DeliveryStatus.PENDING));
     }
 
     /** Pasa a DELAYED las IN_TRANSIT vencidas y avisa; devuelve las que cambiaron. */

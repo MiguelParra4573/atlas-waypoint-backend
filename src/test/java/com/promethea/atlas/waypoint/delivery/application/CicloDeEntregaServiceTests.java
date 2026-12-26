@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +71,7 @@ class CicloDeEntregaServiceTests {
                         Clock.fixed(AHORA, ZoneOffset.UTC));
 
         when(entregas.transicionar(any(), any())).thenReturn(Mono.just(true));
+        when(entregas.registrarLlegadaAlOrigen(any(), any(), any())).thenReturn(Mono.just(true));
         when(alertas.retrasada(any())).thenReturn(Mono.empty());
         when(alertas.entregada(any())).thenReturn(Mono.empty());
         when(puntos.buscarPorId(origen.id())).thenReturn(Mono.just(origen));
@@ -77,7 +80,7 @@ class CicloDeEntregaServiceTests {
 
     @Test
     void salirDelOrigenPasaAEnTransito() {
-        Delivery pendiente = pendiente(INICIO);
+        Delivery pendiente = conLlegada(pendiente(INICIO));
         when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente));
         OffsetDateTime ts = INICIO.plusMinutes(5);
 
@@ -96,6 +99,85 @@ class CicloDeEntregaServiceTests {
 
         StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.00045)))
                 .verifyComplete();
+
+        verify(entregas, never()).transicionar(any(), any());
+    }
+
+    @Test
+    void entrarAlOrigenAnotaLaLlegadaSinCambiarElEstado() {
+        Delivery pendiente = pendiente(INICIO);
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente));
+        OffsetDateTime ts = INICIO.plusMinutes(5);
+
+        StepVerifier.create(service.alLlegarPosicion(posicion(ts, LAT_ORIGEN))).verifyComplete();
+
+        verify(entregas).registrarLlegadaAlOrigen(pendiente.id(), vehiculo, ts);
+        verify(entregas, never()).transicionar(any(), any());
+        verify(notificador, never()).cambio(any());
+    }
+
+    @Test
+    void seguirEnElOrigenNoReescribeLaLlegada() {
+        when(entregas.activasDelVehiculo(vehiculo))
+                .thenReturn(Flux.just(conLlegada(pendiente(INICIO))));
+
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO.plusMinutes(5), LAT_ORIGEN)))
+                .verifyComplete();
+
+        verify(entregas, never()).registrarLlegadaAlOrigen(any(), any(), any());
+        verify(entregas, never()).transicionar(any(), any());
+    }
+
+    @Test
+    void estarFueraSinHaberEstadoEnElOrigenNoEsSalir() {
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente(INICIO)));
+
+        StepVerifier.create(service.alLlegarPosicion(fueraDelOrigen())).verifyComplete();
+
+        verify(entregas, never()).registrarLlegadaAlOrigen(any(), any(), any());
+        verify(entregas, never()).transicionar(any(), any());
+    }
+
+    @Test
+    void unaPosicionNoPosteriorALaLlegadaNoEsSalida() {
+        when(entregas.activasDelVehiculo(vehiculo))
+                .thenReturn(Flux.just(conLlegada(pendiente(INICIO))));
+
+        for (OffsetDateTime ts : List.of(INICIO.minusMinutes(1), INICIO)) {
+            StepVerifier.create(service.alLlegarPosicion(posicion(ts, LAT_ORIGEN + 0.009)))
+                    .verifyComplete();
+        }
+
+        verify(entregas, never()).transicionar(any(), any());
+    }
+
+    @Test
+    void desdeBodegaNorteNoSaleLaEntregaDeBodegaSur() {
+        Delivery deNorte = pendiente(INICIO);
+        Delivery deSur = pendiente(otroOrigen(), INICIO.plusHours(7));
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(deNorte, deSur));
+
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN)))
+                .verifyComplete();
+
+        verify(entregas).registrarLlegadaAlOrigen(deNorte.id(), vehiculo, INICIO);
+        verify(entregas, never()).registrarLlegadaAlOrigen(eq(deSur.id()), any(), any());
+        verify(entregas, never()).transicionar(any(), any());
+
+        when(entregas.activasDelVehiculo(vehiculo))
+                .thenReturn(Flux.just(conLlegada(deNorte), deSur));
+        StepVerifier.create(service.alLlegarPosicion(fueraDelOrigen())).verifyComplete();
+
+        assertThat(transicionadas(1)).extracting(Delivery::id).containsExactly(deNorte.id());
+    }
+
+    @Test
+    void reasignadaTieneQuePasarDeNuevoPorElOrigen() {
+        Delivery reasignada =
+                conLlegada(pendiente(INICIO).asignadaA(UUID.randomUUID())).asignadaA(vehiculo);
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(reasignada));
+
+        StepVerifier.create(service.alLlegarPosicion(fueraDelOrigen())).verifyComplete();
 
         verify(entregas, never()).transicionar(any(), any());
     }
@@ -122,17 +204,58 @@ class CicloDeEntregaServiceTests {
     }
 
     @Test
-    void tomaLaEntregaMasAntigua() {
-        Delivery antigua = pendiente(INICIO);
-        Delivery nueva = pendiente(INICIO.plusHours(3));
+    void dosPendientesConElOrigenAtrasAvanzanLasDosEnOrden() {
+        Delivery antigua = conLlegada(pendiente(INICIO));
+        Delivery nueva = conLlegada(pendiente(otroOrigen(), INICIO.plusHours(3)));
         when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(antigua, nueva));
 
-        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.009)))
+        StepVerifier.create(service.alLlegarPosicion(fueraDelOrigen())).verifyComplete();
+
+        assertThat(transicionadas(2))
+                .extracting(Delivery::id)
+                .containsExactly(antigua.id(), nueva.id());
+    }
+
+    @Test
+    void unaEnTransitoPrimeroNoImpideAvanzarLaPendienteSiguiente() {
+        Delivery enTransito = pendiente(INICIO).enTransito(INICIO);
+        Delivery siguiente = conLlegada(pendiente(INICIO.plusHours(3)));
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(enTransito, siguiente));
+
+        StepVerifier.create(service.alLlegarPosicion(fueraDelOrigen())).verifyComplete();
+
+        assertThat(transicionadas(1)).extracting(Delivery::id).containsExactly(siguiente.id());
+    }
+
+    @Test
+    void unaPendienteDentroDeSuOrigenNoBloqueaLaSiguiente() {
+        Delivery enOrigen = conLlegada(pendiente(INICIO));
+        Delivery siguiente = conLlegada(pendiente(otroOrigen(), INICIO.plusHours(3)));
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(enOrigen, siguiente));
+
+        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO.plusMinutes(5), LAT_ORIGEN)))
                 .verifyComplete();
 
-        var captor = ArgumentCaptor.forClass(Delivery.class);
-        verify(entregas).transicionar(captor.capture(), any());
-        assertThat(captor.getValue().id()).isEqualTo(antigua.id());
+        assertThat(transicionadas(1)).extracting(Delivery::id).containsExactly(siguiente.id());
+    }
+
+    @Test
+    void perderUnaTransicionNoCortaLasSiguientes() {
+        Delivery perdida = conLlegada(pendiente(INICIO));
+        Delivery siguiente = conLlegada(pendiente(INICIO.plusHours(3)));
+        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(perdida, siguiente));
+        when(entregas.transicionar(any(), any()))
+                .thenReturn(Mono.just(false))
+                .thenReturn(Mono.just(true));
+
+        StepVerifier.create(service.alLlegarPosicion(fueraDelOrigen())).verifyComplete();
+
+        assertThat(transicionadas(2))
+                .extracting(Delivery::id)
+                .containsExactly(perdida.id(), siguiente.id());
+        var eventos = ArgumentCaptor.forClass(Delivery.class);
+        verify(notificador).cambio(eventos.capture());
+        assertThat(eventos.getValue().id()).isEqualTo(siguiente.id());
     }
 
     @Test
@@ -197,10 +320,10 @@ class CicloDeEntregaServiceTests {
 
     @Test
     void salirDelOrigenActivaElVehiculoLibre() {
-        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente(INICIO)));
+        when(entregas.activasDelVehiculo(vehiculo))
+                .thenReturn(Flux.just(conLlegada(pendiente(INICIO))));
 
-        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.009)))
-                .verifyComplete();
+        StepVerifier.create(service.alLlegarPosicion(fueraDelOrigen())).verifyComplete();
 
         verify(vehiculos).activarSiLibre(vehiculo);
     }
@@ -321,11 +444,11 @@ class CicloDeEntregaServiceTests {
 
     @Test
     void siOtraPosicionYaLaSacoDePendingNoFalla() {
-        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(pendiente(INICIO)));
+        when(entregas.activasDelVehiculo(vehiculo))
+                .thenReturn(Flux.just(conLlegada(pendiente(INICIO))));
         when(entregas.transicionar(any(), any())).thenReturn(Mono.just(false));
 
-        StepVerifier.create(service.alLlegarPosicion(posicion(INICIO, LAT_ORIGEN + 0.009)))
-                .verifyComplete();
+        StepVerifier.create(service.alLlegarPosicion(fueraDelOrigen())).verifyComplete();
     }
 
     @Test
@@ -356,6 +479,45 @@ class CicloDeEntregaServiceTests {
         verify(entregas, never()).transicionar(any(), any());
     }
 
+    private List<Delivery> transicionadas(int veces) {
+        var captor = ArgumentCaptor.forClass(Delivery.class);
+        verify(entregas, times(veces)).transicionar(captor.capture(), any());
+        return captor.getAllValues();
+    }
+
+    /** Un segundo origen, a unos 2 km al sur del primero. */
+    private Location otroOrigen() {
+        Location otro = punto(LAT_ORIGEN - 0.018);
+        when(puntos.buscarPorId(otro.id())).thenReturn(Mono.just(otro));
+        return otro;
+    }
+
+    private PosicionDeVehiculo fueraDelOrigen() {
+        return posicion(INICIO.plusMinutes(10), LAT_ORIGEN + 0.009);
+    }
+
+    /**
+     * La fila tal como queda después de que su vehículo pasó por el origen a las {@code INICIO}.
+     */
+    private static Delivery conLlegada(Delivery e) {
+        return new Delivery(
+                e.id(),
+                e.vehicleId(),
+                e.originLocationId(),
+                e.destinationLocationId(),
+                e.plannedStart(),
+                e.plannedEnd(),
+                e.cargoKg(),
+                e.status(),
+                e.actualDepartureAt(),
+                e.actualArrivalAt(),
+                INICIO,
+                e.createdAt(),
+                e.createdBy(),
+                e.updatedBy(),
+                e.updatedAt());
+    }
+
     private void cuandoSeBusca(Delivery entrega) {
         when(entregas.buscarPorId(entrega.id())).thenReturn(Mono.just(entrega));
     }
@@ -369,8 +531,12 @@ class CicloDeEntregaServiceTests {
     }
 
     private Delivery pendiente(OffsetDateTime inicio) {
+        return pendiente(origen, inicio);
+    }
+
+    private Delivery pendiente(Location desde, OffsetDateTime inicio) {
         Delivery base =
-                Delivery.nueva(origen.id(), destino.id(), inicio, inicio.plusHours(2))
+                Delivery.nueva(desde.id(), destino.id(), inicio, inicio.plusHours(2))
                         .asignadaA(vehiculo);
         return new Delivery(
                 UUID.randomUUID(),
@@ -381,6 +547,7 @@ class CicloDeEntregaServiceTests {
                 base.plannedEnd(),
                 base.cargoKg(),
                 base.status(),
+                null,
                 null,
                 null,
                 null,
