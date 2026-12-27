@@ -65,6 +65,11 @@ public class TiposDeVehiculoAdapter implements TiposDeVehiculo, DatosDeVehiculos
         return vehiculos.operativos().map(v -> vigilado(v, fecha));
     }
 
+    @Override
+    public Mono<Boolean> bloquearOperativo(UUID vehicleId) {
+        return vehiculos.bloquearOperativo(vehicleId);
+    }
+
     private Mono<VehiculoDeFlota> leer(UUID vehicleId) {
         return Mono.defer(
                 () -> {

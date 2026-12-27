@@ -13,4 +13,10 @@ public interface DatosDeVehiculos {
 
     /** La flota operativa, por placa, con la exención evaluada en esa fecha. */
     Flux<VehiculoVigilado> operativos(LocalDate fecha);
+
+    /**
+     * {@code true} si el vehículo no está dado de baja; entonces su fila queda bloqueada contra
+     * cambios hasta que termine la transacción. Va a la base, no a la caché: solo para escribir.
+     */
+    Mono<Boolean> bloquearOperativo(UUID vehicleId);
 }

@@ -45,12 +45,14 @@ class DeteccionDeAlertasTests {
     private final DeteccionPorRegla porRegla = mock(DeteccionPorRegla.class);
     private final AlertStore alertas = mock(AlertStore.class);
     private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
+    private final DatosDeVehiculos vehiculos = mock(DatosDeVehiculos.class);
     private static final Clock RELOJ =
             Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC);
     private final AlertService servicio =
             new AlertService(
                     alertas,
                     notificador,
+                    vehiculos,
                     RELOJ,
                     new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 
@@ -61,13 +63,25 @@ class DeteccionDeAlertasTests {
         when(regla.tipo()).thenReturn(AlertType.SPEEDING);
         when(regla.cesa(any())).thenReturn(Mono.just(false));
         when(porRegla.evaluar(any())).thenReturn(Mono.empty());
+        when(vehiculos.vehiculo(any(), any())).thenReturn(Mono.just(vehiculo(true)));
+        when(vehiculos.bloquearOperativo(any())).thenReturn(Mono.just(true));
         when(alertas.refrescar(any(), any())).thenReturn(Mono.empty());
         when(alertas.refrescarSubiendoMedida(any(), any(), anyDouble())).thenReturn(Mono.empty());
     }
 
+    private VehiculoVigilado vehiculo(boolean operativo) {
+        return new VehiculoVigilado(vehicleId, "PBA-0091", "VAN", operativo, false);
+    }
+
     private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
         return new DeteccionDeAlertas(
-                List.of(regla), alertas, servicio, reglasCon(severidades), porRegla, RELOJ);
+                List.of(regla),
+                alertas,
+                servicio,
+                reglasCon(severidades),
+                porRegla,
+                vehiculos,
+                RELOJ);
     }
 
     private static ReglasDeAlerta reglasCon(Map<AlertType, AlertSeverity> severidades) {
@@ -142,7 +156,13 @@ class DeteccionDeAlertasTests {
 
         StepVerifier.create(
                         new DeteccionDeAlertas(
-                                        List.of(regla), alertas, servicio, propias, porRegla, RELOJ)
+                                        List.of(regla),
+                                        alertas,
+                                        servicio,
+                                        propias,
+                                        porRegla,
+                                        vehiculos,
+                                        RELOJ)
                                 .evaluar(posicion))
                 .verifyComplete();
 
@@ -204,6 +224,7 @@ class DeteccionDeAlertasTests {
                                         AlertType.SPEEDING, AlertSeverity.HIGH,
                                         AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM)),
                         porRegla,
+                        vehiculos,
                         RELOJ);
 
         StepVerifier.create(deteccion.evaluar(posicion)).verifyComplete();
@@ -230,6 +251,7 @@ class DeteccionDeAlertasTests {
                         ReglasDePrueba.con(
                                 ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)),
                         porRegla,
+                        vehiculos,
                         RELOJ);
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
@@ -253,6 +275,7 @@ class DeteccionDeAlertasTests {
                         ReglasDePrueba.con(
                                 ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)),
                         porRegla,
+                        vehiculos,
                         RELOJ);
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
@@ -385,5 +408,17 @@ class DeteccionDeAlertasTests {
 
         verify(alertas).refrescarSubiendoMedida(existente.id(), OffsetDateTime.now(RELOJ), 130d);
         verifyNoInteractions(notificador);
+    }
+
+    @Test
+    void deUnVehiculoDeBajaNoSeEvaluaNada() {
+        when(vehiculos.vehiculo(any(), any())).thenReturn(Mono.just(vehiculo(false)));
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(regla, never()).evaluar(any());
+        verify(regla, never()).cesa(any());
+        verify(porRegla, never()).evaluar(any());
+        verifyNoInteractions(alertas, notificador);
     }
 }

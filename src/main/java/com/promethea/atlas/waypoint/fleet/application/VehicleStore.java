@@ -42,4 +42,10 @@ public interface VehicleStore {
      * Devuelve {@code false}, sin escribir, si ya estaba en otro.
      */
     Mono<Boolean> cambiarEstadoSi(UUID id, VehicleStatus esperado, VehicleStatus nuevo);
+
+    /**
+     * {@code true} si el vehículo existe y no está dado de baja, dejando su fila bloqueada contra
+     * cambios ({@code FOR SHARE}) hasta el fin de la transacción.
+     */
+    Mono<Boolean> bloquearOperativo(UUID id);
 }

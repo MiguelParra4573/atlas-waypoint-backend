@@ -22,6 +22,11 @@ public class VehicleStoreAdapter implements VehicleStore {
     }
 
     @Override
+    public Mono<Boolean> bloquearOperativo(UUID id) {
+        return vehicleRepository.bloquearOperativo(id).hasElement();
+    }
+
+    @Override
     public Mono<Vehicle> guardar(Vehicle vehiculo) {
         VehicleRow vehicleRow = VehicleMapper.aFila(vehiculo);
         return vehicleRepository

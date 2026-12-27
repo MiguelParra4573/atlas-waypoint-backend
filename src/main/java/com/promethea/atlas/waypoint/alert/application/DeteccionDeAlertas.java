@@ -3,12 +3,16 @@ package com.promethea.atlas.waypoint.alert.application;
 import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.Feriado;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -23,11 +27,14 @@ import reactor.core.publisher.Mono;
 @Service
 public class DeteccionDeAlertas {
 
+    private static final Logger LOG = LoggerFactory.getLogger(DeteccionDeAlertas.class);
+
     private final List<AlertRule> reglas;
     private final AlertStore alertas;
     private final AlertService servicio;
     private final ReglasDeAlerta reglasDeAlerta;
     private final DeteccionPorRegla porRegla;
+    private final DatosDeVehiculos vehiculos;
     private final Clock reloj;
 
     public DeteccionDeAlertas(
@@ -36,12 +43,14 @@ public class DeteccionDeAlertas {
             AlertService servicio,
             ReglasDeAlerta reglasDeAlerta,
             DeteccionPorRegla porRegla,
+            DatosDeVehiculos vehiculos,
             Clock reloj) {
         this.reglas = reglas;
         this.alertas = alertas;
         this.servicio = servicio;
         this.reglasDeAlerta = reglasDeAlerta;
         this.porRegla = porRegla;
+        this.vehiculos = vehiculos;
         this.reloj = reloj;
     }
 
@@ -54,8 +63,30 @@ public class DeteccionDeAlertas {
      * G-WPT-036); aquí solo cesa, cuando llega cualquier posición.
      *
      * <p>Después van las reglas propias de zona y fuera de horario ({@link DeteccionPorRegla}).
+     *
+     * <p>De un vehículo dado de baja no se evalúa nada.
      */
     public Mono<Void> evaluar(PosicionEvaluada posicion) {
+        return dadoDeBaja(posicion).flatMap(baja -> baja ? Mono.empty() : evaluarReglas(posicion));
+    }
+
+    /**
+     * Con la caché de vehículos, para no consultar la base por posición. Sin el dato se sigue:
+     * {@link AlertService#crear} vuelve a comprobarlo contra la base.
+     */
+    private Mono<Boolean> dadoDeBaja(PosicionEvaluada posicion) {
+        LocalDate fecha = posicion.ts().atZoneSameInstant(Feriado.ZONA).toLocalDate();
+        return Mono.defer(() -> vehiculos.vehiculo(posicion.vehicleId(), fecha))
+                .map(vehiculo -> !vehiculo.operativo())
+                .defaultIfEmpty(false)
+                .onErrorResume(
+                        error -> {
+                            LOG.warn("No se pudo leer el vehículo {}", posicion.vehicleId(), error);
+                            return Mono.just(false);
+                        });
+    }
+
+    private Mono<Void> evaluarReglas(PosicionEvaluada posicion) {
         Mono<Void> propias = Mono.defer(() -> porRegla.evaluar(posicion));
         // Un fallo de las de fábrica no deja sin evaluar las de zona y horario, y sale después.
         return Flux.fromIterable(reglas)
