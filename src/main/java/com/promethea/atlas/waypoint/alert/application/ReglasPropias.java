@@ -66,7 +66,8 @@ public class ReglasPropias {
                                         UUID.randomUUID(),
                                         condicionDe(cambio.type()),
                                         cambio,
-                                        usuario))
+                                        usuario,
+                                        Mono.empty()))
                 .flatMap(regla -> store.crear(regla).then(Mono.defer(() -> guardada(regla))));
     }
 
@@ -84,7 +85,12 @@ public class ReglasPropias {
                                                 "type",
                                                 "La condición de una regla no se puede cambiar"));
                             }
-                            return validada(id, condicion, cambio, usuario);
+                            return validada(
+                                    id,
+                                    condicion,
+                                    cambio,
+                                    usuario,
+                                    Mono.defer(() -> store.geocercaDe(id)));
                         })
                 .flatMap(
                         regla ->
@@ -119,7 +125,11 @@ public class ReglasPropias {
     }
 
     private Mono<ReglaDeAlerta> validada(
-            UUID id, AlertType condicion, CambioDeReglaPropia cambio, @Nullable UUID usuario) {
+            UUID id,
+            AlertType condicion,
+            CambioDeReglaPropia cambio,
+            @Nullable UUID usuario,
+            Mono<UUID> geocercaActual) {
         String nombre = nombreDe(cambio.name());
         CambioDeRegla valores = cambio.regla();
         AlertSeverity severidad = ReglasDeAlerta.severidadDe(valores.severity());
@@ -155,15 +165,25 @@ public class ReglasPropias {
                                                                         "No existe el tipo de"
                                                                                 + " vehículo "
                                                                                 + codigo))))
-                .then(exigirZonaActiva(geocerca))
+                .then(exigirZonaActiva(regla, geocercaActual))
                 .then(Mono.just(regla));
     }
 
-    private Mono<Void> exigirZonaActiva(@Nullable UUID geocerca) {
+    /**
+     * La zona tiene que estar activa si la regla queda encendida o cambia de geocerca. Apagar o
+     * renombrar una regla apagada sin cambiarla vale aunque la zona ya no sirva.
+     */
+    private Mono<Void> exigirZonaActiva(ReglaDeAlerta regla, Mono<UUID> geocercaActual) {
+        UUID geocerca = regla.geofenceId();
         if (geocerca == null) {
             return Mono.empty();
         }
-        return zona.activa(geocerca)
+        Mono<Boolean> apagadaSinCambiarla =
+                regla.enabled()
+                        ? Mono.just(false)
+                        : geocercaActual.map(geocerca::equals).defaultIfEmpty(false);
+        return apagadaSinCambiarla
+                .flatMap(vale -> vale ? Mono.just(true) : zona.activa(geocerca))
                 .filter(activa -> activa)
                 .switchIfEmpty(Mono.error(() -> zonaInexistente()))
                 .then();

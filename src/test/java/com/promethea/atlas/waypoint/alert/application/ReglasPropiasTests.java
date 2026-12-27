@@ -121,6 +121,37 @@ class ReglasPropiasTests {
                 "lecturasDeExceso");
     }
 
+    private static CambioDeReglaPropia deZona(UUID geocerca, String nombre, boolean activa) {
+        return new CambioDeReglaPropia(
+                "ZONE_ENTRY",
+                nombre,
+                List.of("CAR"),
+                new CambioDeRegla(activa, "HIGH", null, null, null, null),
+                geocerca.toString(),
+                null);
+    }
+
+    /** Desactivada responde {@code false}; una que ya no está, vacío. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void sinZonaActivaLaReglaSeApagaYSeRenombraSiConservaSuGeocerca(boolean desactivada) {
+        UUID geocerca = UUID.randomUUID();
+        UUID otra = UUID.randomUUID();
+        Mono<Boolean> sinZona = desactivada ? Mono.just(false) : Mono.empty();
+        when(zona.activa(any())).thenReturn(sinZona);
+        when(store.condicionDe(id)).thenReturn(Mono.just(AlertType.ZONE_ENTRY));
+        when(store.geocercaDe(id)).thenReturn(Mono.just(geocerca));
+
+        ReglaDeAlerta apagada =
+                propias.editar(id, deZona(geocerca, "Puerto cerrado", false), null).block();
+
+        assertThat(apagada.enabled()).isFalse();
+        assertThat(apagada.name()).isEqualTo("Puerto cerrado");
+        esperar422(propias.editar(id, deZona(geocerca, "Puerto", true), null), "geofenceId");
+        esperar422(propias.editar(id, deZona(otra, "Puerto", false), null), "geofenceId");
+        esperar422(propias.crear(deZona(geocerca, "Puerto", false), null), "geofenceId");
+    }
+
     @Test
     void editarNoCambiaLaCondicion() {
         esperar422(

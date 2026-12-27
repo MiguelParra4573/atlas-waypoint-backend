@@ -11,6 +11,9 @@ public interface ReglaPropiaStore {
     /** La condición de una regla propia; vacío si no existe o es de fábrica. */
     Mono<AlertType> condicionDe(UUID id);
 
+    /** La geocerca de una regla propia; vacío si no usa ninguna o no existe. */
+    Mono<UUID> geocercaDe(UUID id);
+
     /**
      * Inserta la regla con sus tipos de vehículo, todo o nada. Falla con {@code
      * ReglaDeAlertaDuplicadaException} si otra regla propia de la condición ya tiene uno de ellos.

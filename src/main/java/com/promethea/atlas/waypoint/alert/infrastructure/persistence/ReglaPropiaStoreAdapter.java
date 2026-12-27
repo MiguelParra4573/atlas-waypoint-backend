@@ -41,6 +41,16 @@ public class ReglaPropiaStoreAdapter implements ReglaPropiaStore {
     }
 
     @Override
+    public Mono<UUID> geocercaDe(UUID id) {
+        return db.sql(
+                        "SELECT geofence_id FROM alert_rule_config WHERE id = :id AND NOT"
+                                + " de_fabrica AND geofence_id IS NOT NULL")
+                .bind("id", id)
+                .map(fila -> Objects.requireNonNull(fila.get("geofence_id", UUID.class)))
+                .one();
+    }
+
+    @Override
     @Transactional
     public Mono<Void> crear(ReglaDeAlerta regla) {
         return conValores(

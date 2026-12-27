@@ -626,6 +626,55 @@ class ReglaPropiaControllerTests {
     }
 
     @Test
+    void conLaGeocercaDesactivadaLaReglaSePuedeApagarYRenombrarPeroNoEncender() {
+        UUID zona = geocerca(true);
+        UUID id =
+                UUID.fromString(
+                        Objects.requireNonNull(
+                                        crear(condicion("ZONE_ENTRY", zona, null, "CAR"))
+                                                .expectBody(Map.class)
+                                                .returnResult()
+                                                .getResponseBody())
+                                .get("id")
+                                .toString());
+        db.sql("UPDATE geofence SET active = false").then().block();
+        // Desaparecer no puede: la clave foránea impide borrar una geocerca con regla.
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> db.sql("DELETE FROM geofence").then().block())
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+        var apagada = new HashMap<>(condicion("ZONE_ENTRY", zona, null, "CAR"));
+        apagada.put("enabled", false);
+        apagada.put("name", "Puerto cerrado");
+        editar(id, apagada)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.name")
+                .isEqualTo("Puerto cerrado")
+                .jsonPath("$.enabled")
+                .isEqualTo(false);
+
+        editar(id, condicion("ZONE_ENTRY", zona, null, "CAR"))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("geofenceId");
+        var otraApagada = new HashMap<>(apagada);
+        otraApagada.put("geofenceId", geocerca(false));
+        editar(id, otraApagada)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("geofenceId");
+        var nueva = new HashMap<>(condicion("ZONE_ENTRY", zona, null, "CAR"));
+        nueva.put("enabled", false);
+        esperar422(nueva, "geofenceId");
+    }
+
+    @Test
     void lasCondicionesSinReglaDeFabricaNoSeEditanPorTipo() {
         for (String tipo : List.of("ZONE_ENTRY", "OFF_HOURS")) {
             client.put()
