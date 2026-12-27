@@ -1,6 +1,6 @@
 """Genera las rutas del simulador y las geocercas desde OpenStreetMap.
 
-    python -I generar.py quito.osm.pbf [zonas|rutas ...]
+    python -I generar.py quito.osm.pbf [zonas|rutas|sql ...]
 
 Sin mas argumentos lo genera todo. Lee el recorte que deja recortar.py y no usa la red.
 """
@@ -15,6 +15,7 @@ sys.path.insert(0, str(AQUI))  # -I no agrega la carpeta del script
 import geometria as geo  # noqa: E402
 from definiciones import PUNTOS, RUTAS, ZONAS  # noqa: E402
 
+SQL = AQUI.parent / "scripts" / "datos-mapa-quito.sql"
 FUENTE = "© colaboradores de OpenStreetMap, ODbL 1.0; extracto de Geofabrik del 2026-12-26"
 TOLERANCIA_RUTA_M = 3
 MARGEN_DE_ZONA_M = 60
@@ -204,15 +205,53 @@ def escribir_json(nombre, datos):
     (AQUI / nombre).write_text(texto, encoding="utf-8", newline="\n")
 
 
+def literal(texto):
+    """Un literal de SQL: con standard_conforming_strings solo la comilla necesita escape."""
+    return "'" + texto.replace("'", "''") + "'"
+
+
+def texto_sql():
+    rutas = [
+        f"({literal(r['name'])}, {literal(json.dumps(r['points'], separators=(',', ':')))})"
+        for r in leer("rutas.json")["routes"]
+    ]
+    zonas = [
+        "({}, {}, {})".format(
+            literal(z["name"]),
+            "NULL" if z["speedLimitKmh"] is None else int(z["speedLimitKmh"]),
+            literal(json.dumps(z["polygon"], separators=(",", ":"))),
+        )
+        for z in leer("zonas.json")["zones"]
+    ]
+    return f"""-- GENERADO por deploy/datos-mapa/generar.py: no se edita a mano.
+-- {FUENTE}.
+-- Deja las rutas y las zonas en dos tablas temporales de la sesion. Lo incluyen semilla-quito.sql
+-- y actualizar-mapa-quito.sql, que tienen que estar en esta misma carpeta.
+
+DROP TABLE IF EXISTS pg_temp.mapa_ruta, pg_temp.mapa_zona;
+CREATE TEMP TABLE mapa_ruta (name varchar(100) PRIMARY KEY, points jsonb NOT NULL);
+CREATE TEMP TABLE mapa_zona (name varchar(100) PRIMARY KEY, speed_limit_kmh int, polygon text NOT NULL);
+
+INSERT INTO mapa_ruta (name, points) VALUES
+{(","+chr(10)).join(rutas)};
+
+INSERT INTO mapa_zona (name, speed_limit_kmh, polygon) VALUES
+{(","+chr(10)).join(zonas)};
+"""
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     sys.stdout.reconfigure(encoding="utf-8")
-    archivo, partes = sys.argv[1], sys.argv[2:] or ["zonas", "rutas"]
+    archivo, partes = sys.argv[1], sys.argv[2:] or ["zonas", "rutas", "sql"]
     if "zonas" in partes:
         generar_zonas(archivo)
     if "rutas" in partes:
         generar_rutas(archivo)
+    if "sql" in partes:
+        SQL.write_text(texto_sql(), encoding="utf-8", newline="\n")
+        print(f"  {SQL.name}: {SQL.stat().st_size} bytes")
 
 
 if __name__ == "__main__":
