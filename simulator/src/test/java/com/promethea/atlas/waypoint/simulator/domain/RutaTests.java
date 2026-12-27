@@ -24,6 +24,12 @@ class RutaTests {
     }
 
     @Test
+    void esCerradaSiTerminaDondeEmpieza() {
+        assertThat(new Ruta("circuito", List.of(A, B, A)).esCerrada()).isTrue();
+        assertThat(new Ruta("abierta", List.of(A, B)).esCerrada()).isFalse();
+    }
+
+    @Test
     void laRutaNoCambiaDesdeAfuera() {
         List<PuntoDeRuta> puntos = new ArrayList<>(List.of(A, B));
         Ruta ruta = new Ruta("norte", puntos);
