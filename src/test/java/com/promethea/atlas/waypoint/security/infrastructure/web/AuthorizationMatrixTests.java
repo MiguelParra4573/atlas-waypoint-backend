@@ -164,6 +164,7 @@ class AuthorizationMatrixTests {
                 new Regla(GET, "/fleet/stream", VER_OPERACION),
                 new Regla(GET, "/fleet/pico-y-placa", VER_OPERACION),
                 new Regla(GET, "/alerts", VER_OPERACION),
+                new Regla(GET, "/alerts/inbox", VER_OPERACION),
                 new Regla(POST, "/distribution-centers", GESTIONAR_ENTREGAS),
                 new Regla(GET, "/distribution-centers", VER_OPERACION),
                 new Regla(PUT, "/distribution-centers/{id}", GESTIONAR_ENTREGAS),
@@ -184,7 +185,8 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/alert-rules/custom", GESTIONAR_ALERTAS),
                 new Regla(PUT, "/alert-rules/custom/{id}", GESTIONAR_ALERTAS),
                 new Regla(DELETE, "/alert-rules/custom/{id}", GESTIONAR_ALERTAS),
-                new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS));
+                new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS),
+                new Regla(POST, "/alerts/acknowledge", RECONOCER_ALERTAS));
     }
 
     @ParameterizedTest(name = "{0}")

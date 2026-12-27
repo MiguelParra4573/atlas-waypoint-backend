@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.PageParams;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.UUID;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -27,16 +28,23 @@ public interface AlertStore {
     Mono<Void> refrescar(UUID id, OffsetDateTime momento);
 
     /**
-     * Como {@link #refrescar}, y sube la medida del motivo si {@code medida} es mayor; nunca la
-     * baja ni se la pone a una alerta que no la tenía.
+     * Como {@link #refrescar}, y sube la medida del motivo si {@code medida} es mayor y se tomó
+     * frente al mismo {@code limite}; nunca la baja ni se la pone a una alerta que no la tenía.
      */
-    Mono<Void> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida);
+    Mono<Void> refrescarSubiendoMedida(
+            UUID id, OffsetDateTime momento, double medida, double limite);
 
     /**
      * Pasa a {@code RESOLVED} todas las abiertas del vehículo en un solo UPDATE, sin pisar un
      * reconocimiento simultáneo, y devuelve las que cambió.
      */
     Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento);
+
+    /**
+     * Pasa a {@code RESOLVED} en un solo UPDATE, sin pisar un reconocimiento simultáneo, y la
+     * devuelve; vacío si no existe o ya estaba resuelta.
+     */
+    Mono<Alert> resolverSiAbierta(UUID id, OffsetDateTime momento);
 
     /**
      * La alerta guardada, con id y fechas. Si es nueva y ya hay una abierta del mismo vehículo,
@@ -52,6 +60,12 @@ public interface AlertStore {
      * si no estaba {@code ACTIVE} o no existe. Lo decide la base en un solo UPDATE.
      */
     Mono<Boolean> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento);
+
+    /**
+     * Reconoce en un solo UPDATE las que sigan {@code ACTIVE} y devuelve las que cambió; las demás
+     * quedan como estaban.
+     */
+    Flux<Alert> reconocerActivas(Collection<UUID> ids, UUID usuario, OffsetDateTime momento);
 
     /** Las no resueltas, por {@code triggered_at} descendente, una página. */
     Flux<Alert> abiertas(PageParams pagina);

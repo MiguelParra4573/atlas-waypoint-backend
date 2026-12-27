@@ -66,7 +66,10 @@ class DeteccionDeAlertasTests {
         when(vehiculos.vehiculo(any(), any())).thenReturn(Mono.just(vehiculo(true)));
         when(vehiculos.bloquearOperativo(any())).thenReturn(Mono.just(true));
         when(alertas.refrescar(any(), any())).thenReturn(Mono.empty());
-        when(alertas.refrescarSubiendoMedida(any(), any(), anyDouble())).thenReturn(Mono.empty());
+        when(alertas.refrescarSubiendoMedida(any(), any(), anyDouble(), anyDouble()))
+                .thenReturn(Mono.empty());
+        when(alertas.resolverSiAbierta(any(), any()))
+                .thenAnswer(inv -> Mono.just(abierta(vehicleId).resuelta(inv.getArgument(1))));
     }
 
     private VehiculoVigilado vehiculo(boolean operativo) {
@@ -280,9 +283,7 @@ class DeteccionDeAlertasTests {
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
 
-        var captor = ArgumentCaptor.forClass(Alert.class);
-        verify(alertas).guardar(captor.capture());
-        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
+        verify(alertas).resolverSiAbierta(any(), any());
     }
 
     @Test
@@ -336,12 +337,11 @@ class DeteccionDeAlertasTests {
 
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
+        verify(alertas)
+                .resolverSiAbierta(existente.id(), OffsetDateTime.parse("2026-12-15T10:05:00Z"));
         var captor = ArgumentCaptor.forClass(Alert.class);
-        verify(alertas).guardar(captor.capture());
+        verify(notificador).cambio(captor.capture());
         assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
-        assertThat(captor.getValue().resolvedAt())
-                .isEqualTo(OffsetDateTime.parse("2026-12-15T10:05:00Z"));
-        verify(notificador).cambio(captor.getValue());
     }
 
     @Test
@@ -406,7 +406,8 @@ class DeteccionDeAlertasTests {
 
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
-        verify(alertas).refrescarSubiendoMedida(existente.id(), OffsetDateTime.now(RELOJ), 130d);
+        verify(alertas)
+                .refrescarSubiendoMedida(existente.id(), OffsetDateTime.now(RELOJ), 130d, 80d);
         verifyNoInteractions(notificador);
     }
 

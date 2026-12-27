@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.telemetry.application.AlertaDelVehiculo;
+import com.promethea.atlas.waypoint.telemetry.application.EstadosDeAlerta;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +66,8 @@ class AlertasPorVehiculoAdapterTests {
         alerta(mio, "LONG_STOP", "ACKNOWLEDGED", 3);
         alerta(otro, "SPEEDING", "ACTIVE", 2);
 
-        List<AlertaDelVehiculo> lista = adaptador.delVehiculo(mio).collectList().block();
+        List<AlertaDelVehiculo> lista =
+                adaptador.delVehiculo(mio, EstadosDeAlerta.TODAS).collectList().block();
 
         assertThat(lista)
                 .extracting(AlertaDelVehiculo::status)
@@ -74,7 +76,8 @@ class AlertasPorVehiculoAdapterTests {
 
     @Test
     void sinAlertasDaVacio() {
-        StepVerifier.create(adaptador.delVehiculo(vehiculo("ALE003"))).verifyComplete();
+        StepVerifier.create(adaptador.delVehiculo(vehiculo("ALE003"), EstadosDeAlerta.TODAS))
+                .verifyComplete();
     }
 
     @Test
@@ -90,7 +93,8 @@ class AlertasPorVehiculoAdapterTests {
                 .rowsUpdated()
                 .block();
 
-        List<AlertaDelVehiculo> lista = adaptador.delVehiculo(mio).collectList().block();
+        List<AlertaDelVehiculo> lista =
+                adaptador.delVehiculo(mio, EstadosDeAlerta.TODAS).collectList().block();
 
         assertThat(lista)
                 .extracting(AlertaDelVehiculo::motivo)

@@ -3,7 +3,6 @@ package com.promethea.atlas.waypoint.alert.application;
 import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertNotActiveException;
 import com.promethea.atlas.waypoint.alert.domain.AlertNotFoundException;
-import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
@@ -11,7 +10,10 @@ import com.promethea.atlas.waypoint.common.observabilidad.NombresDeMetricas;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -72,21 +74,17 @@ public class AlertService {
 
     /**
      * Pasa la alerta a RESOLVED y registra el evento. Si ya estaba resuelta, la devuelve sin
-     * cambios ni evento: así dos cierres seguidos no duplican el aviso.
+     * cambios ni evento: así dos cierres, aun simultáneos, no duplican el aviso.
      *
      * @throws AlertNotFoundException si no existe
      */
     @Transactional
     public Mono<Alert> resolver(UUID id) {
-        return alertas.buscar(id)
-                .switchIfEmpty(Mono.error(() -> new AlertNotFoundException(id)))
-                .flatMap(
-                        alerta ->
-                                alerta.status() == AlertStatus.RESOLVED
-                                        ? Mono.just(alerta)
-                                        : alertas.guardar(
-                                                        alerta.resuelta(OffsetDateTime.now(reloj)))
-                                                .flatMap(this::avisar));
+        return cerrar(id).switchIfEmpty(Mono.defer(() -> existente(id)));
+    }
+
+    private Mono<Alert> existente(UUID id) {
+        return alertas.buscar(id).switchIfEmpty(Mono.error(() -> new AlertNotFoundException(id)));
     }
 
     private Mono<Alert> avisar(Alert alerta) {
@@ -119,6 +117,23 @@ public class AlertService {
                                                                                 alerta.status()))));
     }
 
+    /**
+     * Reconoce en una sola transacción las que sigan activas, con un evento por cada una. De dos
+     * usuarios a la vez, cada alerta la gana uno y el otro la recibe como omitida.
+     */
+    @Transactional
+    public Mono<ReconocimientoMultiple> reconocerVarias(List<UUID> ids, UUID usuario) {
+        List<UUID> pedidas = ids.stream().distinct().toList();
+        // Primero se leen todas: el aviso usa la misma conexión que el UPDATE que las devuelve.
+        return alertas.reconocerActivas(pedidas, usuario, OffsetDateTime.now(reloj))
+                .collectList()
+                .flatMapMany(Flux::fromIterable)
+                .concatMap(this::avisar)
+                .map(alerta -> Objects.requireNonNull(alerta.id()))
+                .collect(Collectors.toSet())
+                .map(cambiadas -> ReconocimientoMultiple.de(pedidas, cambiadas));
+    }
+
     public Mono<PagedResult<Alert>> abiertas(PageParams pagina) {
         return Mono.zip(
                 alertas.abiertas(pagina).collectList(),
@@ -137,7 +152,9 @@ public class AlertService {
      */
     @Transactional
     public Mono<Void> resolverAbierta(UUID vehicleId, AlertType type) {
-        return alertas.buscarAbierta(vehicleId, type).flatMap(this::cerrar).then();
+        return alertas.buscarAbierta(vehicleId, type)
+                .flatMap(abierta -> cerrar(Objects.requireNonNull(abierta.id())))
+                .then();
     }
 
     /**
@@ -147,7 +164,9 @@ public class AlertService {
      */
     @Transactional
     public Mono<Void> resolverPorEntrega(UUID deliveryId) {
-        return alertas.abiertasDeEntrega(deliveryId).concatMap(this::cerrar).then();
+        return alertas.abiertasDeEntrega(deliveryId)
+                .concatMap(abierta -> cerrar(Objects.requireNonNull(abierta.id())))
+                .then();
     }
 
     /**
@@ -164,7 +183,8 @@ public class AlertService {
                 .then();
     }
 
-    private Mono<Alert> cerrar(Alert abierta) {
-        return alertas.guardar(abierta.resuelta(OffsetDateTime.now(reloj))).flatMap(this::avisar);
+    /** Vacío, sin evento, si otro la cerró antes. */
+    private Mono<Alert> cerrar(UUID id) {
+        return alertas.resolverSiAbierta(id, OffsetDateTime.now(reloj)).flatMap(this::avisar);
     }
 }

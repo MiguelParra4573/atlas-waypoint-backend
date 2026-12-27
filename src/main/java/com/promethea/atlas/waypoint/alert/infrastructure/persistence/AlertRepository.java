@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
 import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.UUID;
 import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
@@ -39,25 +40,47 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
     @Query("UPDATE alert SET last_seen_at = :momento WHERE id = :id AND status <> 'RESOLVED'")
     Mono<Integer> refrescar(UUID id, OffsetDateTime momento);
 
-    /** En un solo UPDATE: la medida solo sube, y una alerta sin medida sigue sin ella. */
+    /**
+     * En un solo UPDATE: la medida solo sube, y solo frente al mismo límite; una alerta sin medida
+     * sigue sin ella.
+     */
     @Modifying
     @Query(
             """
             UPDATE alert SET last_seen_at = :momento,
-                measured_value = CASE WHEN measured_value < :medida THEN :medida
+                measured_value = CASE
+                    WHEN measured_value < :medida AND threshold_value = :limite THEN :medida
                     ELSE measured_value END
             WHERE id = :id AND status <> 'RESOLVED'
             """)
-    Mono<Integer> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida);
+    Mono<Integer> refrescarSubiendoMedida(
+            UUID id, OffsetDateTime momento, double medida, double limite);
 
-    /** Toca solo el estado y las fechas: un reconocimiento simultáneo se conserva. */
+    /**
+     * Toca solo el estado y las fechas: un reconocimiento simultáneo se conserva. Bloquea en orden
+     * de id, igual que {@link #reconocerActivas}, para que no se esperen mutuamente (deadlock).
+     */
+    @Query(
+            """
+            WITH elegidas AS (
+                SELECT id FROM alert WHERE vehicle_id = :vehicleId AND status <> 'RESOLVED'
+                ORDER BY id FOR UPDATE
+            )
+            UPDATE alert SET status = 'RESOLVED', resolved_at = :momento, last_seen_at = :momento
+            FROM elegidas
+            WHERE alert.id = elegidas.id
+            RETURNING alert.*
+            """)
+    Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento);
+
+    /** Como {@link #resolverDeVehiculo}, para una sola alerta. */
     @Query(
             """
             UPDATE alert SET status = 'RESOLVED', resolved_at = :momento, last_seen_at = :momento
-            WHERE vehicle_id = :vehicleId AND status <> 'RESOLVED'
+            WHERE id = :id AND status <> 'RESOLVED'
             RETURNING *
             """)
-    Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento);
+    Mono<Alert> resolverSiAbierta(UUID id, OffsetDateTime momento);
 
     @Query(
             "SELECT * FROM alert WHERE status <> 'RESOLVED' ORDER BY triggered_at DESC LIMIT :size"
@@ -83,6 +106,24 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
             WHERE id = :id AND status = 'ACTIVE'
             """)
     Mono<Integer> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento);
+
+    /**
+     * Como {@link #reconocerSiActiva}, para varias. Se bloquean en orden de id para que dos lotes
+     * que se solapan no se esperen mutuamente (deadlock).
+     */
+    @Query(
+            """
+            WITH elegidas AS (
+                SELECT id FROM alert WHERE id IN (:ids) AND status = 'ACTIVE'
+                ORDER BY id FOR UPDATE
+            )
+            UPDATE alert SET status = 'ACKNOWLEDGED', acknowledged_by = :usuario,
+                acknowledged_at = :momento
+            FROM elegidas
+            WHERE alert.id = elegidas.id
+            RETURNING alert.*
+            """)
+    Flux<Alert> reconocerActivas(Collection<UUID> ids, UUID usuario, OffsetDateTime momento);
 
     @Query("SELECT count(*) FROM alert WHERE status <> 'RESOLVED'")
     Mono<Long> contarAbiertas();

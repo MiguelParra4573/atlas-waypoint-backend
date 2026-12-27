@@ -38,7 +38,8 @@ class DetalleDeVehiculoServiceTests {
     private final ConsultaDePosiciones posiciones = mock(ConsultaDePosiciones.class);
     private final AlertasPorVehiculo alertas = mock(AlertasPorVehiculo.class);
     private final FichaDeVehiculo ficha =
-            new FichaDeVehiculo(id, "ABC123", "VAN", new BigDecimal("1000"), "IDLE", null, null);
+            new FichaDeVehiculo(
+                    id, "ABC123", "VAN", "Furgoneta", new BigDecimal("1000"), "IDLE", null, null);
     private DetalleDeVehiculoService service;
 
     @BeforeEach
@@ -91,7 +92,7 @@ class DetalleDeVehiculoServiceTests {
         StepVerifier.create(service.recorrido(id, null, null))
                 .expectError(VehiculoInexistenteException.class)
                 .verify();
-        StepVerifier.create(service.alertas(id))
+        StepVerifier.create(service.alertas(id, EstadosDeAlerta.TODAS))
                 .expectError(VehiculoInexistenteException.class)
                 .verify();
     }
@@ -146,9 +147,11 @@ class DetalleDeVehiculoServiceTests {
                         null,
                         null,
                         SIN_MOTIVO);
-        when(alertas.delVehiculo(id)).thenReturn(Flux.just(a, b));
+        when(alertas.delVehiculo(id, EstadosDeAlerta.TODAS)).thenReturn(Flux.just(a, b));
 
-        StepVerifier.create(service.alertas(id)).expectNext(a, b).verifyComplete();
+        StepVerifier.create(service.alertas(id, EstadosDeAlerta.TODAS))
+                .expectNext(a, b)
+                .verifyComplete();
     }
 
     @Test

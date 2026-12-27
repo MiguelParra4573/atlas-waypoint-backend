@@ -20,14 +20,19 @@ import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -197,6 +202,132 @@ class AlertControllerTests {
                 .expectBody()
                 .jsonPath("$.size")
                 .isEqualTo(200);
+    }
+
+    @Test
+    void reconocerVariasInformaLasReconocidasYLasOmitidas() {
+        Alert otra = guardar(AlertType.LONG_STOP);
+        Alert yaReconocida = guardar(AlertType.NO_SIGNAL);
+        UUID primero = usuario("primero@flota.test");
+        alertas.save(yaReconocida.reconocida(primero, OffsetDateTime.now(ZoneOffset.UTC))).block();
+        Alert resuelta = guardar(AlertType.GEOFENCE_EXIT);
+        alertas.save(resuelta.resuelta(OffsetDateTime.now(ZoneOffset.UTC))).block();
+        UUID inexistente = UUID.randomUUID();
+
+        reconocerVarias(
+                        alerta.id(),
+                        yaReconocida.id(),
+                        otra.id(),
+                        resuelta.id(),
+                        alerta.id(),
+                        inexistente)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.acknowledged.length()")
+                .isEqualTo(2)
+                .jsonPath("$.acknowledged[0]")
+                .isEqualTo(alerta.id().toString())
+                .jsonPath("$.acknowledged[1]")
+                .isEqualTo(otra.id().toString())
+                .jsonPath("$.skipped.length()")
+                .isEqualTo(3)
+                .jsonPath("$.skipped[0]")
+                .isEqualTo(yaReconocida.id().toString())
+                .jsonPath("$.skipped[1]")
+                .isEqualTo(resuelta.id().toString())
+                .jsonPath("$.skipped[2]")
+                .isEqualTo(inexistente.toString());
+
+        assertThat(alertas.findById(alerta.id()).block().acknowledgedBy()).isEqualTo(despachador);
+        assertThat(alertas.findById(yaReconocida.id()).block().acknowledgedBy()).isEqualTo(primero);
+        assertThat(
+                        db.sql(
+                                        "SELECT aggregate_id FROM outbox"
+                                                + " WHERE event_type = 'ALERT_ACKNOWLEDGED'")
+                                .map(fila -> fila.get(0, UUID.class))
+                                .all()
+                                .collectList()
+                                .block())
+                .containsExactlyInAnyOrder(alerta.id(), otra.id());
+    }
+
+    @Test
+    void reconocerVariasAdmiteHasta200() {
+        reconocerVarias(Stream.generate(UUID::randomUUID).limit(200).toArray(UUID[]::new))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.skipped.length()")
+                .isEqualTo(200);
+    }
+
+    @Test
+    void reconocerVariasRechazaListasInvalidas() {
+        List<UUID> demasiadas = Stream.generate(UUID::randomUUID).limit(201).toList();
+        String conNulo = "{\"ids\":[\"" + alerta.id() + "\",null]}";
+
+        for (Object cuerpo :
+                new Object[] {
+                    Map.of("ids", demasiadas), Map.of("ids", List.of()), Map.of(), conNulo
+                }) {
+            client.post()
+                    .uri("/alerts/acknowledge")
+                    .headers(c -> c.setBearerAuth(tokenDe(despachador)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(cuerpo)
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody()
+                    .jsonPath("$.detail")
+                    .isEqualTo("Revisa los datos ingresados.")
+                    .jsonPath("$.errors[0].message")
+                    .isNotEmpty();
+        }
+        assertThat(alertas.findById(alerta.id()).block().status()).isEqualTo(AlertStatus.ACTIVE);
+    }
+
+    @Test
+    void reconocerVariasExigeSesionYPermiso() {
+        Map<String, List<UUID>> cuerpo = Map.of("ids", List.of(alerta.id()));
+
+        sinToken()
+                .post()
+                .uri("/alerts/acknowledge")
+                .bodyValue(cuerpo)
+                .exchange()
+                .expectStatus()
+                .isUnauthorized();
+        client.post()
+                .uri("/alerts/acknowledge")
+                .headers(c -> c.setBearerAuth(tokens.con(EnumSet.of(VER_OPERACION))))
+                .bodyValue(cuerpo)
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+
+        assertThat(alertas.findById(alerta.id()).block().status()).isEqualTo(AlertStatus.ACTIVE);
+    }
+
+    /** El cliente inyectado manda por defecto un token con todos los permisos. */
+    private WebTestClient sinToken() {
+        return client.mutate()
+                .defaultHeaders(cabeceras -> cabeceras.remove(HttpHeaders.AUTHORIZATION))
+                .build();
+    }
+
+    private WebTestClient.ResponseSpec reconocerVarias(UUID... ids) {
+        return client.post()
+                .uri("/alerts/acknowledge")
+                .headers(c -> c.setBearerAuth(tokenDe(despachador)))
+                .bodyValue(Map.of("ids", List.of(ids)))
+                .exchange();
+    }
+
+    private Alert guardar(AlertType tipo) {
+        return Objects.requireNonNull(
+                alertas.save(Alert.nueva(vehiculo.id(), tipo, AlertSeverity.LOW)).block());
     }
 
     private String tokenDe(UUID usuario) {

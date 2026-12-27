@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.PageParams;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -39,13 +40,19 @@ public class AlertStoreAdapter implements AlertStore {
     }
 
     @Override
-    public Mono<Void> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida) {
-        return repositorio.refrescarSubiendoMedida(id, momento, medida).then();
+    public Mono<Void> refrescarSubiendoMedida(
+            UUID id, OffsetDateTime momento, double medida, double limite) {
+        return repositorio.refrescarSubiendoMedida(id, momento, medida, limite).then();
     }
 
     @Override
     public Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento) {
         return repositorio.resolverDeVehiculo(vehicleId, momento);
+    }
+
+    @Override
+    public Mono<Alert> resolverSiAbierta(UUID id, OffsetDateTime momento) {
+        return repositorio.resolverSiAbierta(id, momento);
     }
 
     @Override
@@ -61,6 +68,12 @@ public class AlertStoreAdapter implements AlertStore {
     @Override
     public Mono<Boolean> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento) {
         return repositorio.reconocerSiActiva(id, usuario, momento).map(filas -> filas == 1);
+    }
+
+    @Override
+    public Flux<Alert> reconocerActivas(
+            Collection<UUID> ids, UUID usuario, OffsetDateTime momento) {
+        return repositorio.reconocerActivas(ids, usuario, momento);
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.common.auditoria;
 
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_FLOTA;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_USUARIOS;
+import static com.promethea.atlas.waypoint.security.domain.Permission.RECONOCER_ALERTAS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
@@ -9,6 +10,7 @@ import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.TokensDePrueba;
 import java.time.Duration;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -123,6 +125,25 @@ class AuditoriaIntegracionTests {
                         .one()
                         .block();
         assertThat(creador).isEqualTo(admin);
+    }
+
+    @Test
+    void reconocerAlertasQuedaRegistradoConElActor() {
+        client.post()
+                .uri("/alerts/acknowledge")
+                .headers(
+                        c ->
+                                c.setBearerAuth(
+                                        tokens.deUsuario(admin, EnumSet.of(RECONOCER_ALERTAS))))
+                .bodyValue(Map.of("ids", List.of(UUID.randomUUID())))
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        esperarFilas(
+                "action = 'RECONOCER' AND entity_type = 'alerts' AND actor_email ="
+                        + " 'admin@flota.test'",
+                1);
     }
 
     @Test

@@ -33,7 +33,9 @@ class AccionAuditadaTests {
         "DELETE,/holidays/" + ID + ",BAJA",
         "POST,/alert-rules/custom,CREAR",
         "PUT,/alert-rules/custom/" + ID + ",EDITAR",
-        "DELETE,/alert-rules/custom/" + ID + ",BAJA"
+        "DELETE,/alert-rules/custom/" + ID + ",BAJA",
+        "POST,/alerts/" + ID + "/acknowledge,RECONOCER",
+        "POST,/alerts/acknowledge,RECONOCER"
     })
     void derivaLaAccion(String metodo, String ruta, String esperada) {
         assertThat(AccionAuditada.derivar(metodo, ruta))
@@ -47,6 +49,15 @@ class AccionAuditadaTests {
 
         assertThat(a.entityType()).isEqualTo("vehicles");
         assertThat(a.entityId()).isEqualTo(UUID.fromString(ID));
+        assertThat(a.referencia()).isNull();
+    }
+
+    @Test
+    void elReconocimientoPorLoteNoApuntaAUnaSolaEntidad() {
+        AccionAuditada a = AccionAuditada.derivar("POST", "/alerts/acknowledge").orElseThrow();
+
+        assertThat(a.entityType()).isEqualTo("alerts");
+        assertThat(a.entityId()).isNull();
         assertThat(a.referencia()).isNull();
     }
 
@@ -73,7 +84,6 @@ class AccionAuditadaTests {
         "POST,/auth/login",
         "POST,/auth/password",
         "POST,/ingest/positions",
-        "POST,/alerts/" + ID + "/acknowledge",
         "GET,/audit"
     })
     void noAuditaLoQueNoEsAdministracion(String metodo, String ruta) {
