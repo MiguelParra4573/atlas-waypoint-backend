@@ -98,6 +98,7 @@ public class SecurityConfig {
                 .pathMatchers(
                         HttpMethod.GET,
                         "/alerts",
+                        "/alerts/inbox",
                         "/vehicles/{id}/driver",
                         "/vehicles/{id}/deliveries",
                         "/vehicles/{id}/detail",
