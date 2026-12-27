@@ -128,19 +128,48 @@ class CicloDeAlertaConcurrenteTests {
         assertThat(eventos("ALERT_ACKNOWLEDGED")).isEqualTo(3);
     }
 
+    @Test
+    void unLoteYUnaBajaALaVezNoSeBloqueanMutuamente() {
+        limpiador.limpiar();
+        vehiculo = vehiculos.save(VehicleRows.nueva("CNC002", "VAN", 1000)).block();
+        // La del id mayor va primero en la tabla y en el índice: sin ordenar, la baja la tomaría
+        // antes que la del id menor.
+        UUID mayor = insertar("ffffffff-0000-4000-8000-000000000000", "GEOFENCE_EXIT");
+        UUID menor = insertar("00000000-0000-4000-8000-000000000000", "SPEEDING");
+        UUID usuario = usuario("operador@flota.test");
+
+        Throwable fallo =
+                cruzar(
+                        db.sql("SELECT id FROM alert WHERE id = :id FOR UPDATE")
+                                .bind("id", menor)
+                                .fetch()
+                                .one(),
+                        servicio.resolverPorBaja(vehiculo.id()),
+                        servicio.reconocerVarias(List.of(menor, mayor), usuario));
+
+        assertThat(fallo).isNull();
+        assertThat(eventos("ALERT_ACKNOWLEDGED")).isEqualTo(2);
+        assertThat(eventos("ALERT_RESOLVED")).isEqualTo(2);
+    }
+
+    private Throwable cruzar(Mono<?> primera, Mono<?> segunda) {
+        return cruzar(primera, segunda, Mono.empty());
+    }
+
     /**
      * Ejecuta {@code primera} dentro de una transacción abierta, lanza {@code segunda}, espera a
-     * que quede bloqueada y recién entonces confirma la primera. Devuelve el error de la segunda, o
-     * nulo si terminó bien.
+     * que quede bloqueada y recién entonces ejecuta {@code resto} y confirma la primera. Devuelve
+     * el error de la segunda, o nulo si terminó bien.
      */
-    private Throwable cruzar(Mono<?> primera, Mono<?> segunda) {
+    private Throwable cruzar(Mono<?> primera, Mono<?> segunda, Mono<?> resto) {
         Sinks.Empty<Void> escrita = Sinks.empty();
         Sinks.Empty<Void> confirmar = Sinks.empty();
         CompletableFuture<?> a =
                 transaccion
                         .transactional(
                                 primera.then(Mono.fromRunnable(escrita::tryEmitEmpty))
-                                        .then(confirmar.asMono()))
+                                        .then(confirmar.asMono())
+                                        .then(resto))
                         .toFuture();
         escrita.asMono().block(ESPERA);
 
@@ -167,6 +196,18 @@ class CicloDeAlertaConcurrenteTests {
     private Alert guardar(AlertType tipo) {
         return Objects.requireNonNull(
                 alertas.save(Alert.nueva(vehiculo.id(), tipo, AlertSeverity.HIGH)).block());
+    }
+
+    private UUID insertar(String id, String tipo) {
+        db.sql(
+                        "INSERT INTO alert (id, vehicle_id, type, severity, status)"
+                                + " VALUES (CAST(:id AS uuid), :vehiculo, :tipo, 'HIGH', 'ACTIVE')")
+                .bind("id", id)
+                .bind("vehiculo", vehiculo.id())
+                .bind("tipo", tipo)
+                .then()
+                .block();
+        return UUID.fromString(id);
     }
 
     private static UUID idDe(Alert alerta) {
