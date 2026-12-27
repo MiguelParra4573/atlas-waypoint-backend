@@ -27,7 +27,7 @@ import java.lang.annotation.Target;
 public @interface NombrePersona {
 
     String message() default
-            "Nombre: use solo letras, espacios, punto, guion o apóstrofo, con al menos una letra";
+            "Nombre: usa solo letras, espacios, punto, guion o apóstrofo, con al menos una letra";
 
     Class<?>[] groups() default {};
 
