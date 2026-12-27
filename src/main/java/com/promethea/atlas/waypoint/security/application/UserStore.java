@@ -40,6 +40,9 @@ public interface UserStore {
     /** Cuántos usuarios activos tienen un rol con ese permiso. */
     Mono<Long> contarActivosCon(Permission permiso);
 
+    /** Correo, nombre, teléfono, cargo, cédula y rol. Lo que llega nulo queda sin valor. */
+    Mono<Void> actualizarDatos(UUID id, DatosDeUsuario datos, String rol);
+
     Mono<Void> actualizarRol(UUID id, String rol);
 
     Mono<Void> actualizarEstado(UUID id, boolean activo);

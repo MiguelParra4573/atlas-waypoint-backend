@@ -223,7 +223,20 @@ class AuthServiceTests {
 
     private AppUser usuario(boolean activo) {
         return new AppUser(
-                id, "ana@flota.com", "Ana", "hash", "SUPERVISOR", activo, false, null, null);
+                id,
+                "ana@flota.com",
+                "Ana",
+                "hash",
+                "SUPERVISOR",
+                activo,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     /** Una fila de la familia de la prueba, vigente salvo que se diga cuándo se usó. */

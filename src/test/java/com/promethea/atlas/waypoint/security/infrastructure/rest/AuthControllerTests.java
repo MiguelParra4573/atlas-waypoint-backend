@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.security.application.PasswordHasher;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
+import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.infrastructure.persistence.AppUserRepository;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -40,6 +43,7 @@ class AuthControllerTests {
     @Autowired AppUserRepository usuarios;
     @Autowired PasswordHasher hasher;
     @Autowired DatabaseClient db;
+    @Autowired TokensDePrueba tokens;
 
     private UUID ana;
 
@@ -158,10 +162,14 @@ class AuthControllerTests {
     void unTokenViejoConservaSusPermisos() {
         EntityExchangeResult<AccessTokenResponse> sesion = login();
         String viejo = accessDe(sesion);
-        guardarAdmin("beto@flota.com", "hash");
+        UUID beto = guardarAdmin("beto@flota.com", "hash");
 
         client.put()
                 .uri("/users/{id}/role", ana)
+                .headers(
+                        h ->
+                                h.setBearerAuth(
+                                        tokens.deUsuario(beto, EnumSet.allOf(Permission.class))))
                 .bodyValue(Map.of("role", "SUPERVISOR"))
                 .exchange()
                 .expectStatus()

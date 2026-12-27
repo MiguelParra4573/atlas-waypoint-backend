@@ -33,7 +33,21 @@ class JwtTokenIssuerTests {
 
     private final UUID id = UUID.randomUUID();
     private final AppUser usuario =
-            new AppUser(id, "ana@flota.com", "Ana", "hash", "SUPERVISOR", true, false, null, null);
+            new AppUser(
+                    id,
+                    "ana@flota.com",
+                    "Ana",
+                    "hash",
+                    "SUPERVISOR",
+                    true,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
 
     @Test
     void elTokenLlevaUsuarioRolYPermisos() {

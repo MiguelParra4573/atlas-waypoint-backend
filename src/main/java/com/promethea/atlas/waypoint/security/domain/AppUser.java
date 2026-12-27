@@ -18,6 +18,11 @@ public record AppUser(
         String role,
         boolean active,
         boolean mustChangePassword,
+        @Nullable String phone,
+        @Nullable String jobTitle,
+        @Nullable String document,
+        @Nullable OffsetDateTime lastLoginAt,
+        @Nullable OffsetDateTime temporaryPasswordExpiresAt,
         @CreatedDate @Nullable OffsetDateTime createdAt,
         @LastModifiedDate @Nullable OffsetDateTime updatedAt) {
     public AppUser {
@@ -28,15 +33,56 @@ public record AppUser(
     }
 
     public static AppUser nuevo(String email, String fullName, String passwordHash, String role) {
-        return new AppUser(null, email, fullName, passwordHash, role, true, false, null, null);
+        return new AppUser(
+                null,
+                email,
+                fullName,
+                passwordHash,
+                role,
+                true,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     /** Alta hecha por un gestor con contraseña temporal: debe cambiarla al primer acceso. */
     public static AppUser nuevoConTemporal(
             String email, String fullName, String passwordHash, String role) {
-        return new AppUser(null, email, fullName, passwordHash, role, true, true, null, null);
+        return alta(email, fullName, null, null, null, passwordHash, role);
     }
 
+    /** Como {@link #nuevoConTemporal}, con los datos opcionales. */
+    public static AppUser alta(
+            String email,
+            String fullName,
+            @Nullable String phone,
+            @Nullable String jobTitle,
+            @Nullable String document,
+            String passwordHash,
+            String role) {
+        return new AppUser(
+                null,
+                email,
+                fullName,
+                passwordHash,
+                role,
+                true,
+                true,
+                phone,
+                jobTitle,
+                document,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    /** Sin el hash ni los datos personales, para que no terminen en un log. */
     @Override
     public String toString() {
         return "AppUser{"

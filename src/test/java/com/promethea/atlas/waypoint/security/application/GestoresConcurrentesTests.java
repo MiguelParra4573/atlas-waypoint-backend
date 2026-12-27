@@ -61,7 +61,7 @@ class GestoresConcurrentesTests {
             UUID otra = guardar("otra@flota.com", "ADMIN");
 
             unoGanaYElOtroSeRechaza(
-                    servicio.desactivar(una), servicio.cambiarRol(otra, "SUPERVISOR"));
+                    servicio.desactivar(una), servicio.cambiarRol(otra, una, "SUPERVISOR"));
         }
     }
 

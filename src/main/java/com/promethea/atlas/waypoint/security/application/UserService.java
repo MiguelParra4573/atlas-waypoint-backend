@@ -6,9 +6,9 @@ import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.DuplicateEmailException;
 import com.promethea.atlas.waypoint.security.domain.InvalidRoleException;
 import com.promethea.atlas.waypoint.security.domain.LastUserManagerException;
+import com.promethea.atlas.waypoint.security.domain.OwnRoleChangeException;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.domain.UserNotFoundException;
-import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,62 +35,92 @@ public class UserService {
         this.refreshTokens = refreshTokens;
     }
 
-    public Mono<UserWithTemporaryPassword> crear(String email, String fullName, String role) {
-        String correo = email.toLowerCase(Locale.ROOT);
+    public Mono<UserWithTemporaryPassword> crear(DatosDeUsuario datos, String role) {
         return validarRol(role)
                 .flatMap(
                         rol ->
-                                usuarios.existeEmail(correo)
+                                usuarios.existeEmail(datos.email())
                                         .flatMap(
-                                                existe -> {
-                                                    if (existe) {
-                                                        return Mono.error(
-                                                                () ->
-                                                                        new DuplicateEmailException(
-                                                                                correo));
-                                                    }
-                                                    String temporal = generador.generar();
-                                                    return hasher.hash(temporal)
-                                                            .flatMap(
-                                                                    hash ->
-                                                                            usuarios.insertar(
-                                                                                    AppUser
-                                                                                            .nuevoConTemporal(
-                                                                                                    correo,
-                                                                                                    fullName,
-                                                                                                    hash,
-                                                                                                    rol)))
-                                                            .map(
-                                                                    guardado ->
-                                                                            new UserWithTemporaryPassword(
-                                                                                    guardado,
-                                                                                    temporal));
-                                                }));
+                                                existe ->
+                                                        existe
+                                                                ? Mono.error(
+                                                                        () ->
+                                                                                new DuplicateEmailException(
+                                                                                        datos
+                                                                                                .email()))
+                                                                : darDeAlta(datos, rol)));
+    }
+
+    private Mono<UserWithTemporaryPassword> darDeAlta(DatosDeUsuario datos, String rol) {
+        String temporal = generador.generar();
+        return hasher.hash(temporal)
+                .flatMap(
+                        hash ->
+                                usuarios.insertar(
+                                        AppUser.alta(
+                                                datos.email(),
+                                                datos.fullName(),
+                                                datos.phone(),
+                                                datos.jobTitle(),
+                                                datos.document(),
+                                                hash,
+                                                rol)))
+                .map(guardado -> new UserWithTemporaryPassword(guardado, temporal));
+    }
+
+    public Mono<AppUser> obtener(UUID id) {
+        return releer(id);
+    }
+
+    /**
+     * Reemplaza los datos y el rol en una sola operación.
+     *
+     * @param actor quien lo pide, sacado de su token: no puede cambiar su propio rol
+     */
+    @Transactional
+    public Mono<AppUser> editar(UUID id, UUID actor, DatosDeUsuario datos, String role) {
+        return validarRol(role)
+                .flatMap(
+                        rol ->
+                                conCambioDeRol(id, actor, rol)
+                                        .flatMap(
+                                                usuario ->
+                                                        usuarios.actualizarDatos(id, datos, rol)
+                                                                .then(releer(id))));
     }
 
     @Transactional
-    public Mono<AppUser> cambiarRol(UUID id, String role) {
+    public Mono<AppUser> cambiarRol(UUID id, UUID actor, String role) {
         return validarRol(role)
                 .flatMap(
                         rol ->
-                                usuarios.bloquearGestionDeUsuarios()
-                                        .then(bloquear(id))
+                                conCambioDeRol(id, actor, rol)
                                         .flatMap(
-                                                usuario -> {
-                                                    if (usuario.role().equals(rol)) {
-                                                        return Mono.just(usuario);
-                                                    }
-                                                    return exigirQueQuedeUnGestor(
-                                                                    usuario, rol, usuario.active())
-                                                            .then(
-                                                                    Mono.defer(
-                                                                            () ->
-                                                                                    usuarios
-                                                                                            .actualizarRol(
-                                                                                                    id,
-                                                                                                    rol)))
-                                                            .then(releer(id));
-                                                }));
+                                                usuario ->
+                                                        usuario.role().equals(rol)
+                                                                ? Mono.just(usuario)
+                                                                : usuarios.actualizarRol(id, rol)
+                                                                        .then(releer(id))));
+    }
+
+    /**
+     * El usuario bloqueado y con las reglas de cambio de rol ya comprobadas: no es el propio y no
+     * deja al sistema sin gestores.
+     */
+    private Mono<AppUser> conCambioDeRol(UUID id, UUID actor, String rol) {
+        return usuarios.bloquearGestionDeUsuarios()
+                .then(bloquear(id))
+                .flatMap(
+                        usuario -> {
+                            if (usuario.role().equals(rol)) {
+                                return Mono.just(usuario);
+                            }
+                            if (id.equals(actor)) {
+                                return Mono.error(OwnRoleChangeException::new);
+                            }
+                            return exigirQueQuedeUnGestor(usuario, rol, usuario.active())
+                                    .thenReturn(usuario);
+                        });
     }
 
     @Transactional

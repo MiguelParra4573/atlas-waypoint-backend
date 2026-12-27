@@ -8,4 +8,10 @@ public record CreatedUserResponse(UserResponse user, @Nullable String temporaryP
         return new CreatedUserResponse(
                 UserResponse.desde(resultado.user()), resultado.temporaryPassword());
     }
+
+    /** Sin la contraseña temporal. */
+    @Override
+    public String toString() {
+        return "CreatedUserResponse[user=%s]".formatted(user);
+    }
 }

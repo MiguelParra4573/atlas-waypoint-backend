@@ -67,7 +67,7 @@ class UserServiceTests {
 
     @Test
     void crearGuardaElHashYDevuelveLaTemporal() {
-        StepVerifier.create(service.crear("Ana@Flota.com", "Ana", "ADMIN"))
+        StepVerifier.create(service.crear(datos("Ana@Flota.com"), "ADMIN"))
                 .assertNext(
                         resultado -> {
                             assertThat(resultado.user().passwordHash()).isEqualTo("hash-falso");
@@ -85,7 +85,7 @@ class UserServiceTests {
     void crearConCorreoRepetidoFallaSinCalcularElHash() {
         when(usuarios.existeEmail(any())).thenReturn(Mono.just(true));
 
-        StepVerifier.create(service.crear("ana@flota.com", "Ana", "ADMIN"))
+        StepVerifier.create(service.crear(datos("ana@flota.com"), "ADMIN"))
                 .expectError(DuplicateEmailException.class)
                 .verify();
 
@@ -95,7 +95,7 @@ class UserServiceTests {
 
     @Test
     void crearConRolInexistenteFallaSinGuardar() {
-        StepVerifier.create(service.crear("ana@flota.com", "Ana", "CHOFER"))
+        StepVerifier.create(service.crear(datos("ana@flota.com"), "CHOFER"))
                 .expectError(InvalidRoleException.class)
                 .verify();
 
@@ -106,7 +106,7 @@ class UserServiceTests {
     void cambiarRolDeUsuarioInexistenteFalla() {
         when(usuarios.buscarPorIdBloqueando(any())).thenReturn(Mono.empty());
 
-        StepVerifier.create(service.cambiarRol(id, "SUPERVISOR"))
+        StepVerifier.create(service.cambiarRol(id, UUID.randomUUID(), "SUPERVISOR"))
                 .expectError(UserNotFoundException.class)
                 .verify();
 
@@ -161,7 +161,7 @@ class UserServiceTests {
         when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(admin()));
         when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(1L));
 
-        StepVerifier.create(service.cambiarRol(id, "SUPERVISOR"))
+        StepVerifier.create(service.cambiarRol(id, UUID.randomUUID(), "SUPERVISOR"))
                 .expectError(LastUserManagerException.class)
                 .verify();
 
@@ -191,6 +191,10 @@ class UserServiceTests {
         verify(usuarios, never()).contarActivosCon(any());
     }
 
+    private static DatosDeUsuario datos(String correo) {
+        return new DatosDeUsuario(correo, "Ana", null, null, null);
+    }
+
     private static AppUser inactivo() {
         return new AppUser(
                 null,
@@ -200,6 +204,11 @@ class UserServiceTests {
                 "DESPACHADOR",
                 false,
                 false,
+                null,
+                null,
+                null,
+                null,
+                null,
                 null,
                 null);
     }

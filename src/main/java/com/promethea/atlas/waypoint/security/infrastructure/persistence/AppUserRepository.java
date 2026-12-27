@@ -28,6 +28,28 @@ public interface AppUserRepository extends ReactiveCrudRepository<AppUser, UUID>
     Mono<AppUser> findByIdBloqueando(UUID id);
 
     @Modifying
+    @Query(
+            """
+            UPDATE app_user
+            SET email = :email,
+                full_name = :fullName,
+                phone = :phone,
+                job_title = :jobTitle,
+                document = :document,
+                role = :rol,
+                updated_at = now()
+            WHERE id = :id
+            """)
+    Mono<Integer> actualizarDatos(
+            UUID id,
+            String email,
+            String fullName,
+            @Nullable String phone,
+            @Nullable String jobTitle,
+            @Nullable String document,
+            String rol);
+
+    @Modifying
     @Query("UPDATE app_user SET role = :rol, updated_at = now() WHERE id = :id")
     Mono<Integer> actualizarRol(UUID id, String rol);
 

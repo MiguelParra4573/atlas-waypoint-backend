@@ -1,9 +1,11 @@
 package com.promethea.atlas.waypoint.security.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.security.application.DatosDeUsuario;
 import com.promethea.atlas.waypoint.security.application.UserFilter;
 import com.promethea.atlas.waypoint.security.application.UserStore;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
+import com.promethea.atlas.waypoint.security.domain.DuplicateDocumentException;
 import com.promethea.atlas.waypoint.security.domain.DuplicateEmailException;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.util.UUID;
@@ -24,9 +26,34 @@ public class UserStoreAdapter implements UserStore {
     public Mono<AppUser> insertar(AppUser usuario) {
         return appUserRepository
                 .save(usuario)
-                .onErrorMap(
-                        DuplicateKeyException.class,
-                        e -> new DuplicateEmailException(usuario.email()));
+                .onErrorMap(DuplicateKeyException.class, e -> repetido(e, usuario.email()));
+    }
+
+    @Override
+    public Mono<Void> actualizarDatos(UUID id, DatosDeUsuario datos, String rol) {
+        return appUserRepository
+                .actualizarDatos(
+                        id,
+                        datos.email(),
+                        datos.fullName(),
+                        datos.phone(),
+                        datos.jobTitle(),
+                        datos.document(),
+                        rol)
+                .onErrorMap(DuplicateKeyException.class, e -> repetido(e, datos.email()))
+                .then();
+    }
+
+    /** Cada índice único tiene su mensaje; se distinguen por el nombre de la restricción. */
+    private static Throwable repetido(DuplicateKeyException error, String email) {
+        String causa = String.valueOf(error.getMostSpecificCause().getMessage());
+        if (causa.contains("uk_app_user_document")) {
+            return new DuplicateDocumentException();
+        }
+        if (causa.contains("uk_app_user_email")) {
+            return new DuplicateEmailException(email);
+        }
+        return error;
     }
 
     @Override
