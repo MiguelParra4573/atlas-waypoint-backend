@@ -91,7 +91,7 @@ class DetalleDeVehiculoServiceTests {
         StepVerifier.create(service.recorrido(id, null, null))
                 .expectError(VehiculoInexistenteException.class)
                 .verify();
-        StepVerifier.create(service.alertas(id))
+        StepVerifier.create(service.alertas(id, EstadosDeAlerta.TODAS))
                 .expectError(VehiculoInexistenteException.class)
                 .verify();
     }
@@ -146,9 +146,11 @@ class DetalleDeVehiculoServiceTests {
                         null,
                         null,
                         SIN_MOTIVO);
-        when(alertas.delVehiculo(id)).thenReturn(Flux.just(a, b));
+        when(alertas.delVehiculo(id, EstadosDeAlerta.TODAS)).thenReturn(Flux.just(a, b));
 
-        StepVerifier.create(service.alertas(id)).expectNext(a, b).verifyComplete();
+        StepVerifier.create(service.alertas(id, EstadosDeAlerta.TODAS))
+                .expectNext(a, b)
+                .verifyComplete();
     }
 
     @Test

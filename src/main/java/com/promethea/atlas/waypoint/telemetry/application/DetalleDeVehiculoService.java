@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
+import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.RangoDeRecorrido;
 import com.promethea.atlas.waypoint.telemetry.domain.SimplificadorDeRecorrido;
@@ -86,9 +88,22 @@ public class DetalleDeVehiculoService {
                                         .map(puntos -> reducir(rango, puntos)));
     }
 
-    /** Las alertas del vehículo, abiertas y cerradas. */
-    public Flux<AlertaDelVehiculo> alertas(UUID vehicleId) {
-        return existente(vehicleId).thenMany(alertas.delVehiculo(vehicleId));
+    /** Las alertas del vehículo en esos estados, todas. */
+    public Flux<AlertaDelVehiculo> alertas(UUID vehicleId, EstadosDeAlerta estados) {
+        return existente(vehicleId).thenMany(alertas.delVehiculo(vehicleId, estados));
+    }
+
+    /** Una página de las mismas alertas, con su total. */
+    public Mono<PagedResult<AlertaDelVehiculo>> alertas(
+            UUID vehicleId, EstadosDeAlerta estados, PageParams pagina) {
+        return existente(vehicleId)
+                .then(
+                        Mono.zip(
+                                alertas.delVehiculo(vehicleId, estados, pagina).collectList(),
+                                alertas.contar(vehicleId, estados),
+                                (lista, total) ->
+                                        new PagedResult<>(
+                                                lista, pagina.page(), pagina.size(), total)));
     }
 
     private Mono<FichaDeVehiculo> existente(UUID vehicleId) {

@@ -1,7 +1,9 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
+import com.promethea.atlas.waypoint.common.PageParams;
 import java.util.UUID;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
  * Puerto de salida: las alertas de un vehículo para el panel (etapa 6 de P12). Se lee con SQL y no
@@ -9,6 +11,11 @@ import reactor.core.publisher.Flux;
  */
 public interface AlertasPorVehiculo {
 
-    /** Abiertas y cerradas, de la más nueva a la más vieja por triggered_at. */
-    Flux<AlertaDelVehiculo> delVehiculo(UUID vehicleId);
+    /** De la más nueva a la más vieja por triggered_at. */
+    Flux<AlertaDelVehiculo> delVehiculo(UUID vehicleId, EstadosDeAlerta estados);
+
+    /** Una página, en el mismo orden. */
+    Flux<AlertaDelVehiculo> delVehiculo(UUID vehicleId, EstadosDeAlerta estados, PageParams pagina);
+
+    Mono<Long> contar(UUID vehicleId, EstadosDeAlerta estados);
 }

@@ -182,6 +182,101 @@ class VehicleDetailControllerTests {
         assertThat(cuerpos).hasSize(3).containsOnly(cuerpos.get(0));
     }
 
+    /** Cuatro alertas: tres abiertas (una reconocida) y una resuelta, de la A a la D. */
+    private List<String> historial() {
+        return List.of(
+                alerta("SPEEDING", "ACTIVE", 0),
+                alerta("LONG_STOP", "ACKNOWLEDGED", 1),
+                alerta("NO_SIGNAL", "RESOLVED", 2),
+                alerta("GEOFENCE_EXIT", "ACTIVE", 3));
+    }
+
+    private String alerta(String tipo, String estado, int minuto) {
+        return db.sql(
+                        "INSERT INTO alert (vehicle_id, type, severity, status, triggered_at)"
+                                + " VALUES (:v, :tipo, 'LOW', :estado, :momento) RETURNING id")
+                .bind("v", vehiculo)
+                .bind("tipo", tipo)
+                .bind("estado", estado)
+                .bind("momento", OffsetDateTime.parse("2026-12-15T10:00:00Z").plusMinutes(minuto))
+                .map(fila -> fila.get("id", UUID.class).toString())
+                .one()
+                .block();
+    }
+
+    private WebTestClient.BodyContentSpec alertas(String parametros) {
+        return get("/vehicles/" + vehiculo + "/alerts" + parametros, token)
+                .expectStatus()
+                .isOk()
+                .expectBody();
+    }
+
+    private void esperarIds(WebTestClient.BodyContentSpec cuerpo, String base, String... ids) {
+        cuerpo.jsonPath(base + ".length()").isEqualTo(ids.length);
+        for (int i = 0; i < ids.length; i++) {
+            cuerpo.jsonPath(base + "[" + i + "].id").isEqualTo(ids[i]);
+        }
+    }
+
+    @Test
+    void sinPageNiSizeElHistorialEsLaListaCompletaYStatusLaFiltra() {
+        List<String> ids = historial();
+        String a = ids.get(0);
+        String b = ids.get(1);
+        String c = ids.get(2);
+        String d = ids.get(3);
+
+        esperarIds(alertas(""), "$", d, c, b, a);
+        esperarIds(alertas("?status="), "$", d, c, b, a);
+        esperarIds(alertas("?status=OPEN"), "$", d, b, a);
+        esperarIds(alertas("?status=ACTIVE"), "$", d, a);
+        esperarIds(alertas("?status=ACKNOWLEDGED"), "$", b);
+        esperarIds(alertas("?status=RESOLVED"), "$", c);
+    }
+
+    @Test
+    void conPageOSizeElHistorialVienePaginado() {
+        List<String> ids = historial();
+        String a = ids.get(0);
+        String b = ids.get(1);
+        String c = ids.get(2);
+        String d = ids.get(3);
+
+        var primera = alertas("?size=3");
+        primera.jsonPath("$.page").isEqualTo(0);
+        primera.jsonPath("$.size").isEqualTo(3);
+        primera.jsonPath("$.total").isEqualTo(4);
+        esperarIds(primera, "$.items", d, c, b);
+        esperarIds(alertas("?page=1&size=3"), "$.items", a);
+
+        var soloPage = alertas("?page=0");
+        soloPage.jsonPath("$.size").isEqualTo(50);
+        esperarIds(soloPage, "$.items", d, c, b, a);
+
+        var abiertas = alertas("?page=1&size=2&status=OPEN");
+        abiertas.jsonPath("$.total").isEqualTo(3);
+        esperarIds(abiertas, "$.items", a);
+
+        var fuera = alertas("?page=7&size=2");
+        fuera.jsonPath("$.total").isEqualTo(4);
+        fuera.jsonPath("$.items").isEmpty();
+    }
+
+    @Test
+    void unStatusInvalidoDa422YElVehiculoInexistente404TambienPaginado() {
+        for (String parametros : List.of("?status=TODAS", "?status=open&page=0")) {
+            get("/vehicles/" + vehiculo + "/alerts" + parametros, token)
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody()
+                    .jsonPath("$.field")
+                    .isEqualTo("status")
+                    .jsonPath("$.detail")
+                    .isEqualTo("El filtro de estado no es válido.");
+        }
+        get("/vehicles/" + UUID.randomUUID() + "/alerts?page=0", token).expectStatus().isNotFound();
+    }
+
     @Test
     void sinSesionDa401() {
         WebTestClient anonimo =
