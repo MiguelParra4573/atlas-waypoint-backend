@@ -79,7 +79,7 @@ public class EstadoDeVentanasRedis implements EstadoDeVentanas {
         return switch (type) {
             case SPEEDING -> redis.delete(claveDeExceso(vehicleId)).then();
             case LONG_STOP -> redis.delete(claveDeParada(vehicleId)).then();
-            case GEOFENCE_EXIT, NO_SIGNAL, DELIVERY_DELAYED -> Mono.empty();
+            case GEOFENCE_EXIT, NO_SIGNAL, DELIVERY_DELAYED, PICO_Y_PLACA -> Mono.empty();
         };
     }
 }

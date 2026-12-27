@@ -26,6 +26,9 @@ public interface VehicleStore {
 
     Mono<Long> contar(@Nullable VehicleStatus status, @Nullable String q);
 
+    /** Toda la flota operativa (sin retirados), por placa y sin paginar. */
+    Flux<Vehicle> listarOperativos();
+
     /** Si hay vehículos no retirados con ese tipo. */
     Mono<Boolean> existenNoRetiradosDeTipo(String code);
 

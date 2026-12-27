@@ -59,6 +59,11 @@ public class AlertStoreAdapter implements AlertStore {
     }
 
     @Override
+    public Flux<Alert> abiertasDeTipo(AlertType type) {
+        return repositorio.findAbiertasDeTipo(type);
+    }
+
+    @Override
     public Flux<Alert> abiertasDeEntrega(UUID deliveryId) {
         return repositorio.findAbiertasDeEntrega(deliveryId);
     }

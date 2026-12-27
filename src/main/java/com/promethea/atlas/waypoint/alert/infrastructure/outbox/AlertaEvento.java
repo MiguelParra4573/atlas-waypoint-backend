@@ -10,7 +10,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * El mensaje de {@code alerts.events}, tal como lo define {@code alerts.events.v2.json}: la alerta
+ * El mensaje de {@code alerts.events}, tal como lo define {@code alerts.events.v3.json}: la alerta
  * entera, con el tipo de evento que lo causó. La placa no va: la agrega quien consume, que conoce
  * los vehículos.
  */
@@ -29,7 +29,7 @@ record AlertaEvento(
         @Nullable OffsetDateTime acknowledgedAt,
         @Nullable OffsetDateTime resolvedAt) {
 
-    static final int VERSION = 2;
+    static final int VERSION = 3;
 
     static AlertaEvento de(Alert alerta) {
         return new AlertaEvento(

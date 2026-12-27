@@ -78,7 +78,7 @@ class AlertChangeNotifierOutboxTests {
         OutboxMensaje mensaje = registrada(activa.reconocida(usuario, T0.plusMinutes(1)));
 
         JsonNode nodo = json.readTree(mensaje.payload());
-        assertThat(nodo.get("schemaVersion").asInt()).isEqualTo(2);
+        assertThat(nodo.get("schemaVersion").asInt()).isEqualTo(3);
         assertThat(nodo.get("eventType").stringValue()).isEqualTo("ALERT_ACKNOWLEDGED");
         assertThat(nodo.get("id").stringValue()).isEqualTo(activa.id().toString());
         assertThat(nodo.get("vehicleId").stringValue()).isEqualTo(vehicleId.toString());

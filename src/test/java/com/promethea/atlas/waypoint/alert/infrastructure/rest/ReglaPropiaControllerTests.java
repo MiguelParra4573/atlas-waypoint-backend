@@ -161,7 +161,7 @@ class ReglaPropiaControllerTests {
         creada("Alfa", "CAR", "VAN");
 
         listar().jsonPath("$.length()")
-                .isEqualTo(7)
+                .isEqualTo(8)
                 .jsonPath("$[0].type")
                 .isEqualTo("SPEEDING")
                 .jsonPath("$[0].id")
@@ -174,11 +174,13 @@ class ReglaPropiaControllerTests {
                 .isEqualTo(0)
                 .jsonPath("$[4].type")
                 .isEqualTo("DELIVERY_DELAYED")
-                .jsonPath("$[5].name")
-                .isEqualTo("Alfa")
-                .jsonPath("$[5].vehicleTypes.length()")
-                .isEqualTo(2)
+                .jsonPath("$[5].type")
+                .isEqualTo("PICO_Y_PLACA")
                 .jsonPath("$[6].name")
+                .isEqualTo("Alfa")
+                .jsonPath("$[6].vehicleTypes.length()")
+                .isEqualTo(2)
+                .jsonPath("$[7].name")
                 .isEqualTo("Zeta");
     }
 
@@ -206,9 +208,9 @@ class ReglaPropiaControllerTests {
                 .jsonPath("$.deFabrica")
                 .isEqualTo(true);
 
-        listar().jsonPath("$[5].limiteGlobalKmh")
+        listar().jsonPath("$[6].limiteGlobalKmh")
                 .isEqualTo(60)
-                .jsonPath("$[5].enabled")
+                .jsonPath("$[6].enabled")
                 .isEqualTo(true);
     }
 
@@ -350,11 +352,11 @@ class ReglaPropiaControllerTests {
                 .isEqualTo(2);
         editar(motos, velocidad("Todo", 40, "CAR")).expectStatus().isEqualTo(409);
 
-        listar().jsonPath("$[6].name")
+        listar().jsonPath("$[7].name")
                 .isEqualTo("Motos y furgonetas")
-                .jsonPath("$[6].limiteGlobalKmh")
+                .jsonPath("$[7].limiteGlobalKmh")
                 .isEqualTo(50)
-                .jsonPath("$[6].vehicleTypes[1]")
+                .jsonPath("$[7].vehicleTypes[1]")
                 .isEqualTo("VAN");
     }
 
@@ -392,7 +394,7 @@ class ReglaPropiaControllerTests {
         editar(UUID.randomUUID(), velocidad("Motos", 60, "CAR")).expectStatus().isNotFound();
         borrar(fabrica).expectStatus().isNotFound();
         borrar(UUID.randomUUID()).expectStatus().isNotFound();
-        assertThat(contar("SELECT count(*) FROM alert_rule_config")).isEqualTo(5);
+        assertThat(contar("SELECT count(*) FROM alert_rule_config")).isEqualTo(6);
     }
 
     @Test
@@ -401,7 +403,7 @@ class ReglaPropiaControllerTests {
 
         borrar(id).expectStatus().isNoContent();
 
-        listar().jsonPath("$.length()").isEqualTo(5);
+        listar().jsonPath("$.length()").isEqualTo(6);
         assertThat(contar("SELECT count(*) FROM alert_rule_vehicle_type")).isZero();
         creada("Motos otra vez", "MOTORCYCLE");
     }
@@ -417,7 +419,7 @@ class ReglaPropiaControllerTests {
                 .expectStatus()
                 .isOk();
 
-        listar().jsonPath("$[5].vehicleTypes[0]").isEqualTo("MOTORCYCLE");
+        listar().jsonPath("$[6].vehicleTypes[0]").isEqualTo("MOTORCYCLE");
     }
 
     @Test

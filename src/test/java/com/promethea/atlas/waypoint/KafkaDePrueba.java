@@ -19,6 +19,10 @@ public class KafkaDePrueba {
     @Bean(destroyMethod = "destroy")
     EmbeddedKafkaBroker kafka() {
         EmbeddedKafkaKraftBroker broker = new EmbeddedKafkaKraftBroker(1, 6);
+        // Kafka reserva 20 MB de índices por partición: con las 50 de __consumer_offsets, cada
+        // contexto de prueba ocupaba más de 1 GB de disco.
+        broker.brokerProperty("log.index.size.max.bytes", "65536");
+        broker.brokerProperty("offsets.topic.num.partitions", "1");
         broker.afterPropertiesSet();
         return broker;
     }

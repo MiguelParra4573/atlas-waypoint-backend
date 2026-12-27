@@ -45,4 +45,9 @@ class ReglaDeAlertaTests {
         assertThat(propia(60).limiteDeVelocidad(30)).isEqualTo(30);
         assertThat(propia(60).limiteDeVelocidad(null)).isEqualTo(60);
     }
+
+    @Test
+    void elRespaldoDePicoYPlacaNaceApagado() {
+        assertThat(ReglaDeAlerta.porDefecto(AlertType.PICO_Y_PLACA).enabled()).isFalse();
+    }
 }

@@ -6,6 +6,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.fleet.application.ConsultaDeTiposDeVehiculo;
+import com.promethea.atlas.waypoint.fleet.application.ConsultaDeVehiculos;
+import com.promethea.atlas.waypoint.fleet.application.VehiculoDeFlota;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -17,17 +19,22 @@ import reactor.test.StepVerifier;
 
 class TiposDeVehiculoAdapterTests {
 
-    private final ConsultaDeTiposDeVehiculo consulta = mock(ConsultaDeTiposDeVehiculo.class);
+    private final ConsultaDeVehiculos consulta = mock(ConsultaDeVehiculos.class);
     private final AtomicReference<Instant> ahora =
             new AtomicReference<>(Instant.parse("2026-12-15T10:00:00Z"));
     private final Clock reloj = mock(Clock.class);
-    private final TiposDeVehiculoAdapter adaptador = new TiposDeVehiculoAdapter(consulta, reloj);
+    private final TiposDeVehiculoAdapter adaptador =
+            new TiposDeVehiculoAdapter(consulta, mock(ConsultaDeTiposDeVehiculo.class), reloj);
     private final UUID vehiculo = UUID.randomUUID();
+
+    private Mono<VehiculoDeFlota> deTipo(String tipo) {
+        return Mono.just(new VehiculoDeFlota(vehiculo, "PBA1231", tipo, true, null));
+    }
 
     @BeforeEach
     void preparar() {
         when(reloj.instant()).thenAnswer(inv -> ahora.get());
-        when(consulta.delVehiculo(vehiculo)).thenReturn(Mono.just("CAR"));
+        when(consulta.porId(vehiculo)).thenReturn(deTipo("CAR"));
     }
 
     private void pasan(long segundos) {
@@ -44,14 +51,14 @@ class TiposDeVehiculoAdapterTests {
         pasan(5);
         leer("CAR");
 
-        verify(consulta, times(1)).delVehiculo(vehiculo);
+        verify(consulta, times(1)).porId(vehiculo);
     }
 
     @Test
     void alVencerVuelveAConsultar() {
         leer("CAR");
         pasan(11);
-        when(consulta.delVehiculo(vehiculo)).thenReturn(Mono.just("VAN"));
+        when(consulta.porId(vehiculo)).thenReturn(deTipo("VAN"));
 
         leer("VAN");
     }
@@ -60,16 +67,14 @@ class TiposDeVehiculoAdapterTests {
     void conLaBaseCaidaValeElUltimoLeido() {
         leer("CAR");
         pasan(11);
-        when(consulta.delVehiculo(vehiculo))
-                .thenReturn(Mono.error(new IllegalStateException("base")));
+        when(consulta.porId(vehiculo)).thenReturn(Mono.error(new IllegalStateException("base")));
 
         leer("CAR");
     }
 
     @Test
     void sinLecturaPreviaElFalloSale() {
-        when(consulta.delVehiculo(vehiculo))
-                .thenReturn(Mono.error(new IllegalStateException("base")));
+        when(consulta.porId(vehiculo)).thenReturn(Mono.error(new IllegalStateException("base")));
 
         StepVerifier.create(adaptador.delVehiculo(vehiculo))
                 .expectError(IllegalStateException.class)

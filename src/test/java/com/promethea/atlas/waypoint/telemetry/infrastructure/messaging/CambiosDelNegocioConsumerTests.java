@@ -126,6 +126,18 @@ class CambiosDelNegocioConsumerTests {
     }
 
     @Test
+    void laVersionTresTambienSeEmpujaConElTipoNuevo() {
+        when(empuje.alerta(any(), any())).thenReturn(Mono.empty());
+        String mensaje =
+                mensajeDeAlerta(3, vehicleId.toString()).replace("SPEEDING", "PICO_Y_PLACA");
+
+        StepVerifier.create(consumidor.alerta(registro("alerts.events", mensaje, "e1")))
+                .verifyComplete();
+
+        assertThat(datosEmpujados().get("type")).isEqualTo("PICO_Y_PLACA");
+    }
+
+    @Test
     void sinVehiculoNoHayAQuienEmpujar() {
         StepVerifier.create(
                         consumidor.alerta(

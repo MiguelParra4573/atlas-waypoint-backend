@@ -1,0 +1,74 @@
+# P22: alerta de pico y placa. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 022-01-pico-y-placa
+      author: miguel
+      comment: >-
+        P22. Tipo de alerta PICO_Y_PLACA con su regla de fabrica, apagada y sin zona, y su
+        configuracion: geocerca del perimetro, franjas, digitos por dia (1=lunes a 7=domingo) y tipos
+        de vehiculo excluidos. El rollback BORRA las alertas PICO_Y_PLACA: el CHECK anterior no las
+        admite.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE alert DROP CONSTRAINT ck_alert_type;
+              ALTER TABLE alert ADD CONSTRAINT ck_alert_type CHECK (type IN
+                ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED','PICO_Y_PLACA'));
+              ALTER TABLE alert_rule_config DROP CONSTRAINT ck_alert_rule_config_type;
+              ALTER TABLE alert_rule_config ADD CONSTRAINT ck_alert_rule_config_type CHECK (type IN
+                ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED','PICO_Y_PLACA'));
+
+              ALTER TABLE alert_rule_config
+                ADD COLUMN geofence_id uuid,
+                ADD CONSTRAINT fk_alert_rule_config_geofence FOREIGN KEY (geofence_id)
+                  REFERENCES geofence (id),
+                ADD CONSTRAINT ck_alert_rule_config_zona
+                  CHECK (geofence_id IS NULL OR type = 'PICO_Y_PLACA'),
+                ADD CONSTRAINT ck_alert_rule_config_pico_activa
+                  CHECK (type <> 'PICO_Y_PLACA' OR NOT enabled OR geofence_id IS NOT NULL);
+
+              CREATE TABLE pico_placa_time_range (
+                start_time time NOT NULL,
+                end_time time NOT NULL,
+                CONSTRAINT pk_pico_placa_time_range PRIMARY KEY (start_time),
+                CONSTRAINT ck_pico_placa_time_range CHECK (end_time > start_time)
+              );
+              CREATE TABLE pico_placa_digit (
+                day_of_week smallint NOT NULL,
+                digit smallint NOT NULL,
+                CONSTRAINT pk_pico_placa_digit PRIMARY KEY (day_of_week, digit),
+                CONSTRAINT ck_pico_placa_digit_day CHECK (day_of_week BETWEEN 1 AND 7),
+                CONSTRAINT ck_pico_placa_digit_digit CHECK (digit BETWEEN 0 AND 9)
+              );
+              CREATE TABLE pico_placa_excluded_type (
+                vehicle_type varchar(20) NOT NULL,
+                CONSTRAINT pk_pico_placa_excluded_type PRIMARY KEY (vehicle_type),
+                CONSTRAINT fk_pico_placa_excluded_type FOREIGN KEY (vehicle_type)
+                  REFERENCES vehicle_type (code)
+              );
+
+              INSERT INTO alert_rule_config (type, de_fabrica, enabled, severity)
+              VALUES ('PICO_Y_PLACA', true, false, 'MEDIUM');
+              INSERT INTO pico_placa_time_range (start_time, end_time)
+              VALUES ('06:00', '09:30'), ('16:00', '20:00');
+              INSERT INTO pico_placa_digit (day_of_week, digit)
+              VALUES (1, 1), (1, 2), (2, 3), (2, 4), (3, 5), (3, 6), (4, 7), (4, 8), (5, 9), (5, 0);
+      rollback:
+        - sql:
+            sql: |
+              DELETE FROM alert WHERE type = 'PICO_Y_PLACA';
+              DELETE FROM alert_rule_config WHERE type = 'PICO_Y_PLACA';
+              DROP TABLE pico_placa_excluded_type;
+              DROP TABLE pico_placa_digit;
+              DROP TABLE pico_placa_time_range;
+              ALTER TABLE alert_rule_config
+                DROP CONSTRAINT ck_alert_rule_config_pico_activa,
+                DROP CONSTRAINT ck_alert_rule_config_zona,
+                DROP CONSTRAINT fk_alert_rule_config_geofence,
+                DROP COLUMN geofence_id;
+              ALTER TABLE alert_rule_config DROP CONSTRAINT ck_alert_rule_config_type;
+              ALTER TABLE alert_rule_config ADD CONSTRAINT ck_alert_rule_config_type CHECK (type IN
+                ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED'));
+              ALTER TABLE alert DROP CONSTRAINT ck_alert_type;
+              ALTER TABLE alert ADD CONSTRAINT ck_alert_type CHECK (type IN
+                ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED'));
