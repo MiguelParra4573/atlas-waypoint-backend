@@ -25,6 +25,7 @@ SELECT length(:'clave') BETWEEN 12 AND 72 AS clave_valida \gset
     CREATE EXTENSION IF NOT EXISTS pgcrypto;
     UPDATE app_user
        SET password_hash = crypt(:'clave', gen_salt('bf', 10)),
+           temporary_password_expires_at = NULL,
            updated_at = now()
      WHERE email = :'correo'
     RETURNING email AS actualizado, role, active;
