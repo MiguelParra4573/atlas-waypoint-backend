@@ -27,7 +27,7 @@ import reactor.core.publisher.Mono;
  * horario la posición no consulta nada más.
  *
  * <p>Una posición con más de 2 minutos de atraso abre pero no cierra. Fuera del horario no se
- * decide aquí: lo cierra el barrido. Un fallo se registra y no tumba la ingesta.
+ * decide aquí: lo cierra {@link CierreDeReglasPropias}. Un fallo se registra y no tumba la ingesta.
  */
 @Service
 public class DeteccionPorRegla {

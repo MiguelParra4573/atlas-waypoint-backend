@@ -8,6 +8,7 @@ import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.alert.application.CambioDeHorario;
 import com.promethea.atlas.waypoint.alert.application.CambioDeRegla;
 import com.promethea.atlas.waypoint.alert.application.CambioDeReglaPropia;
+import com.promethea.atlas.waypoint.alert.application.CierreDeReglasPropias;
 import com.promethea.atlas.waypoint.alert.application.DeteccionDeAlertas;
 import com.promethea.atlas.waypoint.alert.application.PosicionEvaluada;
 import com.promethea.atlas.waypoint.alert.application.ReglasDeAlerta;
@@ -86,6 +87,7 @@ class CondicionesDeReglaDeteccionTests {
     }
 
     @Autowired DeteccionDeAlertas deteccion;
+    @Autowired CierreDeReglasPropias cierre;
     @Autowired ReglasPropias propias;
     @Autowired ReglasDeAlerta reglas;
     @Autowired AlertRepository alertas;
@@ -368,5 +370,141 @@ class CondicionesDeReglaDeteccionTests {
         deteccion.evaluar(lectura(LUNES_7.plus(Duration.ofMinutes(15)), FUERA, 0d)).block();
 
         assertThat(abiertas(AlertType.OFF_HOURS)).hasSize(1);
+    }
+
+    private void barrer() {
+        cierre.barrer().block();
+    }
+
+    @Test
+    void elBarridoNoTocaLasQueSiguenVigentes() {
+        crear(zona("Puerto", geocerca("Puerto"), null, true));
+        crear(fueraDeHorario("06:00", "09:00"));
+        posicion(DENTRO, 20d);
+
+        barrer();
+
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).hasSize(1);
+        assertThat(abiertas(AlertType.OFF_HOURS)).hasSize(1);
+    }
+
+    @Test
+    void elBarridoCierraAlTerminarElHorarioSinNuevasPosiciones() {
+        crear(zona("Puerto", geocerca("Puerto"), lunes("06:00", "09:00"), true));
+        crear(fueraDeHorario("06:00", "09:00"));
+        pasan(Duration.ofMinutes(119));
+        posicion(DENTRO, 20d);
+        barrer();
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).hasSize(1);
+        assertThat(abiertas(AlertType.OFF_HOURS)).hasSize(1);
+
+        pasan(Duration.ofMinutes(1));
+        barrer();
+
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).isEmpty();
+        assertThat(abiertas(AlertType.OFF_HOURS)).isEmpty();
+    }
+
+    @Test
+    void elBarridoCierraTrasDiezMinutosSinMoverseAunqueNoLleguenPosiciones() {
+        crear(fueraDeHorario("06:00", "09:00"));
+        posicion(FUERA, 30d);
+
+        pasan(Duration.ofMinutes(10).minusSeconds(1));
+        barrer();
+        assertThat(abiertas(AlertType.OFF_HOURS)).hasSize(1);
+
+        pasan(Duration.ofSeconds(1));
+        barrer();
+        assertThat(abiertas(AlertType.OFF_HOURS)).isEmpty();
+    }
+
+    @Test
+    void sinMarcaEnRedisElBarridoCuentaDesdeLaUltimaRepeticion() {
+        crear(fueraDeHorario("06:00", "09:00"));
+        posicion(FUERA, 30d);
+        pasan(Duration.ofMinutes(5));
+        posicion(FUERA, 30d);
+        redis.execute(conexion -> conexion.serverCommands().flushAll()).blockLast();
+
+        pasan(Duration.ofMinutes(9));
+        barrer();
+        assertThat(abiertas(AlertType.OFF_HOURS)).hasSize(1);
+
+        pasan(Duration.ofMinutes(1));
+        barrer();
+        assertThat(abiertas(AlertType.OFF_HOURS)).isEmpty();
+    }
+
+    @Test
+    void borrarLaReglaCierraEnElBarridoYElHistorialConservaSuNombre() {
+        UUID regla = crear(zona("Puerto", geocerca("Puerto"), null, true));
+        posicion(DENTRO, 20d);
+
+        propias.borrar(regla).block();
+        barrer();
+
+        assertThat(historial(AlertType.ZONE_ENTRY))
+                .singleElement()
+                .satisfies(
+                        a -> {
+                            assertThat(a.status()).isEqualTo(AlertStatus.RESOLVED);
+                            assertThat(a.ruleId()).isEqualTo(regla);
+                            assertThat(a.ruleName()).isEqualTo("Puerto");
+                        });
+    }
+
+    @Test
+    void apagarLaReglaCierraSoloLaSuya() {
+        UUID puerto = geocerca("Puerto");
+        UUID regla = crear(zona("Puerto", puerto, null, true));
+        crear(zona("Patio", geocerca("Patio"), null, true));
+        posicion(DENTRO, 20d);
+
+        propias.editar(regla, zona("Puerto", puerto, null, false), null).block();
+        barrer();
+
+        assertThat(abiertas(AlertType.ZONE_ENTRY))
+                .extracting(Alert::ruleName)
+                .containsExactly("Patio");
+    }
+
+    @Test
+    void elBarridoCierraCuandoLaReglaDejaDeAplicarleAlVehiculo() {
+        crear(zona("Puerto", geocerca("Puerto"), null, true));
+        posicion(DENTRO, 20d);
+
+        sql("UPDATE vehicle SET type = 'CAR'");
+        pasan(Duration.ofSeconds(11));
+        barrer();
+
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).isEmpty();
+    }
+
+    @Test
+    void elBarridoCierraLaDeUnVehiculoDadoDeBaja() {
+        crear(zona("Puerto", geocerca("Puerto"), null, true));
+        posicion(DENTRO, 20d);
+
+        sql("UPDATE vehicle SET status = 'DECOMMISSIONED'");
+        pasan(Duration.ofSeconds(11));
+        barrer();
+
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).isEmpty();
+    }
+
+    @Test
+    void desactivarLaGeocercaCierraLaAlertaYNoAbreOtra() {
+        crear(zona("Puerto", geocerca("Puerto"), null, true));
+        posicion(DENTRO, 20d);
+
+        sql("UPDATE geofence SET active = false");
+        barrer();
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).isEmpty();
+
+        // Pasa la vigencia de la zona recordada.
+        pasan(Duration.ofSeconds(11));
+        posicion(DENTRO, 20d);
+        assertThat(historial(AlertType.ZONE_ENTRY)).hasSize(1);
     }
 }

@@ -1,10 +1,12 @@
 package com.promethea.atlas.waypoint.alert.application;
 
+import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -56,7 +58,20 @@ public class OffHoursRule implements CondicionDeRegla {
                 .map(desde -> Veredicto.CIERRA);
     }
 
-    static boolean quietoPocoTiempo(Instant desde, Instant hasta) {
+    /**
+     * Sin marca en Redis (venció o se perdió) cuenta la última vez que se repitió la alerta, para
+     * que un reinicio de Redis no cierre de golpe las que siguen en marcha.
+     */
+    @Override
+    public Mono<Boolean> sigueCumpliendose(ReglaDeAlerta regla, Alert alerta, Instant ahora) {
+        OffsetDateTime visto = alerta.lastSeenAt();
+        return estado.ultimoMovimiento(alerta.vehicleId(), Objects.requireNonNull(regla.id()))
+                .switchIfEmpty(Mono.justOrEmpty(visto).map(OffsetDateTime::toInstant))
+                .map(ultimo -> quietoPocoTiempo(ultimo, ahora))
+                .defaultIfEmpty(true);
+    }
+
+    private static boolean quietoPocoTiempo(Instant desde, Instant hasta) {
         return Duration.between(desde, hasta).compareTo(QUIETO_PARA_CERRAR) < 0;
     }
 }
