@@ -34,6 +34,9 @@ Un solo VPS con Docker. Caddy publica 80/443 y saca los certificados HTTPS solo;
    ```bash
    docker compose -f compose.prod.yaml exec postgres psql -U waypoint -d waypoint -f /scripts/semilla-quito.sql
    ```
+   Si la base ya tenia la semilla anterior, con rutas en linea recta y geocercas cuadradas, pasala a las
+   nuevas con `-f /scripts/actualizar-mapa-quito.sql` y reinicia el simulador. Las dos necesitan
+   `datos-mapa-quito.sql` en la misma carpeta; de donde sale esta en [`datos-mapa/`](datos-mapa/README.md).
 8. **Simulador (opcional, requiere la semilla)**:
    ```bash
    docker compose -f compose.prod.yaml exec postgres psql -U waypoint -d waypoint -v clave="$SIMULADOR_DB_PASSWORD" -f /scripts/usuario-simulador.sql
