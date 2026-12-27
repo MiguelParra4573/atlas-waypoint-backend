@@ -131,6 +131,9 @@ services:
       WAYPOINT_FRONTEND_ORIGIN: https://${DOMINIO:?define DOMINIO en deploy/.env}
       WAYPOINT_COOKIE_SECURE: "true"
       WAYPOINT_TRACCAR_SECRETO: ${WAYPOINT_TRACCAR_SECRETO:?define WAYPOINT_TRACCAR_SECRETO en deploy/.env}
+      WAYPOINT_GPS_PHONE_URL_BASE: https://api.${DOMINIO}
+      WAYPOINT_GPS_GATEWAY_HOST: ${DOMINIO}
+      WAYPOINT_GPS_MARCAS_ABIERTAS: ${WAYPOINT_GPS_MARCAS_ABIERTAS:-teltonika,concox,sinotrack}
       JAVA_OPTS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError}
     networks: [interna]
 
@@ -163,7 +166,9 @@ services:
     networks: [interna]
 
   # Pasarela de GPS de hardware: traduce los protocolos de los equipos y reenvia JSON a
-  # POST /ingesta/traccar. Su web (8082) no se publica: solo Caddy la expone en traccar.DOMINIO.
+  # POST /ingesta/traccar. Da de alta solo cualquier IMEI de 15 digitos y el backend descarta los que
+  # no estan registrados. Su web (8082) no sale a internet: solo se alcanza por tunel SSH.
+  # Otra marca: publica aqui su puerto y anadela a WAYPOINT_GPS_MARCAS_ABIERTAS.
   traccar:
     image: docker.io/traccar/traccar:6.18.1
     restart: unless-stopped
@@ -174,11 +179,13 @@ services:
       FORWARD_URL: http://backend:8080/ingesta/traccar
       FORWARD_HEADER: "X-Waypoint-Secreto: ${WAYPOINT_TRACCAR_SECRETO}"
       FORWARD_RETRY_ENABLE: "true"
+      DATABASE_REGISTER_UNKNOWN: "true"
+      DATABASE_REGISTER_UNKNOWN_REGEX: "[0-9]{15}"
     ports:
       - "5013:5013"   # H02 (TCP)
       - "5023:5023"   # GT06 (TCP)
       - "5027:5027"   # Teltonika (TCP)
-      - "5055:5055"   # OsmAnd / Traccar Client (TCP)
+      - "127.0.0.1:8082:8082"   # Web, solo desde el propio servidor
     volumes:
       - ./traccar/traccar.xml:/opt/traccar/conf/traccar.xml:ro
       - traccardata:/opt/traccar/data
@@ -188,7 +195,7 @@ services:
   caddy:
     image: docker.io/library/caddy:2-alpine
     restart: unless-stopped
-    depends_on: [backend, frontend, traccar]
+    depends_on: [backend, frontend]
     ports:
       - "80:80"
       - "443:443"
