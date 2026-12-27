@@ -32,6 +32,15 @@ final class TraccarForwardParser {
         if (uniqueId == null) {
             throw new LecturaInvalidaException("Falta device.uniqueId");
         }
+        try {
+            return solicitudDe(uniqueId, posicion, ahora);
+        } catch (LecturaInvalidaException e) {
+            throw e.delDispositivo(uniqueId);
+        }
+    }
+
+    private static SolicitudDeIngesta solicitudDe(
+            String uniqueId, JsonNode posicion, Instant ahora) {
         Double lat = OsmAndParser.numero(posicion.path("latitude"));
         Double lon = OsmAndParser.numero(posicion.path("longitude"));
         if (lat == null || lon == null) {

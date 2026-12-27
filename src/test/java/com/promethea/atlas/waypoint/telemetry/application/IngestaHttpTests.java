@@ -12,6 +12,10 @@ import static org.mockito.Mockito.when;
 import com.promethea.atlas.waypoint.common.ratelimit.LimitadorDeTasa;
 import com.promethea.atlas.waypoint.common.ratelimit.RateLimitedException;
 import com.promethea.atlas.waypoint.common.seguridad.TokenDeIngesta;
+import com.promethea.atlas.waypoint.fleet.application.FuenteDeSenal;
+import com.promethea.atlas.waypoint.fleet.application.LecturaAceptada;
+import com.promethea.atlas.waypoint.fleet.application.MotivoDeRechazo;
+import com.promethea.atlas.waypoint.fleet.application.SenalesDeDispositivos;
 import com.promethea.atlas.waypoint.telemetry.domain.CredencialDeIngestaInvalidaException;
 import com.promethea.atlas.waypoint.telemetry.domain.DispositivoDesconocidoException;
 import com.promethea.atlas.waypoint.telemetry.domain.DispositivoSinVehiculoException;
@@ -39,6 +43,7 @@ class IngestaHttpTests {
     private final DispositivosDeIngesta dispositivos = mock(DispositivosDeIngesta.class);
     private final PublicadorDeTelemetria publicador = mock(PublicadorDeTelemetria.class);
     private final LimitadorDeTasa limitador = mock(LimitadorDeTasa.class);
+    private final SenalesDeDispositivos senales = mock(SenalesDeDispositivos.class);
     private final SimpleMeterRegistry metricas = new SimpleMeterRegistry();
     private final UUID vehiculo = UUID.randomUUID();
     private IngestaHttp ingesta;
@@ -56,6 +61,7 @@ class IngestaHttpTests {
                 dispositivos,
                 publicador,
                 limitador,
+                senales,
                 new IngestaHttpProperties(secreto, 200, 120, Duration.ofMinutes(5)),
                 Clock.fixed(AHORA, ZoneOffset.UTC),
                 metricas);
@@ -235,5 +241,112 @@ class IngestaHttpTests {
         StepVerifier.create(nueva("").deTraccar("", () -> buena()))
                 .expectError(IngestaHttpNoConfiguradaException.class)
                 .verify();
+    }
+
+    private void anotado(MotivoDeRechazo motivo) {
+        verify(senales).rechazada(IMEI, motivo);
+        verify(senales, never()).aceptada(any(), any(), any());
+    }
+
+    @Test
+    void unaLecturaAceptadaSeAnotaConSuFuente() {
+        StepVerifier.create(ingesta.conToken(FuenteDeIngesta.OSMAND, TOKEN, () -> buena()))
+                .verifyComplete();
+
+        verify(senales)
+                .aceptada(
+                        IMEI,
+                        FuenteDeSenal.CELULAR,
+                        new LecturaAceptada(AHORA, -12.05, -77.04, 36, 10d));
+        verify(senales, never()).rechazada(any(), any());
+    }
+
+    @Test
+    void unTokenQueNoEsSeAnotaComoRechazo() {
+        StepVerifier.create(ingesta.conToken(FuenteDeIngesta.OSMAND, "otro", () -> buena()))
+                .expectError(CredencialDeIngestaInvalidaException.class)
+                .verify();
+
+        anotado(MotivoDeRechazo.TOKEN_INVALIDO);
+    }
+
+    @Test
+    void unDispositivoDeBajaSeAnota() {
+        dispositivo(false, null, TokenDeIngesta.hash(TOKEN));
+
+        StepVerifier.create(ingesta.deTraccar(SECRETO, () -> buena())).verifyError();
+
+        anotado(MotivoDeRechazo.DISPOSITIVO_DE_BAJA);
+    }
+
+    @Test
+    void sinVehiculoSeAnota() {
+        dispositivo(true, null, TokenDeIngesta.hash(TOKEN));
+
+        StepVerifier.create(ingesta.conToken(FuenteDeIngesta.OSMAND, TOKEN, () -> buena()))
+                .verifyError();
+
+        anotado(MotivoDeRechazo.SIN_VEHICULO);
+    }
+
+    @Test
+    void elExcesoDeLecturasSeAnota() {
+        when(limitador.exigir(anyString(), anyInt()))
+                .thenReturn(Mono.error(new RateLimitedException(Duration.ofSeconds(30))));
+
+        StepVerifier.create(ingesta.deTraccar(SECRETO, () -> buena())).verifyError();
+
+        anotado(MotivoDeRechazo.DEMASIADAS_LECTURAS);
+    }
+
+    @Test
+    void unaLecturaImposibleSeAnota() {
+        StepVerifier.create(
+                        ingesta.conToken(
+                                FuenteDeIngesta.OSMAND, TOKEN, () -> solicitud(95, 10d, AHORA)))
+                .verifyComplete();
+
+        anotado(MotivoDeRechazo.LECTURA_INVALIDA);
+    }
+
+    @Test
+    void unaLecturaIlegibleSeAnotaSiSeSabeDeQuienEs() {
+        StepVerifier.create(
+                        ingesta.conToken(
+                                FuenteDeIngesta.OSMAND,
+                                TOKEN,
+                                () -> {
+                                    throw new LecturaInvalidaException("Faltan lat y lon")
+                                            .delDispositivo(IMEI);
+                                }))
+                .verifyComplete();
+
+        anotado(MotivoDeRechazo.LECTURA_INVALIDA);
+    }
+
+    @Test
+    void unaLecturaIlegibleConTokenMaloSeAnotaComoTokenInvalido() {
+        StepVerifier.create(
+                        ingesta.conToken(
+                                FuenteDeIngesta.OSMAND,
+                                "otro",
+                                () -> {
+                                    throw new LecturaInvalidaException("Faltan lat y lon")
+                                            .delDispositivo(IMEI);
+                                }))
+                .verifyComplete();
+
+        anotado(MotivoDeRechazo.TOKEN_INVALIDO);
+    }
+
+    @Test
+    void unFalloDelPublicadorNoSeAnota() {
+        when(publicador.publicar(any(), any()))
+                .thenReturn(Mono.error(new IllegalStateException("sin Kafka")));
+
+        StepVerifier.create(ingesta.deTraccar(SECRETO, () -> buena())).verifyError();
+
+        verify(senales, never()).rechazada(any(), any());
+        verify(senales, never()).aceptada(any(), any(), any());
     }
 }

@@ -35,11 +35,20 @@ final class OsmAndParser {
         if (id == null) {
             throw new LecturaInvalidaException("Falta el identificador (id)");
         }
+        try {
+            return deParametrosDe(id.trim(), parametros, ahora);
+        } catch (LecturaInvalidaException e) {
+            throw e.delDispositivo(id.trim());
+        }
+    }
+
+    private static SolicitudDeIngesta deParametrosDe(
+            String id, Map<String, String> parametros, Instant ahora) {
         double[] coordenadas = coordenadas(parametros);
         String hora = parametros.get("timestamp");
         Double nudos = numero(parametros, "speed");
         return new SolicitudDeIngesta(
-                id.trim(),
+                id,
                 LecturaDeDispositivo.de(
                         hora == null || hora.isBlank() ? ahora : MarcasDeTiempo.aInstante(hora),
                         coordenadas[0],
@@ -60,7 +69,14 @@ final class OsmAndParser {
         if (id == null) {
             throw new LecturaInvalidaException("Falta device_id");
         }
-        JsonNode ubicacion = raiz.path("location");
+        try {
+            return deUbicacion(id, raiz.path("location"), ahora);
+        } catch (LecturaInvalidaException e) {
+            throw e.delDispositivo(id);
+        }
+    }
+
+    private static SolicitudDeIngesta deUbicacion(String id, JsonNode ubicacion, Instant ahora) {
         JsonNode coords = ubicacion.path("coords");
         Double lat = numero(coords.path("latitude"));
         Double lon = numero(coords.path("longitude"));

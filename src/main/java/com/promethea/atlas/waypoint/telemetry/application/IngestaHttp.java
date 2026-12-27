@@ -5,17 +5,24 @@ import com.promethea.atlas.waypoint.common.ratelimit.LimitadorDeTasa;
 import com.promethea.atlas.waypoint.common.ratelimit.RateLimitedException;
 import com.promethea.atlas.waypoint.common.seguridad.TokenDeIngesta;
 import com.promethea.atlas.waypoint.common.validacion.Imeis;
+import com.promethea.atlas.waypoint.fleet.application.LecturaAceptada;
+import com.promethea.atlas.waypoint.fleet.application.MotivoDeRechazo;
+import com.promethea.atlas.waypoint.fleet.application.SenalesDeDispositivos;
 import com.promethea.atlas.waypoint.telemetry.domain.CredencialDeIngestaInvalidaException;
 import com.promethea.atlas.waypoint.telemetry.domain.DispositivoDesconocidoException;
 import com.promethea.atlas.waypoint.telemetry.domain.DispositivoSinVehiculoException;
 import com.promethea.atlas.waypoint.telemetry.domain.IngestaHttpNoConfiguradaException;
+import com.promethea.atlas.waypoint.telemetry.domain.LecturaDeDispositivo;
 import com.promethea.atlas.waypoint.telemetry.domain.LecturaInvalidaException;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
@@ -26,10 +33,14 @@ import reactor.core.publisher.Mono;
  *
  * <p>Orden: credencial ausente (401), dispositivo desconocido o de baja (404), credencial que no
  * coincide (401), sin vehículo (409), tasa excedida (429), lectura imposible (se descarta si viene
- * de un celular, 422 si viene de Traccar). Cuenta cada resultado en {@code ingesta.http}.
+ * de un celular, 422 si viene de Traccar). Cuenta cada resultado en {@code ingesta.http} y, si el
+ * dispositivo está registrado, anota su última señal o su último rechazo.
  */
 @Service
 public class IngestaHttp {
+
+    private static final Logger LOG = LoggerFactory.getLogger(IngestaHttp.class);
+    private static final Duration ESPERA_AL_ANOTAR = Duration.ofSeconds(2);
 
     /** Cabecera con el secreto compartido del servidor Traccar. */
     public static final String CABECERA_SECRETO = "X-Waypoint-Secreto";
@@ -37,6 +48,7 @@ public class IngestaHttp {
     private final DispositivosDeIngesta dispositivos;
     private final PublicadorDeTelemetria publicador;
     private final LimitadorDeTasa limitador;
+    private final SenalesDeDispositivos senales;
     private final IngestaHttpProperties propiedades;
     private final Clock reloj;
     private final MeterRegistry metricas;
@@ -45,12 +57,14 @@ public class IngestaHttp {
             DispositivosDeIngesta dispositivos,
             PublicadorDeTelemetria publicador,
             LimitadorDeTasa limitador,
+            SenalesDeDispositivos senales,
             IngestaHttpProperties propiedades,
             Clock reloj,
             MeterRegistry metricas) {
         this.dispositivos = dispositivos;
         this.publicador = publicador;
         this.limitador = limitador;
+        this.senales = senales;
         this.propiedades = propiedades;
         this.reloj = reloj;
         this.metricas = metricas;
@@ -78,7 +92,7 @@ public class IngestaHttp {
         }
         Predicate<DispositivoDeIngesta> autentica =
                 d -> d.tokenHash() != null && TokenDeIngesta.coincide(token, d.tokenHash());
-        return contar(fuente, procesar(solicitud, autentica))
+        return contar(fuente, procesar(fuente, solicitud, autentica))
                 .onErrorComplete(LecturaInvalidaException.class);
     }
 
@@ -102,30 +116,110 @@ public class IngestaHttp {
                                     new CredencialDeIngestaInvalidaException(
                                             "Falta el secreto del servidor o no coincide")));
         }
-        return contar(FuenteDeIngesta.TRACCAR, procesar(solicitud, d -> true));
+        return contar(
+                FuenteDeIngesta.TRACCAR, procesar(FuenteDeIngesta.TRACCAR, solicitud, d -> true));
     }
 
     private Mono<Void> procesar(
-            Supplier<SolicitudDeIngesta> origen, Predicate<DispositivoDeIngesta> autentica) {
+            FuenteDeIngesta fuente,
+            Supplier<SolicitudDeIngesta> origen,
+            Predicate<DispositivoDeIngesta> autentica) {
         return Mono.fromSupplier(origen)
                 .flatMap(
                         solicitud ->
-                                dispositivos
-                                        .buscarPorImei(Imeis.normalizar(solicitud.imei()))
-                                        .filter(DispositivoDeIngesta::activo)
+                                buscar(solicitud.imei())
                                         .switchIfEmpty(
                                                 Mono.error(
                                                         () ->
                                                                 new DispositivoDesconocidoException(
                                                                         solicitud.imei())))
-                                        .filter(autentica)
-                                        .switchIfEmpty(
-                                                Mono.error(
-                                                        () ->
-                                                                new CredencialDeIngestaInvalidaException(
-                                                                        "El token del dispositivo"
-                                                                                + " no es válido")))
-                                        .flatMap(d -> publicar(d, solicitud)));
+                                        .flatMap(d -> admitir(fuente, d, solicitud, autentica)))
+                .onErrorResume(
+                        LecturaInvalidaException.class,
+                        e -> anotarIlegible(e, autentica).then(Mono.error(e)));
+    }
+
+    private Mono<DispositivoDeIngesta> buscar(String imei) {
+        return dispositivos.buscarPorImei(Imeis.normalizar(imei));
+    }
+
+    private Mono<Void> admitir(
+            FuenteDeIngesta fuente,
+            DispositivoDeIngesta dispositivo,
+            SolicitudDeIngesta solicitud,
+            Predicate<DispositivoDeIngesta> autentica) {
+        Optional<MotivoDeRechazo> cerrado = puerta(dispositivo, autentica);
+        if (cerrado.isPresent()) {
+            senales.rechazada(dispositivo.imei(), cerrado.get());
+            return Mono.error(
+                    () ->
+                            cerrado.get() == MotivoDeRechazo.DISPOSITIVO_DE_BAJA
+                                    ? new DispositivoDesconocidoException(solicitud.imei())
+                                    : new CredencialDeIngestaInvalidaException(
+                                            "El token del dispositivo no es válido"));
+        }
+        return publicar(dispositivo, solicitud)
+                .doOnSuccess(v -> anotarAceptada(fuente, dispositivo, solicitud.lectura()))
+                .doOnError(
+                        e -> motivoDe(e).ifPresent(m -> senales.rechazada(dispositivo.imei(), m)));
+    }
+
+    /** Por qué el dispositivo no puede ni entregar la lectura; vacío si puede. */
+    private static Optional<MotivoDeRechazo> puerta(
+            DispositivoDeIngesta dispositivo, Predicate<DispositivoDeIngesta> autentica) {
+        if (!dispositivo.activo()) {
+            return Optional.of(MotivoDeRechazo.DISPOSITIVO_DE_BAJA);
+        }
+        return autentica.test(dispositivo)
+                ? Optional.empty()
+                : Optional.of(MotivoDeRechazo.TOKEN_INVALIDO);
+    }
+
+    /**
+     * Una lectura que ni se pudo interpretar también se anota si se sabe de quién es. Un fallo aquí
+     * no cambia la respuesta.
+     */
+    private Mono<Void> anotarIlegible(
+            LecturaInvalidaException error, Predicate<DispositivoDeIngesta> autentica) {
+        String id = error.identificador();
+        if (id == null) {
+            return Mono.empty();
+        }
+        return Mono.defer(() -> buscar(id))
+                .timeout(ESPERA_AL_ANOTAR)
+                .doOnNext(
+                        d ->
+                                senales.rechazada(
+                                        d.imei(),
+                                        puerta(d, autentica)
+                                                .orElse(MotivoDeRechazo.LECTURA_INVALIDA)))
+                .doOnError(e -> LOG.warn("No se pudo anotar una lectura inválida", e))
+                .onErrorComplete()
+                .then();
+    }
+
+    private void anotarAceptada(
+            FuenteDeIngesta fuente,
+            DispositivoDeIngesta dispositivo,
+            LecturaDeDispositivo lectura) {
+        senales.aceptada(
+                dispositivo.imei(),
+                fuente.senal(),
+                new LecturaAceptada(
+                        lectura.ts(),
+                        lectura.lat(),
+                        lectura.lon(),
+                        lectura.speedKmh(),
+                        lectura.precisionM()));
+    }
+
+    private static Optional<MotivoDeRechazo> motivoDe(Throwable error) {
+        return switch (error) {
+            case DispositivoSinVehiculoException e -> Optional.of(MotivoDeRechazo.SIN_VEHICULO);
+            case LecturaInvalidaException e -> Optional.of(MotivoDeRechazo.LECTURA_INVALIDA);
+            case RateLimitedException e -> Optional.of(MotivoDeRechazo.DEMASIADAS_LECTURAS);
+            default -> Optional.empty();
+        };
     }
 
     private Mono<Void> publicar(DispositivoDeIngesta dispositivo, SolicitudDeIngesta solicitud) {
