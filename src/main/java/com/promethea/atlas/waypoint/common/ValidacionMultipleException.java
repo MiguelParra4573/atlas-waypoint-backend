@@ -10,7 +10,7 @@ public class ValidacionMultipleException extends RuntimeException {
     private final transient List<ErrorDeCampo> errores;
 
     public ValidacionMultipleException(List<ErrorDeCampo> errores) {
-        super("Datos inválidos");
+        super("Revisa los datos ingresados.");
         this.errores = List.copyOf(errores);
     }
 
