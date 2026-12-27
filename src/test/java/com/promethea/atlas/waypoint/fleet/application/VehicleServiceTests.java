@@ -19,6 +19,7 @@ import com.promethea.atlas.waypoint.fleet.domain.VehicleInUseException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
+import java.time.Clock;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,9 @@ class VehicleServiceTests {
         when(dispositivos.liberarDeVehiculo(any())).thenReturn(Mono.empty());
         alertas = mock(AlertasDeBaja.class);
         when(alertas.cerrar(any())).thenReturn(Mono.empty());
-        service = new VehicleService(store, entregas, tipos, dispositivos, alertas);
+        service =
+                new VehicleService(
+                        store, entregas, tipos, dispositivos, alertas, Clock.systemUTC());
     }
 
     @Test
@@ -196,8 +199,8 @@ class VehicleServiceTests {
 
         Vehicle vehicle1 = Vehicle.nuevo("ABC123", "camioneta", 1000);
         Vehicle vehicle2 = Vehicle.nuevo("DEF456", "camioneta", 1000);
-        when(store.listar(any(), any(), any())).thenReturn(Flux.just(vehicle1, vehicle2));
-        when(store.contar(any(), any())).thenReturn(Mono.just(2L));
+        when(store.listar(any(), any())).thenReturn(Flux.just(vehicle1, vehicle2));
+        when(store.contar(any())).thenReturn(Mono.just(2L));
 
         Mono<PagedResult<Vehicle>> lista = service.listar(new PageParams(0, 500));
 

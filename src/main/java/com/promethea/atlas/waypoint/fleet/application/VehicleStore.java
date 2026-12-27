@@ -4,7 +4,6 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -18,13 +17,10 @@ public interface VehicleStore {
 
     Mono<Boolean> existePlacaDeOtro(String plate, UUID id);
 
-    /**
-     * Página por placa. {@code status} nulo es la flota operativa (sin retirados); con valor, solo
-     * ese estado. {@code q} es un trozo de placa en mayúsculas, nulo para no filtrar.
-     */
-    Flux<Vehicle> listar(@Nullable VehicleStatus status, @Nullable String q, PageParams pagina);
+    /** Una página por placa de los vehículos que cumplen el filtro. */
+    Flux<Vehicle> listar(FiltroDeVehiculos filtro, PageParams pagina);
 
-    Mono<Long> contar(@Nullable VehicleStatus status, @Nullable String q);
+    Mono<Long> contar(FiltroDeVehiculos filtro);
 
     /** Toda la flota operativa (sin retirados), por placa y sin paginar. */
     Flux<Vehicle> listarOperativos();

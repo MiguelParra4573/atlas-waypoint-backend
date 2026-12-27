@@ -408,8 +408,15 @@ class VehicleControllerTests {
     }
 
     @Test
-    void estadoDesconocidoEnElFiltroDevuelve400() {
-        client.get().uri("/vehicles?status=VOLANDO").exchange().expectStatus().isBadRequest();
+    void estadoDesconocidoEnElFiltroDevuelve422() {
+        client.get()
+                .uri("/vehicles?status=VOLANDO")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("status");
     }
 
     private VehicleResponse crear(String placa) {
