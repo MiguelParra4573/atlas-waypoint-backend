@@ -65,6 +65,13 @@ public class VehicleStoreAdapter implements VehicleStore {
     }
 
     @Override
+    public Flux<Vehicle> listarOperativos() {
+        return vehicleRepository
+                .findByStatusNotOrderByPlate(VehicleStatus.DECOMMISSIONED)
+                .map(VehicleMapper::aDominio);
+    }
+
+    @Override
     public Mono<Boolean> existenNoRetiradosDeTipo(String code) {
         return vehicleRepository.existsByTypeAndStatusNot(code, VehicleStatus.DECOMMISSIONED);
     }

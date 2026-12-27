@@ -22,6 +22,8 @@ public interface VehicleRepository
 
     Flux<VehicleRow> findByStatus(VehicleStatus status);
 
+    Flux<VehicleRow> findByStatusNotOrderByPlate(VehicleStatus status);
+
     /**
      * Página de vehículos por placa. Sin {@code status} es la flota operativa (todo menos
      * retirados, el denominador del KPI de utilización); con {@code status} es exactamente ese
