@@ -12,7 +12,9 @@ public record VehicleAlertResponse(
         String severity,
         String status,
         OffsetDateTime triggeredAt,
-        @Nullable OffsetDateTime resolvedAt) {
+        @Nullable OffsetDateTime resolvedAt,
+        @Nullable UUID ruleId,
+        @Nullable String ruleName) {
 
     public static VehicleAlertResponse desde(AlertaDelVehiculo alerta) {
         return new VehicleAlertResponse(
@@ -21,6 +23,8 @@ public record VehicleAlertResponse(
                 alerta.severity(),
                 alerta.status(),
                 alerta.triggeredAt(),
-                alerta.resolvedAt());
+                alerta.resolvedAt(),
+                alerta.ruleId(),
+                alerta.ruleName());
     }
 }

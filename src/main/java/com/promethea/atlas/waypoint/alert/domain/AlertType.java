@@ -19,5 +19,19 @@ public enum AlertType {
     DELIVERY_DELAYED,
 
     /** Circula dentro de la zona en un día y franja en que su placa tiene restricción. */
-    PICO_Y_PLACA
+    PICO_Y_PLACA,
+
+    /** Está dentro de la zona de una regla propia, en su horario si lo tiene. */
+    ZONE_ENTRY,
+
+    /** Se mueve dentro de la franja que una regla propia declara fuera de horario. */
+    OFF_HOURS;
+
+    /**
+     * Sin regla de fábrica: solo existe como reglas propias, puede haber varias para un tipo de
+     * vehículo y cada una tiene sus alertas.
+     */
+    public boolean soloDeReglaPropia() {
+        return this == ZONE_ENTRY || this == OFF_HOURS;
+    }
 }

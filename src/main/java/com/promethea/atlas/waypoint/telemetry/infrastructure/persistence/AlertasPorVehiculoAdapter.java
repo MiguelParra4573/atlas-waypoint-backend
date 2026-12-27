@@ -25,7 +25,8 @@ public class AlertasPorVehiculoAdapter implements AlertasPorVehiculo {
     public Flux<AlertaDelVehiculo> delVehiculo(UUID vehicleId) {
         return db.sql(
                         """
-                        SELECT id, type, severity, status, triggered_at, resolved_at
+                        SELECT id, type, severity, status, triggered_at, resolved_at, rule_id,
+                            rule_name
                         FROM alert
                         WHERE vehicle_id = :id
                         ORDER BY triggered_at DESC
@@ -39,7 +40,9 @@ public class AlertasPorVehiculoAdapter implements AlertasPorVehiculo {
                                         fila.get("severity", String.class),
                                         fila.get("status", String.class),
                                         fila.get("triggered_at", OffsetDateTime.class),
-                                        fila.get("resolved_at", OffsetDateTime.class)))
+                                        fila.get("resolved_at", OffsetDateTime.class),
+                                        fila.get("rule_id", UUID.class),
+                                        fila.get("rule_name", String.class)))
                 .all();
     }
 }

@@ -10,7 +10,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * El mensaje de {@code alerts.events}, tal como lo define {@code alerts.events.v3.json}: la alerta
+ * El mensaje de {@code alerts.events}, tal como lo define {@code alerts.events.v4.json}: la alerta
  * entera, con el tipo de evento que lo causó. La placa no va: la agrega quien consume, que conoce
  * los vehículos.
  */
@@ -27,9 +27,11 @@ record AlertaEvento(
         OffsetDateTime lastSeenAt,
         @Nullable UUID acknowledgedBy,
         @Nullable OffsetDateTime acknowledgedAt,
-        @Nullable OffsetDateTime resolvedAt) {
+        @Nullable OffsetDateTime resolvedAt,
+        @Nullable UUID ruleId,
+        @Nullable String ruleName) {
 
-    static final int VERSION = 3;
+    static final int VERSION = 4;
 
     static AlertaEvento de(Alert alerta) {
         return new AlertaEvento(
@@ -45,7 +47,9 @@ record AlertaEvento(
                 Objects.requireNonNull(alerta.lastSeenAt(), "la alerta debe estar guardada"),
                 alerta.acknowledgedBy(),
                 alerta.acknowledgedAt(),
-                alerta.resolvedAt());
+                alerta.resolvedAt(),
+                alerta.ruleId(),
+                alerta.ruleName());
     }
 
     /** El estado en que queda la alerta dice qué pasó: nueva, reconocida o resuelta. */

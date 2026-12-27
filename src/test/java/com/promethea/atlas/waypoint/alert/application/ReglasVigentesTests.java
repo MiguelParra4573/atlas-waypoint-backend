@@ -119,7 +119,14 @@ class ReglasVigentesTests {
         assertThat(todas).hasSize(7).last().isEqualTo(motos);
         assertThat(todas.subList(0, 6))
                 .extracting(ReglaDeAlerta::type)
-                .containsExactly(AlertType.values());
+                // ZONE_ENTRY y OFF_HOURS no tienen regla de fábrica.
+                .containsExactly(
+                        AlertType.SPEEDING,
+                        AlertType.GEOFENCE_EXIT,
+                        AlertType.LONG_STOP,
+                        AlertType.NO_SIGNAL,
+                        AlertType.DELIVERY_DELAYED,
+                        AlertType.PICO_Y_PLACA);
     }
 
     @Test

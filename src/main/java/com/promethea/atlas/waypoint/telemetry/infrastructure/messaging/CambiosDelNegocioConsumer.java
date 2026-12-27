@@ -38,9 +38,10 @@ public class CambiosDelNegocioConsumer {
 
     /**
      * Versiones del mensaje de {@code alerts.events} que entiende este consumidor. La 3 solo añade
-     * un tipo de alerta, así que los campos son los mismos.
+     * un tipo de alerta; la 4 añade dos tipos y la regla ({@code ruleId} y {@code ruleName}), que
+     * en un mensaje anterior salen nulos.
      */
-    static final Set<Integer> VERSIONES_ALERTA = Set.of(2, 3);
+    static final Set<Integer> VERSIONES_ALERTA = Set.of(2, 3, 4);
 
     /** Versiones del mensaje de {@code deliveries.events} que entiende este consumidor. */
     static final Set<Integer> VERSIONES_ENTREGA = Set.of(1);
@@ -61,7 +62,9 @@ public class CambiosDelNegocioConsumer {
                     "lastSeenAt",
                     "acknowledgedBy",
                     "acknowledgedAt",
-                    "resolvedAt");
+                    "resolvedAt",
+                    "ruleId",
+                    "ruleName");
 
     static final List<String> CAMPOS_ENTREGA =
             List.of(

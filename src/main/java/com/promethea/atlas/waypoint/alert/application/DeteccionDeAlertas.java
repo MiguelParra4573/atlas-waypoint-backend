@@ -1,7 +1,6 @@
 package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.Alert;
-import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.util.List;
@@ -24,16 +23,19 @@ public class DeteccionDeAlertas {
     private final AlertStore alertas;
     private final AlertService servicio;
     private final ReglasDeAlerta reglasDeAlerta;
+    private final DeteccionPorRegla porRegla;
 
     public DeteccionDeAlertas(
             List<AlertRule> reglas,
             AlertStore alertas,
             AlertService servicio,
-            ReglasDeAlerta reglasDeAlerta) {
+            ReglasDeAlerta reglasDeAlerta,
+            DeteccionPorRegla porRegla) {
         this.reglas = reglas;
         this.alertas = alertas;
         this.servicio = servicio;
         this.reglasDeAlerta = reglasDeAlerta;
+        this.porRegla = porRegla;
     }
 
     /**
@@ -43,9 +45,17 @@ public class DeteccionDeAlertas {
      *
      * <p>{@code NO_SIGNAL} no nace aquí sino del barrido periódico ({@link DeteccionDeSinSenal},
      * G-WPT-036); aquí solo cesa, cuando llega cualquier posición.
+     *
+     * <p>Después van las reglas propias de zona y fuera de horario ({@link DeteccionPorRegla}).
      */
     public Mono<Void> evaluar(PosicionEvaluada posicion) {
-        return Flux.fromIterable(reglas).concatMap(regla -> aplicar(regla, posicion)).then();
+        Mono<Void> propias = Mono.defer(() -> porRegla.evaluar(posicion));
+        // Un fallo de las de fábrica no deja sin evaluar las de zona y horario, y sale después.
+        return Flux.fromIterable(reglas)
+                .concatMap(regla -> aplicar(regla, posicion))
+                .then()
+                .onErrorResume(error -> propias.then(Mono.error(error)))
+                .then(propias);
     }
 
     private Mono<Void> aplicar(AlertRule regla, PosicionEvaluada posicion) {
@@ -83,21 +93,23 @@ public class DeteccionDeAlertas {
      * repetición de la que ganó.
      *
      * <p>P18: la severidad sale de la regla vigente para el vehículo, y una regla desactivada no
-     * crea alertas (las abiertas siguen su ciclo).
+     * crea alertas (las abiertas siguen su ciclo). Si la regla es propia, la alerta guarda su
+     * nombre; la deduplicación sigue siendo por vehículo y tipo.
      */
     private Mono<Void> crear(Candidata candidata) {
         return reglasDeAlerta
                 .vigente(candidata.type(), candidata.vehicleId())
                 .filter(ReglaDeAlerta::enabled)
-                .flatMap(regla -> crear(candidata, regla.severity()));
+                .flatMap(regla -> crear(candidata, regla));
     }
 
-    private Mono<Void> crear(Candidata candidata, AlertSeverity severidad) {
+    private Mono<Void> crear(Candidata candidata, ReglaDeAlerta regla) {
         UUID entrega = candidata.deliveryId();
-        Alert nueva =
+        Alert sinNombre =
                 entrega != null
-                        ? Alert.deEntrega(candidata.vehicleId(), entrega, severidad)
-                        : Alert.nueva(candidata.vehicleId(), candidata.type(), severidad);
+                        ? Alert.deEntrega(candidata.vehicleId(), entrega, regla.severity())
+                        : Alert.nueva(candidata.vehicleId(), candidata.type(), regla.severity());
+        Alert nueva = sinNombre.conNombreDeRegla(regla.name());
         return servicio.crear(nueva)
                 .then()
                 .onErrorResume(

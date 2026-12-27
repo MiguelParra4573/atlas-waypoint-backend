@@ -8,4 +8,16 @@ public record CambioDeReglaPropia(
         @Nullable String type,
         @Nullable String name,
         @Nullable List<@Nullable String> vehicleTypes,
-        CambioDeRegla regla) {}
+        CambioDeRegla regla,
+        @Nullable String geofenceId,
+        @Nullable CambioDeHorario horario) {
+
+    /** Sin zona ni horario: las condiciones de velocidad, parada y señal. */
+    public CambioDeReglaPropia(
+            @Nullable String type,
+            @Nullable String name,
+            @Nullable List<@Nullable String> vehicleTypes,
+            CambioDeRegla regla) {
+        this(type, name, vehicleTypes, regla, null, null);
+    }
+}

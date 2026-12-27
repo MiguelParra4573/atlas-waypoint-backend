@@ -1,0 +1,106 @@
+# P18: condiciones de entrada a una zona y de movimiento fuera de horario. No se edita ningun
+# changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 024-01-condiciones-de-reglas
+      author: miguel
+      comment: >-
+        P18. Tipos ZONE_ENTRY y OFF_HOURS, que solo existen como reglas propias. La regla guarda su
+        zona y su horario (dias 1=lunes a 7=domingo). La alerta de estos dos tipos apunta a su regla,
+        sin clave foranea para conservar el historial al borrarla, y hay una abierta por vehiculo,
+        tipo y regla; en los demas tipos rule_id es nulo y sigue habiendo una por vehiculo y tipo
+        (NULLS NOT DISTINCT). La unicidad por condicion y tipo de vehiculo queda para las tres
+        condiciones anteriores. El rollback BORRA las reglas y las alertas de los tipos nuevos.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE alert DROP CONSTRAINT ck_alert_type;
+              ALTER TABLE alert ADD CONSTRAINT ck_alert_type CHECK (type IN
+                ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED','PICO_Y_PLACA',
+                 'ZONE_ENTRY','OFF_HOURS'));
+              ALTER TABLE alert
+                ADD COLUMN rule_id uuid,
+                ADD COLUMN rule_name varchar(120),
+                ADD CONSTRAINT ck_alert_regla
+                  CHECK ((type IN ('ZONE_ENTRY','OFF_HOURS')) = (rule_id IS NOT NULL));
+              DROP INDEX uk_alert_abierta_por_vehiculo_tipo;
+              CREATE UNIQUE INDEX uk_alert_abierta_por_vehiculo_tipo_regla
+                ON alert (vehicle_id, type, rule_id) NULLS NOT DISTINCT WHERE status <> 'RESOLVED';
+
+              ALTER TABLE alert_rule_config
+                ADD COLUMN horario_dias smallint[],
+                ADD COLUMN horario_inicio time,
+                ADD COLUMN horario_fin time,
+                DROP CONSTRAINT ck_alert_rule_config_type,
+                DROP CONSTRAINT ck_alert_rule_config_propia,
+                DROP CONSTRAINT ck_alert_rule_config_zona;
+              ALTER TABLE alert_rule_config
+                ADD CONSTRAINT ck_alert_rule_config_type CHECK (type IN
+                  ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED','PICO_Y_PLACA',
+                   'ZONE_ENTRY','OFF_HOURS')),
+                ADD CONSTRAINT ck_alert_rule_config_propia CHECK (de_fabrica
+                  OR type IN ('SPEEDING','LONG_STOP','NO_SIGNAL','ZONE_ENTRY','OFF_HOURS')),
+                ADD CONSTRAINT ck_alert_rule_config_solo_propia
+                  CHECK (NOT de_fabrica OR type NOT IN ('ZONE_ENTRY','OFF_HOURS')),
+                ADD CONSTRAINT ck_alert_rule_config_zona
+                  CHECK (geofence_id IS NULL OR type IN ('PICO_Y_PLACA','ZONE_ENTRY')),
+                ADD CONSTRAINT ck_alert_rule_config_zona_obligatoria
+                  CHECK (type <> 'ZONE_ENTRY' OR geofence_id IS NOT NULL),
+                ADD CONSTRAINT ck_alert_rule_config_horario CHECK (
+                  (horario_dias IS NULL AND horario_inicio IS NULL AND horario_fin IS NULL)
+                  OR (type IN ('ZONE_ENTRY','OFF_HOURS')
+                      AND horario_dias IS NOT NULL
+                      AND horario_inicio IS NOT NULL
+                      AND horario_fin IS NOT NULL
+                      AND horario_inicio <> horario_fin
+                      AND cardinality(horario_dias) >= 1
+                      AND horario_dias <@ ARRAY[1,2,3,4,5,6,7]::smallint[])),
+                ADD CONSTRAINT ck_alert_rule_config_horario_obligatorio
+                  CHECK (type <> 'OFF_HOURS' OR horario_dias IS NOT NULL);
+
+              ALTER TABLE alert_rule_vehicle_type DROP CONSTRAINT pk_alert_rule_vehicle_type;
+              ALTER TABLE alert_rule_vehicle_type
+                ADD CONSTRAINT pk_alert_rule_vehicle_type PRIMARY KEY (rule_id, vehicle_type);
+              CREATE UNIQUE INDEX uk_alert_rule_vehicle_type_condicion
+                ON alert_rule_vehicle_type (type, vehicle_type)
+                WHERE type IN ('SPEEDING','LONG_STOP','NO_SIGNAL');
+      rollback:
+        - sql:
+            sql: |
+              DELETE FROM alert WHERE type IN ('ZONE_ENTRY','OFF_HOURS');
+              DELETE FROM alert_rule_config WHERE type IN ('ZONE_ENTRY','OFF_HOURS');
+
+              DROP INDEX uk_alert_rule_vehicle_type_condicion;
+              ALTER TABLE alert_rule_vehicle_type DROP CONSTRAINT pk_alert_rule_vehicle_type;
+              ALTER TABLE alert_rule_vehicle_type
+                ADD CONSTRAINT pk_alert_rule_vehicle_type PRIMARY KEY (type, vehicle_type);
+
+              ALTER TABLE alert_rule_config
+                DROP CONSTRAINT ck_alert_rule_config_horario_obligatorio,
+                DROP CONSTRAINT ck_alert_rule_config_horario,
+                DROP CONSTRAINT ck_alert_rule_config_zona_obligatoria,
+                DROP CONSTRAINT ck_alert_rule_config_zona,
+                DROP CONSTRAINT ck_alert_rule_config_solo_propia,
+                DROP CONSTRAINT ck_alert_rule_config_propia,
+                DROP CONSTRAINT ck_alert_rule_config_type,
+                DROP COLUMN horario_dias,
+                DROP COLUMN horario_inicio,
+                DROP COLUMN horario_fin;
+              ALTER TABLE alert_rule_config
+                ADD CONSTRAINT ck_alert_rule_config_type CHECK (type IN
+                  ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED','PICO_Y_PLACA')),
+                ADD CONSTRAINT ck_alert_rule_config_propia
+                  CHECK (de_fabrica OR type IN ('SPEEDING','LONG_STOP','NO_SIGNAL')),
+                ADD CONSTRAINT ck_alert_rule_config_zona
+                  CHECK (geofence_id IS NULL OR type = 'PICO_Y_PLACA');
+
+              DROP INDEX uk_alert_abierta_por_vehiculo_tipo_regla;
+              CREATE UNIQUE INDEX uk_alert_abierta_por_vehiculo_tipo
+                ON alert (vehicle_id, type) WHERE status <> 'RESOLVED';
+              ALTER TABLE alert
+                DROP CONSTRAINT ck_alert_regla,
+                DROP COLUMN rule_id,
+                DROP COLUMN rule_name,
+                DROP CONSTRAINT ck_alert_type;
+              ALTER TABLE alert ADD CONSTRAINT ck_alert_type CHECK (type IN
+                ('SPEEDING','GEOFENCE_EXIT','LONG_STOP','NO_SIGNAL','DELIVERY_DELAYED','PICO_Y_PLACA'));

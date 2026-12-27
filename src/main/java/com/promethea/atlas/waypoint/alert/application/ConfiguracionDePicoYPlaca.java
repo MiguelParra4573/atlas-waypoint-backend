@@ -37,7 +37,7 @@ public class ConfiguracionDePicoYPlaca {
 
     static final Duration VIGENCIA = Duration.ofSeconds(10);
 
-    private static final Pattern HORA = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
+    static final Pattern HORA = Pattern.compile("([01]\\d|2[0-3]):[0-5]\\d");
     private static final Logger LOG = LoggerFactory.getLogger(ConfiguracionDePicoYPlaca.class);
 
     private record Cache(ConfiguracionPicoYPlaca configuracion, Instant cargadaEn) {}
