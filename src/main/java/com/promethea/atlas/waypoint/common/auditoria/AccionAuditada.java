@@ -28,7 +28,8 @@ public record AccionAuditada(
                     "distribution-centers",
                     "delivery-window-templates",
                     "gps-devices",
-                    "vehicle-types");
+                    "vehicle-types",
+                    "alerts");
 
     private static final Set<String> ESCRITURAS = Set.of("POST", "PUT", "PATCH", "DELETE");
 
@@ -42,6 +43,12 @@ public record AccionAuditada(
         String[] segmentos = ruta.replaceAll("^/+|/+$", "").split("/", -1);
         if (segmentos.length == 0 || !RAICES.contains(segmentos[0])) {
             return Optional.empty();
+        }
+        // POST /alerts/acknowledge actúa sobre la colección: la acción va donde iría la entidad.
+        if (segmentos.length == 2
+                && "alerts".equals(segmentos[0])
+                && "acknowledge".equals(segmentos[1])) {
+            return Optional.of(new AccionAuditada("RECONOCER", segmentos[0], null, null));
         }
         // En /alert-rules/custom/{id}, "custom" es una subcolección: la entidad va un segmento más
         // adentro.
