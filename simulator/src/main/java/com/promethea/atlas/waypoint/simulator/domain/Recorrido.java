@@ -7,9 +7,10 @@ import java.util.List;
 /**
  * Dónde va un vehículo sobre su ruta, y cómo avanza unos metros por ella.
  *
- * <p>Al llegar al último punto vuelve por la misma ruta en sentido contrario: con A, B, C recorre
- * A, B, C, B, A y empieza de nuevo. Si saltara al primer punto, la lectura siguiente mostraría un
- * viaje de kilómetros en tres segundos.
+ * <p>Una ruta cerrada, cuyo último punto es el primero, se recorre siempre hacia adelante: volver
+ * por ella sería ir en contravía. En una abierta, al llegar al último punto vuelve por la misma en
+ * sentido contrario: con A, B, C recorre A, B, C, B, A y empieza de nuevo. Si saltara al primer
+ * punto, la lectura siguiente mostraría un viaje de kilómetros en tres segundos.
  */
 public class Recorrido {
 
@@ -21,15 +22,30 @@ public class Recorrido {
     private PuntoDeRuta posicion;
     private double rumbo;
 
+    /** Sale del primer punto de la ruta. */
     public Recorrido(Ruta ruta) {
-        List<PuntoDeRuta> ida = ruta.puntos();
+        this(ruta, 0);
+    }
+
+    /** Sale ya avanzado: con 0,5 empieza a la mitad del circuito. De 0 a 1, sin incluir el 1. */
+    public Recorrido(Ruta ruta, double salida) {
+        if (!(salida >= 0 && salida < 1)) {
+            throw new IllegalArgumentException("La salida va de 0 a 1, sin incluir el 1");
+        }
+        this.circuito = ruta.esCerrada() ? ruta.puntos() : idaYVuelta(ruta.puntos());
+        this.posicion = circuito.get(0);
+        this.rumbo = rumboGrados(circuito.get(0), circuito.get(1));
+        if (salida > 0) {
+            avanzar(salida * largoDelCircuito());
+        }
+    }
+
+    private static List<PuntoDeRuta> idaYVuelta(List<PuntoDeRuta> ida) {
         List<PuntoDeRuta> vuelta = new ArrayList<>(ida.subList(0, ida.size() - 1));
         Collections.reverse(vuelta);
         List<PuntoDeRuta> completo = new ArrayList<>(ida);
         completo.addAll(vuelta);
-        this.circuito = List.copyOf(completo);
-        this.posicion = circuito.get(0);
-        this.rumbo = rumboGrados(circuito.get(0), circuito.get(1));
+        return List.copyOf(completo);
     }
 
     /** Fórmula de haversine: la distancia sobre la superficie de la Tierra. */
@@ -56,7 +72,7 @@ public class Recorrido {
     }
 
     /** Con 0 metros la posición no cambia: así se ve una parada. */
-    public void avanzar(double metros) {
+    public final void avanzar(double metros) {
         metrosEnTramo += metros;
         double largo = largoDelTramo();
         while (metrosEnTramo >= largo && largo > 0) {
@@ -80,6 +96,14 @@ public class Recorrido {
 
     public double rumbo() {
         return rumbo;
+    }
+
+    private double largoDelCircuito() {
+        double largo = 0;
+        for (int i = 1; i < circuito.size(); i++) {
+            largo += distanciaMetros(circuito.get(i - 1), circuito.get(i));
+        }
+        return largo;
     }
 
     private double largoDelTramo() {

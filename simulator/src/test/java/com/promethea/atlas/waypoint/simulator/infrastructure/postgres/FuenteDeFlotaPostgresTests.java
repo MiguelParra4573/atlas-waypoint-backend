@@ -129,6 +129,22 @@ class FuenteDeFlotaPostgresTests {
     }
 
     @Test
+    void lasPlacasSeguidasCompartenRutaAunqueSePidanMenos() {
+        for (int i = 1; i <= 7; i++) {
+            vehiculo("SIM-00" + i, "IDLE");
+        }
+        ruta("A", true, 2);
+        ruta("B", true, 2);
+
+        assertThat(fuente.cargar(7))
+                .extracting(vehiculo -> vehiculo.ruta().nombre())
+                .containsExactly("A", "A", "A", "B", "B", "B", "A");
+        assertThat(fuente.cargar(4))
+                .extracting(vehiculo -> vehiculo.ruta().nombre())
+                .containsExactly("A", "A", "A", "B");
+    }
+
+    @Test
     void sinRutasUtilesLaFlotaVieneVacia() {
         vehiculo("SIM-001", "IDLE");
         ruta("Inactiva", false, 3);

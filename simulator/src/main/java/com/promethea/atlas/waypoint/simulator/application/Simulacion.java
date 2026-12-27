@@ -6,9 +6,12 @@ import com.promethea.atlas.waypoint.simulator.domain.VehiculoSimulado;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
@@ -16,7 +19,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>Cada vehículo corre en su propio hilo virtual: mueve, publica y duerme de 2 a 5 segundos. Su
  * semilla es la de la corrida más su posición en la lista, para que cada uno tenga su propio ruido
- * y la corrida entera se repita.
+ * y la corrida entera se repita. Los que comparten ruta salen repartidos a lo largo de ella: el
+ * primero del inicio, y no todos del mismo punto. Eso no depende del azar, así que no cambia el
+ * ruido de una semilla.
  */
 @Service
 public class Simulacion {
@@ -37,16 +42,36 @@ public class Simulacion {
         if (flota.isEmpty()) {
             throw new IllegalStateException("No hay vehículos para simular");
         }
+        double[] salidas = salidas(flota);
         Contadores contadores = new Contadores();
         Instant fin = reloj.instant().plus(parametros.duracion());
         try (ExecutorService hilos = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < flota.size(); i++) {
                 VehiculoEnRuta vehiculo = flota.get(i);
+                double salida = salidas[i];
                 long semilla = parametros.semilla() + i;
-                hilos.execute(() -> mover(vehiculo, semilla, parametros, fin, contadores));
+                hilos.execute(() -> mover(vehiculo, salida, semilla, parametros, fin, contadores));
             }
         }
         return contadores.reporte();
+    }
+
+    /** Con tres vehículos en una ruta, sus salidas son 0, 1/3 y 2/3 del circuito. */
+    static double[] salidas(List<VehiculoEnRuta> flota) {
+        Map<String, Long> porRuta =
+                flota.stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        vehiculo -> vehiculo.ruta().nombre(),
+                                        Collectors.counting()));
+        Map<String, Integer> yaSalieron = new HashMap<>();
+        double[] salidas = new double[flota.size()];
+        for (int i = 0; i < salidas.length; i++) {
+            String ruta = flota.get(i).ruta().nombre();
+            int orden = yaSalieron.merge(ruta, 1, Integer::sum) - 1;
+            salidas[i] = (double) orden / porRuta.getOrDefault(ruta, 1L);
+        }
+        return salidas;
     }
 
     /*
@@ -55,13 +80,14 @@ public class Simulacion {
      */
     private void mover(
             VehiculoEnRuta vehiculo,
+            double salida,
             long semilla,
             ParametrosDeCorrida parametros,
             Instant fin,
             Contadores contadores) {
         VehiculoSimulado simulado =
                 new VehiculoSimulado(
-                        vehiculo.vehicleId(), vehiculo.ruta(), semilla, parametros.ruido());
+                        vehiculo.vehicleId(), vehiculo.ruta(), salida, semilla, parametros.ruido());
         Instant anterior = reloj.instant();
         while (reloj.instant().isBefore(fin)) {
             long espera =

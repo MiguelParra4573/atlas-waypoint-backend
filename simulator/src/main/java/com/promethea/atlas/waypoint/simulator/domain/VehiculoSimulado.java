@@ -27,9 +27,11 @@ public class VehiculoSimulado {
     private final ConfiguracionDeRuido config;
     private @Nullable Lectura retenida;
 
-    public VehiculoSimulado(UUID vehicleId, Ruta ruta, long semilla, ConfiguracionDeRuido config) {
+    /** {@code salida} es la fracción del circuito ya avanzada al empezar, de 0 a 1. */
+    public VehiculoSimulado(
+            UUID vehicleId, Ruta ruta, double salida, long semilla, ConfiguracionDeRuido config) {
         this.vehicleId = vehicleId;
-        this.recorrido = new Recorrido(ruta);
+        this.recorrido = new Recorrido(ruta, salida);
         this.ruido = new GeneradorDeRuido(semilla, config);
         this.config = config;
     }

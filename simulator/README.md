@@ -4,6 +4,12 @@ Proceso P08 de la Fase 3: cada vehículo recorre una ruta y publica su posición
 5 segundos, con ruido controlado y reproducible por semilla: excesos de velocidad, paradas, duplicados y
 mensajes desordenados. Al terminar escribe un reporte con lo publicado.
 
+Una ruta cuyo último punto es el primero se recorre siempre hacia adelante; una abierta, de ida y vuelta.
+Las rutas se reparten por grupos de vehículos seguidos, en orden de placa y de nombre de ruta: con 100
+operativos y 30 rutas, tres por ruta, y salen repartidos a lo largo de ella. El tamaño del grupo es la
+división entera de operativos entre rutas, así que al pasar de 120 vehículos con 30 rutas cambia qué
+placa recorre qué ruta.
+
 Es un proyecto Maven aparte del backend, con los mismos gates de calidad. Su única salida es Kafka. La
 flota y las rutas las **lee** de Postgres (`vehicle`, `route` y `route_point`) con un usuario que solo
 tiene `SELECT` y la conexión en solo lectura (G-WPT-033, opción a). No tiene driver de Redis.

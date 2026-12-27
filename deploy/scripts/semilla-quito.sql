@@ -1,7 +1,11 @@
 -- Datos de prueba centrados en Quito, Ecuador: 100 vehiculos (PBA-0001 a PBA-0100) con su GPS,
--- 40 conductores con cedula valida, 10 rutas activas, 3 geocercas, 8 puntos de entrega y 20
+-- 40 conductores con cedula valida, 30 rutas activas, 11 geocercas, 8 puntos de entrega y 20
 -- entregas PENDING. Requiere las migraciones 014 y 015 (catalogo de tipos y dispositivos GPS).
--- Idempotente: lo que ya existe no se toca. No es una migracion.
+-- Idempotente: lo que ya existe no se toca. Una base sembrada con las rutas en linea recta de antes
+-- se pasa a las nuevas con actualizar-mapa-quito.sql. No es una migracion.
+--
+-- Rutas y geocercas: (c) colaboradores de OpenStreetMap, ODbL 1.0. Salen de datos-mapa-quito.sql,
+-- que tiene que estar en esta misma carpeta.
 --
 --   podman compose --env-file .env exec postgres psql -U waypoint -d waypoint -f /scripts/semilla-quito.sql
 
@@ -53,44 +57,26 @@ CROSS JOIN LATERAL (
 WHERE v.plate LIKE 'PBA-%'
 ON CONFLICT DO NOTHING;
 
--- Rutas: punto inicial y paso por punto (~600 m) a lo largo de cada eje
+-- Rutas y geocercas calculadas sobre la red vial y los limites reales (deploy/datos-mapa)
+\ir datos-mapa-quito.sql
+
 INSERT INTO route (name, active)
-SELECT format('Quito Ruta %s', lpad(r::text, 2, '0')), true
-FROM generate_series(1, 10) AS r
+SELECT name, true FROM mapa_ruta ORDER BY name
 ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO route_point (route_id, seq, lat, lon)
-SELECT ruta.id, s, e.lat0 + (s - 1) * e.dlat, e.lon0 + (s - 1) * e.dlon
-FROM (VALUES
-  (1, -0.2150, -78.5030, 0.0055,  0.0006),  -- Av. 10 de Agosto
-  (2, -0.2250, -78.4960, 0.0055,  0.0003),  -- Av. Amazonas
-  (3, -0.2400, -78.4650, 0.0055,  0.0005),  -- Av. Simon Bolivar
-  (4, -0.2300, -78.5380, 0.0055,  0.0003),  -- Av. Mariscal Sucre
-  (5, -0.1500, -78.5450, 0.0055, -0.0004),  -- Av. Occidental
-  (6, -0.2000, -78.4880, 0.0055,  0.0008),  -- Av. 6 de Diciembre
-  (7, -0.2900, -78.5200, 0.0040,  0.0040),  -- Av. Maldonado
-  (8, -0.1800, -78.4830, 0.0050,  0.0022),  -- Av. Eloy Alfaro
-  (9, -0.1800, -78.4800, 0.0055, -0.0003),  -- Av. Shyris
-  (10,-0.1650, -78.5020, 0.0055,  0.0006)   -- Av. de la Prensa
-) AS e (r, lat0, lon0, dlat, dlon)
-JOIN route ruta ON ruta.name = format('Quito Ruta %s', lpad(e.r::text, 2, '0'))
-CROSS JOIN generate_series(1, 9) AS s
-WHERE NOT EXISTS (SELECT 1 FROM route_point p WHERE p.route_id = ruta.id);
+SELECT ruta.id, p.seq, (p.punto ->> 0)::numeric, (p.punto ->> 1)::numeric
+FROM mapa_ruta m
+JOIN route ruta ON ruta.name = m.name
+CROSS JOIN LATERAL jsonb_array_elements(m.points) WITH ORDINALITY AS p (punto, seq)
+WHERE NOT EXISTS (SELECT 1 FROM route_point x WHERE x.route_id = ruta.id);
 
--- Geocercas
 INSERT INTO geofence (name, polygon, speed_limit_kmh, active, fleet_wide)
-VALUES
- ('Quito Norte',
-  '[{"lat":-0.200,"lon":-78.560},{"lat":-0.200,"lon":-78.430},{"lat":-0.050,"lon":-78.430},{"lat":-0.050,"lon":-78.560}]',
-  50, true, false),
- ('Quito Sur',
-  '[{"lat":-0.350,"lon":-78.560},{"lat":-0.350,"lon":-78.430},{"lat":-0.200,"lon":-78.430},{"lat":-0.200,"lon":-78.560}]',
-  50, true, false),
- ('Centro Histórico',
-  '[{"lat":-0.2150,"lon":-78.5180},{"lat":-0.2150,"lon":-78.5060},{"lat":-0.2250,"lon":-78.5060},{"lat":-0.2250,"lon":-78.5180}]',
-  30, true, false)
+SELECT name, polygon, speed_limit_kmh, true, false FROM mapa_zona ORDER BY name
 ON CONFLICT (name) DO NOTHING;
 
+-- PBA-0001 a 0030 recorren las rutas 01 a 10, que no salen de Quito Norte, y PBA-0031 a 0060 las
+-- rutas 11 a 20, que no salen de Quito Sur: el simulador reparte tres vehiculos seguidos por ruta.
 INSERT INTO vehicle_geofence (vehicle_id, geofence_id)
 SELECT v.id, g.id
 FROM vehicle v
@@ -104,7 +90,7 @@ SELECT l.name, l.lat, l.lon, l.radius
 FROM (VALUES
   ('Quicentro',    -0.1766, -78.4797, 150),
   ('El Recreo',    -0.2531, -78.5206, 150),
-  ('La Carolina',  -0.1826, -78.4847, 200),
+  ('La Carolina',  -0.1826, -78.4847, 250),  -- dentro del parque: la calle mas cercana, a 219 m
   ('Cumbayá',      -0.2030, -78.4400, 150),
   ('Carcelén',     -0.0900, -78.4730, 150),
   ('Quitumbe',     -0.2940, -78.5430, 150),
@@ -114,14 +100,16 @@ FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM location x WHERE x.name = l.name);
 
 -- Entregas PENDING: origen y destino distintos, hoy y manana. Una entrega solo sale si su vehiculo
--- paso antes por el origen, asi que las asignadas salen de puntos que estan sobre una ruta y llevan
--- un vehiculo que la recorre (el simulador da al vehiculo n la ruta n % 10): Quicentro y El Inca,
--- ruta 9; La Carolina, ruta 6. El resto queda sin vehiculo, en la bandeja del despachador.
+-- paso antes por el origen, asi que las asignadas llevan un vehiculo cuya ruta pasa por el origen y
+-- despues por el destino: Quicentro y Cumbaya, ruta 21 (PBA-0061 a 0063); La Carolina y Quitumbe,
+-- ruta 22 (0064 a 0066); El Inca y La Carolina, ruta 03 (0007 a 0009). Las motos, que no admiten la
+-- carga, no se usan. El resto queda sin vehiculo, en la bandeja del despachador.
 INSERT INTO delivery (vehicle_id, origin_location_id, destination_location_id,
                       planned_start, planned_end, status, cargo_kg)
 SELECT (SELECT id FROM vehicle
-         WHERE plate = 'PBA-' || lpad((CASE i % 8 WHEN 0 THEN 9 WHEN 2 THEN 6 WHEN 7 THEN 39 END
-                                       + 10 * (i / 8))::text, 4, '0')),
+         WHERE plate = (CASE i % 8 WHEN 0 THEN ARRAY['PBA-0061', 'PBA-0062', 'PBA-0061']
+                                   WHEN 2 THEN ARRAY['PBA-0064', 'PBA-0065', 'PBA-0066']
+                                   WHEN 7 THEN ARRAY['PBA-0008', 'PBA-0009'] END)[1 + i / 8]),
        o.id, d.id,
        date_trunc('day', now()) + ((i / 10) * interval '1 day') + ((8 + i % 10) * interval '1 hour'),
        date_trunc('day', now()) + ((i / 10) * interval '1 day') + ((10 + i % 10) * interval '1 hour'),

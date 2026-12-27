@@ -21,4 +21,9 @@ public record Ruta(String nombre, List<PuntoDeRuta> puntos) {
         }
         puntos = List.copyOf(puntos);
     }
+
+    /** Si termina donde empieza: un circuito que se recorre siempre en el mismo sentido. */
+    public boolean esCerrada() {
+        return puntos.get(0).equals(puntos.get(puntos.size() - 1));
+    }
 }
