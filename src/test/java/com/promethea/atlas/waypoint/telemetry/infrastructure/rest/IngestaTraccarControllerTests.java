@@ -16,9 +16,12 @@ import com.promethea.atlas.waypoint.telemetry.infrastructure.rest.FlotaDePrueba.
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -32,6 +35,7 @@ import reactor.core.publisher.Mono;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "waypoint.ingesta.traccar-secreto=secreto-de-las-pruebas")
 @AutoConfigureWebTestClient
+@ExtendWith(OutputCaptureExtension.class)
 class IngestaTraccarControllerTests {
 
     private static final String IMEI = "490154203237518";
@@ -102,35 +106,36 @@ class IngestaTraccarControllerTests {
     }
 
     @Test
-    void unUniqueIdQueNoExisteDa404() {
+    void unUniqueIdQueNoExisteSeDaPorRecibidoYSoloQuedaEnElLogEnmascarado(CapturedOutput salida) {
         enviar(SECRETO, reenvio("999999999999999", Instant.now().toString(), 1, 5))
                 .expectStatus()
-                .isNotFound();
+                .isOk();
+
+        verify(publicador, never()).publicar(any(), any());
+        assertThat(salida).contains("***********9999").doesNotContain("999999999999999");
     }
 
     @Test
-    void unDispositivoSinVehiculoDa409() {
+    void unDispositivoSinVehiculoODeBajaSeDaPorRecibido() {
         String libre = "356938035643809";
         FlotaDePrueba.dispositivo(client, libre);
+        enviar(SECRETO, reenvio(libre, Instant.now().toString(), 1, 5)).expectStatus().isOk();
 
-        enviar(SECRETO, reenvio(libre, Instant.now().toString(), 1, 5))
-                .expectStatus()
-                .isEqualTo(409);
+        FlotaDePrueba.darDeBaja(client, dispositivo.id());
+        enviar(SECRETO, reenvio(IMEI, Instant.now().toString(), 1, 5)).expectStatus().isOk();
+
+        verify(publicador, never()).publicar(any(), any());
     }
 
     @Test
-    void losDatosImposiblesDan422() {
-        enviar(SECRETO, reenvio(IMEI, Instant.now().toString(), 95, 5))
-                .expectStatus()
-                .isEqualTo(422);
-        enviar(SECRETO, reenvio(IMEI, Instant.now().toString(), 1, 900))
-                .expectStatus()
-                .isEqualTo(422);
+    void losDatosImposiblesSeDanPorRecibidosYNoSePublican() {
+        enviar(SECRETO, reenvio(IMEI, Instant.now().toString(), 95, 5)).expectStatus().isOk();
+        enviar(SECRETO, reenvio(IMEI, Instant.now().toString(), 1, 900)).expectStatus().isOk();
         enviar(SECRETO, reenvio(IMEI, Instant.now().plusSeconds(900).toString(), 1, 5))
                 .expectStatus()
-                .isEqualTo(422);
-        enviar(SECRETO, "{}").expectStatus().isEqualTo(422);
-        enviar(SECRETO, "no es json").expectStatus().isEqualTo(422);
+                .isOk();
+        enviar(SECRETO, "{}").expectStatus().isOk();
+        enviar(SECRETO, "no es json").expectStatus().isOk();
         verify(publicador, never()).publicar(any(), any());
     }
 }

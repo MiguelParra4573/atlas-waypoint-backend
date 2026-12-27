@@ -32,9 +32,13 @@ import reactor.core.publisher.Mono;
  * dispositivo, se limita su tasa y se descarta lo imposible.
  *
  * <p>Orden: credencial ausente (401), dispositivo desconocido o de baja (404), credencial que no
- * coincide (401), sin vehículo (409), tasa excedida (429), lectura imposible (se descarta si viene
- * de un celular, 422 si viene de Traccar). Cuenta cada resultado en {@code ingesta.http} y, si el
- * dispositivo está registrado, anota su última señal o su último rechazo.
+ * coincide (401), sin vehículo (409), tasa excedida (429), lectura imposible (se descarta). Cuenta
+ * cada resultado en {@code ingesta.http} y, si el dispositivo está registrado, anota su última
+ * señal o su último rechazo.
+ *
+ * <p>Con Traccar, los rechazos que repetir no arregla (desconocido, de baja, sin vehículo, lectura
+ * imposible) se dan por recibidos: su reenvío reintenta ante cualquier respuesta que no sea 2xx,
+ * con una cola común, y un equipo mal configurado atrasaría los datos de los demás.
  */
 @Service
 public class IngestaHttp {
@@ -98,7 +102,8 @@ public class IngestaHttp {
 
     /**
      * Ingesta reenviada por un servidor Traccar, que se autentica con un secreto compartido y no
-     * con un token por dispositivo. Sin secreto configurado el endpoint está apagado (503).
+     * con un token por dispositivo. Sin secreto configurado el endpoint está apagado (503). Un
+     * rechazo definitivo termina sin error; el secreto malo y el exceso de lecturas, no.
      */
     public Mono<Void> deTraccar(@Nullable String secreto, Supplier<SolicitudDeIngesta> solicitud) {
         String esperado = propiedades.traccarSecreto();
@@ -117,7 +122,10 @@ public class IngestaHttp {
                                             "Falta el secreto del servidor o no coincide")));
         }
         return contar(
-                FuenteDeIngesta.TRACCAR, procesar(FuenteDeIngesta.TRACCAR, solicitud, d -> true));
+                        FuenteDeIngesta.TRACCAR,
+                        procesar(FuenteDeIngesta.TRACCAR, solicitud, d -> true))
+                .doOnError(LecturaInvalidaException.class, IngestaHttp::registrarIlegible)
+                .onErrorComplete(IngestaHttp::definitivo);
     }
 
     private Mono<Void> procesar(
@@ -131,12 +139,36 @@ public class IngestaHttp {
                                         .switchIfEmpty(
                                                 Mono.error(
                                                         () ->
-                                                                new DispositivoDesconocidoException(
-                                                                        solicitud.imei())))
+                                                                desconocido(
+                                                                        fuente, solicitud.imei())))
                                         .flatMap(d -> admitir(fuente, d, solicitud, autentica)))
                 .onErrorResume(
                         LecturaInvalidaException.class,
                         e -> anotarIlegible(e, autentica).then(Mono.error(e)));
+    }
+
+    private static DispositivoDesconocidoException desconocido(
+            FuenteDeIngesta fuente, String imei) {
+        if (fuente == FuenteDeIngesta.TRACCAR) {
+            LOG.info(
+                    "La pasarela mandó un GPS que no está registrado: {}",
+                    Imeis.enmascarar(Imeis.normalizar(imei)));
+        }
+        return new DispositivoDesconocidoException(imei);
+    }
+
+    /** Repetir el envío no lo arreglaría. */
+    private static boolean definitivo(Throwable error) {
+        return error instanceof DispositivoDesconocidoException
+                || error instanceof DispositivoSinVehiculoException
+                || error instanceof LecturaInvalidaException;
+    }
+
+    /** Si no se sabe de quién era, el log es el único rastro de la lectura descartada. */
+    private static void registrarIlegible(LecturaInvalidaException error) {
+        if (error.identificador() == null) {
+            LOG.info("Lectura de la pasarela descartada: {}", error.getMessage());
+        }
     }
 
     private Mono<DispositivoDeIngesta> buscar(String imei) {

@@ -204,10 +204,9 @@ class IngestaHttpTests {
     }
 
     @Test
-    void unaLecturaImposibleDeTraccarEs422() {
+    void unaLecturaImposibleDeTraccarSeDaPorRecibida() {
         StepVerifier.create(ingesta.deTraccar(SECRETO, () -> solicitud(95, 10d, AHORA)))
-                .expectError(LecturaInvalidaException.class)
-                .verify();
+                .verifyComplete();
 
         verify(publicador, never()).publicar(any(), any());
         assertThat(contados("traccar", "invalida")).isEqualTo(1);
@@ -274,7 +273,7 @@ class IngestaHttpTests {
     void unDispositivoDeBajaSeAnota() {
         dispositivo(false, null, TokenDeIngesta.hash(TOKEN));
 
-        StepVerifier.create(ingesta.deTraccar(SECRETO, () -> buena())).verifyError();
+        StepVerifier.create(ingesta.deTraccar(SECRETO, () -> buena())).verifyComplete();
 
         anotado(MotivoDeRechazo.DISPOSITIVO_DE_BAJA);
     }
@@ -337,6 +336,19 @@ class IngestaHttpTests {
                 .verifyComplete();
 
         anotado(MotivoDeRechazo.TOKEN_INVALIDO);
+    }
+
+    @Test
+    void traccarDaPorRecibidoLoDesconocidoYLoQueNoTieneVehiculo() {
+        dispositivo(true, null, null);
+        StepVerifier.create(ingesta.deTraccar(SECRETO, () -> buena())).verifyComplete();
+
+        when(dispositivos.buscarPorImei(IMEI)).thenReturn(Mono.empty());
+        StepVerifier.create(ingesta.deTraccar(SECRETO, () -> buena())).verifyComplete();
+
+        verify(publicador, never()).publicar(any(), any());
+        assertThat(contados("traccar", "sin_vehiculo")).isEqualTo(1);
+        assertThat(contados("traccar", "desconocido")).isEqualTo(1);
     }
 
     @Test

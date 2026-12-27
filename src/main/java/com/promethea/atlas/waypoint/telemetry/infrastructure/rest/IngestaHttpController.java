@@ -33,7 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Traccar. No lleva JWT: cada ruta se autentica sola (token del dispositivo o secreto compartido).
  * Respuesta 200 sin cuerpo si la lectura se aceptó y se publicó en {@code telemetry.raw}. En {@code
  * /ingesta/osmand} también responde 200 a una lectura inválida, que se descarta: con un error, el
- * celular la reintentaría sin fin y no enviaría las siguientes.
+ * celular la reintentaría sin fin y no enviaría las siguientes. {@code /ingesta/traccar} responde
+ * 200 a todo rechazo definitivo, por la misma razón.
  */
 @RestController
 @RequestMapping("/ingesta")
@@ -96,12 +97,12 @@ public class IngestaHttpController {
             description =
                     "Cuerpo {position: {fixTime, latitude, longitude, speed en nudos, course,"
                             + " accuracy}, device: {uniqueId}}. Se autentica con la cabecera"
-                            + " X-Waypoint-Secreto; sin secreto configurado en el servidor, 503.")
-    @ApiResponse(responseCode = "200", description = "Aceptada y publicada, sin cuerpo")
+                            + " X-Waypoint-Secreto; sin secreto configurado en el servidor, 503."
+                            + " Lo que repetir no arregla (dispositivo desconocido, de baja o sin"
+                            + " vehículo, datos imposibles) responde 200 y se descarta, para que"
+                            + " el reenvío no lo reintente.")
+    @ApiResponse(responseCode = "200", description = "Recibida, sin cuerpo; publicada o descartada")
     @ApiResponse(responseCode = "401", description = "Falta el secreto o no coincide")
-    @ApiResponse(responseCode = "404", description = "Dispositivo desconocido o de baja")
-    @ApiResponse(responseCode = "409", description = "Dispositivo sin vehículo asignado")
-    @ApiResponse(responseCode = "422", description = "Datos incompletos o imposibles")
     @ApiResponse(responseCode = "429", description = "Más lecturas por minuto que el límite")
     @ApiResponse(responseCode = "503", description = "El secreto de Traccar no está configurado")
     public Mono<Void> traccar(
