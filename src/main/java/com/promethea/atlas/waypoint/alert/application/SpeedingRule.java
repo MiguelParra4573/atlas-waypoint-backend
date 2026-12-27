@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -82,7 +83,21 @@ public class SpeedingRule implements AlertRule {
                             }
                             return ventanas.sumarExceso(posicion.vehicleId())
                                     .filter(seguidas -> seguidas >= lecturasDeExceso)
-                                    .map(seguidas -> Candidata.de(posicion.vehicleId(), tipo()));
+                                    .map(
+                                            seguidas ->
+                                                    Candidata.de(posicion.vehicleId(), tipo())
+                                                            .conMotivo(
+                                                                    motivo(
+                                                                            posicion, velocidad,
+                                                                            limite, situacion)));
                         });
+    }
+
+    private static MotivoDeAlerta motivo(
+            PosicionEvaluada posicion, double velocidad, int limite, SituacionEnZona situacion) {
+        return MotivoDeAlerta.en(posicion.punto())
+                .conMedida(velocidad, (double) limite)
+                // Fuera de todas sus zonas, el nombre que venga no es donde iba rápido.
+                .conZona(situacion.dentro() ? situacion.zona() : null);
     }
 }

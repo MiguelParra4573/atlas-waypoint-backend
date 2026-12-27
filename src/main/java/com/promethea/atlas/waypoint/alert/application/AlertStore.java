@@ -27,6 +27,18 @@ public interface AlertStore {
     Mono<Void> refrescar(UUID id, OffsetDateTime momento);
 
     /**
+     * Como {@link #refrescar}, y sube la medida del motivo si {@code medida} es mayor; nunca la
+     * baja ni se la pone a una alerta que no la tenía.
+     */
+    Mono<Void> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida);
+
+    /**
+     * Pasa a {@code RESOLVED} todas las abiertas del vehículo en un solo UPDATE, sin pisar un
+     * reconocimiento simultáneo, y devuelve las que cambió.
+     */
+    Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento);
+
+    /**
      * La alerta guardada, con id y fechas. Si es nueva y ya hay una abierta del mismo vehículo,
      * tipo y regla, falla con {@code DuplicateKeyException} (índice único parcial).
      */

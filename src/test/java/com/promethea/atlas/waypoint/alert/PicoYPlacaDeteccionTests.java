@@ -201,7 +201,7 @@ class PicoYPlacaDeteccionTests {
                                 .all()
                                 .collectList()
                                 .block())
-                .containsExactly("ALERT_CREATED 4 PICO_Y_PLACA", "ALERT_RESOLVED 4 PICO_Y_PLACA");
+                .containsExactly("ALERT_CREATED 5 PICO_Y_PLACA", "ALERT_RESOLVED 5 PICO_Y_PLACA");
     }
 
     @Test

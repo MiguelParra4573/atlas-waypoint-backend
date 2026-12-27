@@ -2,6 +2,8 @@ package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import java.time.Duration;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -42,6 +44,15 @@ public class DeliveryDelayedRule implements AlertRule {
                 .filter(
                         entrega ->
                                 !entrega.entregada() && posicion.ts().isAfter(entrega.plannedEnd()))
-                .map(entrega -> Candidata.deEntrega(posicion.vehicleId(), entrega.deliveryId()));
+                .map(
+                        entrega ->
+                                Candidata.deEntrega(posicion.vehicleId(), entrega.deliveryId())
+                                        .conMotivo(motivo(posicion, entrega)));
+    }
+
+    /** Minutos de retraso; no hay un límite con el que compararlos. */
+    private static MotivoDeAlerta motivo(PosicionEvaluada posicion, EntregaVigilada entrega) {
+        Duration retraso = Duration.between(entrega.plannedEnd(), posicion.ts());
+        return MotivoDeAlerta.en(posicion.punto()).conMedida(MotivoDeAlerta.minutos(retraso), null);
     }
 }

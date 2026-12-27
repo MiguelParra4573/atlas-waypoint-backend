@@ -73,4 +73,8 @@ public interface VehicleRepository
             "UPDATE vehicle SET status = :nuevo, updated_at = now() WHERE id = :id AND status ="
                     + " :esperado")
     Mono<Integer> actualizarEstadoSiEstaba(UUID id, String esperado, String nuevo);
+
+    /** Devuelve el id solo si no está de baja; la fila queda bloqueada contra cambios. */
+    @Query("SELECT id FROM vehicle WHERE id = :id AND status <> 'DECOMMISSIONED' FOR SHARE")
+    Mono<UUID> bloquearOperativo(UUID id);
 }

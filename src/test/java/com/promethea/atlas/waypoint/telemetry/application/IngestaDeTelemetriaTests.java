@@ -170,7 +170,9 @@ class IngestaDeTelemetriaTests {
                                 evento ->
                                         evento.tipo() == TipoDeEventoDeFlota.POSICION
                                                 && evento.vehicleId().equals(posicion.vehicleId())
-                                                && evento.datos().containsKey("lat")));
+                                                && evento.datos().containsKey("lat")
+                                                && Short.valueOf((short) 90)
+                                                        .equals(evento.datos().get("headingDeg"))));
     }
 
     @Test

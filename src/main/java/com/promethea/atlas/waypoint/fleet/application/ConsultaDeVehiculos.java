@@ -20,6 +20,14 @@ public class ConsultaDeVehiculos {
         return vehiculos.buscarPorId(id).map(VehiculoDeFlota::de);
     }
 
+    /**
+     * {@code true} si no está dado de baja; dentro de una transacción, además impide que se dé de
+     * baja hasta que termine.
+     */
+    public Mono<Boolean> bloquearOperativo(UUID id) {
+        return vehiculos.bloquearOperativo(id);
+    }
+
     /** Toda la flota operativa (sin dados de baja), por placa. */
     public Flux<VehiculoDeFlota> operativos() {
         return vehiculos.listarOperativos().map(VehiculoDeFlota::de);

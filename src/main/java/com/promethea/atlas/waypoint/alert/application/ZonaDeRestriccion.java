@@ -6,11 +6,12 @@ import reactor.core.publisher.Mono;
 
 /**
  * Puerto de salida: la geocerca elegida como perímetro. La geometría es de fleet. Una geocerca
- * desactivada o inexistente no es zona: las dos preguntas responden false.
+ * desactivada o inexistente no es zona: no está activa ni contiene nada.
  */
 public interface ZonaDeRestriccion {
 
     Mono<Boolean> activa(UUID geofenceId);
 
-    Mono<Boolean> contiene(UUID geofenceId, PuntoGeo punto);
+    /** El nombre de la geocerca si contiene el punto; vacío si no. */
+    Mono<String> zonaQueContiene(UUID geofenceId, PuntoGeo punto);
 }

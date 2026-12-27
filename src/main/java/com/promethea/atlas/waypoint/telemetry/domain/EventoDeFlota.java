@@ -10,8 +10,9 @@ import java.util.UUID;
  * que el navegador devuelve en {@code Last-Event-ID}. Quien publica usa {@link #nuevo}, con id 0.
  *
  * <p>Los campos de {@code datos} dependen del tipo (contrato decidido en G-WPT-023). Mínimo de la
- * ficha: posición con {@code ts}, {@code lat}, {@code lon} y {@code speedKmh}; entrega con {@code
- * deliveryId}, estado y hora real; alerta con {@code alertId}, {@code type} y estado.
+ * ficha: posición con {@code ts}, {@code lat}, {@code lon} y {@code speedKmh} (y {@code headingDeg}
+ * si el dispositivo lo manda); entrega con {@code deliveryId}, estado y hora real; alerta con
+ * {@code alertId}, {@code type} y estado.
  *
  * <p>{@code datos} admite valores nulos ({@code plate} de una alerta sin vehículo conocido, por
  * ejemplo): el contrato dice {@code |null}, no ausente. Conserva el orden de inserción.

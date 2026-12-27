@@ -11,6 +11,8 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import com.promethea.atlas.waypoint.alert.infrastructure.persistence.AlertRepository;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
@@ -212,5 +214,39 @@ class AlertControllerTests {
                         .map(fila -> fila.get("id", UUID.class))
                         .one()
                         .block());
+    }
+
+    @Test
+    void elPanelYElHistorialLlevanElMotivo() {
+        alertas.save(
+                        alerta.conMotivo(
+                                MotivoDeAlerta.en(new PuntoGeo(-0.18, -78.48))
+                                        .conMedida(112.5, 80d)
+                                        .conZona("Centro")))
+                .block();
+
+        for (String[] ruta :
+                new String[][] {
+                    {"/alerts", "$.items[0]"},
+                    {"/vehicles/" + vehiculo.id() + "/alerts", "$[0]"}
+                }) {
+            client.get()
+                    .uri(ruta[0])
+                    .headers(c -> c.setBearerAuth(tokens.con(EnumSet.of(VER_OPERACION))))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath(ruta[1] + ".measuredValue")
+                    .isEqualTo(112.5)
+                    .jsonPath(ruta[1] + ".thresholdValue")
+                    .isEqualTo(80.0)
+                    .jsonPath(ruta[1] + ".zoneName")
+                    .isEqualTo("Centro")
+                    .jsonPath(ruta[1] + ".lat")
+                    .isEqualTo(-0.18)
+                    .jsonPath(ruta[1] + ".lon")
+                    .isEqualTo(-78.48);
+        }
     }
 }

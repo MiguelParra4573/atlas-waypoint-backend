@@ -8,6 +8,8 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
@@ -152,5 +154,116 @@ class AlertStoreAdapterTests {
                         .map(fila -> fila.get("id", UUID.class))
                         .one()
                         .block());
+    }
+
+    private static final MotivoDeAlerta MOTIVO =
+            MotivoDeAlerta.en(new PuntoGeo(-0.18, -78.48)).conMedida(100, 80d).conZona("Centro");
+
+    private Alert conMotivo(AlertType tipo, MotivoDeAlerta motivo) {
+        return Objects.requireNonNull(
+                repositorio
+                        .save(
+                                Alert.nueva(vehiculo.id(), tipo, AlertSeverity.HIGH)
+                                        .conMotivo(motivo))
+                        .block());
+    }
+
+    private Alert leida(Alert alerta) {
+        return Objects.requireNonNull(repositorio.findById(alerta.id()).block());
+    }
+
+    @Test
+    void elMotivoVaYVuelveDeLaBaseConYSinDatos() {
+        Alert completa = conMotivo(AlertType.SPEEDING, MOTIVO);
+        Alert vacia = guardar(AlertType.LONG_STOP);
+
+        assertThat(leida(completa).motivo()).isEqualTo(MOTIVO);
+        assertThat(leida(vacia).motivo()).isEqualTo(MotivoDeAlerta.vacio());
+        StepVerifier.create(adaptador.historialDe(vehiculo.id()).collectList())
+                .assertNext(
+                        lista ->
+                                assertThat(lista)
+                                        .extracting(Alert::motivo)
+                                        .containsExactlyInAnyOrder(MOTIVO, MotivoDeAlerta.vacio()))
+                .verifyComplete();
+    }
+
+    @Test
+    void laMedidaSubeYNuncaBaja() {
+        Alert alerta = conMotivo(AlertType.SPEEDING, MOTIVO);
+        OffsetDateTime momento = OffsetDateTime.now(ZoneOffset.UTC);
+
+        adaptador.refrescarSubiendoMedida(alerta.id(), momento, 130).block();
+        adaptador.refrescarSubiendoMedida(alerta.id(), momento, 90).block();
+
+        assertThat(leida(alerta).motivo()).isEqualTo(MOTIVO.conMedida(130, 80d));
+    }
+
+    @Test
+    void unaAlertaSinMedidaSigueSinElla() {
+        Alert antigua = guardar(AlertType.SPEEDING);
+
+        adaptador
+                .refrescarSubiendoMedida(antigua.id(), OffsetDateTime.now(ZoneOffset.UTC), 130)
+                .block();
+
+        assertThat(leida(antigua).motivo().measuredValue()).isNull();
+    }
+
+    @Test
+    void repetirNoReabreUnaResueltaNiPierdeElReconocimiento() {
+        Alert reconocida = conMotivo(AlertType.SPEEDING, MOTIVO);
+        Alert resuelta = conMotivo(AlertType.LONG_STOP, MOTIVO);
+        UUID operador = usuario("repite@flota.test");
+        OffsetDateTime momento = OffsetDateTime.now(ZoneOffset.UTC);
+        adaptador.reconocerSiActiva(reconocida.id(), operador, momento).block();
+        repositorio.save(resuelta.resuelta(momento)).block();
+
+        adaptador.refrescarSubiendoMedida(reconocida.id(), momento, 130).block();
+        adaptador.refrescarSubiendoMedida(resuelta.id(), momento, 130).block();
+
+        assertThat(leida(reconocida).status()).isEqualTo(AlertStatus.ACKNOWLEDGED);
+        assertThat(leida(reconocida).acknowledgedBy()).isEqualTo(operador);
+        assertThat(leida(resuelta).status()).isEqualTo(AlertStatus.RESOLVED);
+        assertThat(leida(resuelta).motivo()).isEqualTo(MOTIVO);
+    }
+
+    @Test
+    void resolverDeVehiculoCierraSoloLasAbiertasYConservaElReconocimiento() {
+        Alert reconocida = conMotivo(AlertType.SPEEDING, MOTIVO);
+        guardar(AlertType.LONG_STOP);
+        Alert yaCerrada = guardar(AlertType.NO_SIGNAL);
+        UUID operador = usuario("baja@flota.test");
+        OffsetDateTime antes = OffsetDateTime.parse("2026-12-01T10:00:00Z");
+        adaptador.reconocerSiActiva(reconocida.id(), operador, antes).block();
+        repositorio.save(yaCerrada.resuelta(antes)).block();
+
+        StepVerifier.create(
+                        adaptador
+                                .resolverDeVehiculo(
+                                        vehiculo.id(), OffsetDateTime.now(ZoneOffset.UTC))
+                                .collectList())
+                .assertNext(
+                        cerradas -> {
+                            assertThat(cerradas)
+                                    .hasSize(2)
+                                    .allSatisfy(
+                                            a -> {
+                                                assertThat(a.status())
+                                                        .isEqualTo(AlertStatus.RESOLVED);
+                                                assertThat(a.resolvedAt()).isNotNull();
+                                            });
+                            assertThat(cerradas)
+                                    .filteredOn(a -> a.type() == AlertType.SPEEDING)
+                                    .singleElement()
+                                    .satisfies(
+                                            a -> {
+                                                assertThat(a.acknowledgedBy()).isEqualTo(operador);
+                                                assertThat(a.motivo()).isEqualTo(MOTIVO);
+                                            });
+                        })
+                .verifyComplete();
+        assertThat(leida(yaCerrada).resolvedAt()).isEqualTo(antes);
+        StepVerifier.create(adaptador.contarAbiertas()).expectNext(0L).verifyComplete();
     }
 }

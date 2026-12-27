@@ -1,10 +1,12 @@
 package com.promethea.atlas.waypoint.alert.application;
 
 import static com.promethea.atlas.waypoint.alert.domain.AlertType.GEOFENCE_EXIT;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -26,7 +28,7 @@ class GeofenceExitRuleTests {
 
     @Test
     void fueraDeTodasSusGeocercasHayCandidata() {
-        situacion(new SituacionEnZona(true, false, null));
+        situacion(new SituacionEnZona(true, false, null, null));
 
         StepVerifier.create(regla.evaluar(posicion))
                 .expectNextMatches(c -> c.type() == GEOFENCE_EXIT && c.deliveryId() == null)
@@ -35,31 +37,45 @@ class GeofenceExitRuleTests {
 
     @Test
     void dentroDeUnaGeocercaNoHayCandidata() {
-        situacion(new SituacionEnZona(true, true, null));
+        situacion(new SituacionEnZona(true, true, null, null));
 
         StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
     }
 
     @Test
     void sinGeocercasNoSeEvalua() {
-        situacion(new SituacionEnZona(false, false, null));
+        situacion(new SituacionEnZona(false, false, null, null));
 
         StepVerifier.create(regla.evaluar(posicion)).verifyComplete();
     }
 
     @Test
     void cesaAlVolverDentroOSinGeocercas() {
-        situacion(new SituacionEnZona(true, true, null));
+        situacion(new SituacionEnZona(true, true, null, null));
         StepVerifier.create(regla.cesa(posicion)).expectNext(true).verifyComplete();
 
-        situacion(new SituacionEnZona(false, false, null));
+        situacion(new SituacionEnZona(false, false, null, null));
         StepVerifier.create(regla.cesa(posicion)).expectNext(true).verifyComplete();
     }
 
     @Test
     void noCesaMientrasSigaFuera() {
-        situacion(new SituacionEnZona(true, false, null));
+        situacion(new SituacionEnZona(true, false, null, null));
 
         StepVerifier.create(regla.cesa(posicion)).expectNext(false).verifyComplete();
+    }
+
+    @Test
+    void elMotivoLlevaElLugarYLaZonaQueVengaEnLaSituacion() {
+        situacion(new SituacionEnZona(true, false, null, "Centro"));
+
+        StepVerifier.create(regla.evaluar(posicion))
+                .assertNext(
+                        c ->
+                                assertThat(c.motivo())
+                                        .isEqualTo(
+                                                MotivoDeAlerta.en(posicion.punto())
+                                                        .conZona("Centro")))
+                .verifyComplete();
     }
 }

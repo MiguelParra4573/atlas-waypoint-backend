@@ -218,4 +218,44 @@ class CambiosDelNegocioConsumerTests {
                                         CambiosDelNegocioConsumer.CAMPOS_ENTREGA.stream())
                                 .toList());
     }
+
+    @Test
+    void laVersionCincoLlevaElMotivo() {
+        when(empuje.alerta(any(), any())).thenReturn(Mono.empty());
+        String mensaje =
+                mensajeDeAlerta(5, vehicleId.toString())
+                        .replace(
+                                "\"resolvedAt\":null",
+                                "\"resolvedAt\":null,\"ruleId\":null,\"ruleName\":null,"
+                                        + "\"measuredValue\":112.5,\"thresholdValue\":80,"
+                                        + "\"zoneName\":\"Centro\",\"lat\":-0.18,\"lon\":-78.48");
+
+        StepVerifier.create(consumidor.alerta(registro("alerts.events", mensaje, "e1")))
+                .verifyComplete();
+
+        Map<String, Object> datos = datosEmpujados();
+        assertThat(datos.get("measuredValue")).isEqualTo(112.5);
+        assertThat(datos.get("thresholdValue")).isEqualTo(80);
+        assertThat(datos.get("zoneName")).isEqualTo("Centro");
+        assertThat(datos.get("lat")).isEqualTo(-0.18);
+        assertThat(datos.get("lon")).isEqualTo(-78.48);
+    }
+
+    @Test
+    void unMensajeDeLaVersionCuatroSaleSinMotivo() {
+        when(empuje.alerta(any(), any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(
+                        consumidor.alerta(
+                                registro(
+                                        "alerts.events",
+                                        mensajeDeAlerta(4, vehicleId.toString()),
+                                        "e1")))
+                .verifyComplete();
+
+        Map<String, Object> datos = datosEmpujados();
+        assertThat(datos).containsKeys("measuredValue", "thresholdValue", "zoneName", "lat", "lon");
+        assertThat(datos.get("measuredValue")).isNull();
+        assertThat(datos.get("lat")).isNull();
+    }
 }

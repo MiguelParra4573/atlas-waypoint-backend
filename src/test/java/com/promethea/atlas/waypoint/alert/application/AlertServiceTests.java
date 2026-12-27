@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.alert.domain.Alert;
@@ -13,6 +14,7 @@ import com.promethea.atlas.waypoint.alert.domain.AlertNotFoundException;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,6 +23,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -31,7 +34,9 @@ class AlertServiceTests {
     private final Clock reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
     private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
     private final SimpleMeterRegistry metricas = new SimpleMeterRegistry();
-    private final AlertService service = new AlertService(alertas, notificador, reloj, metricas);
+    private final DatosDeVehiculos vehiculos = mock(DatosDeVehiculos.class);
+    private final AlertService service =
+            new AlertService(alertas, notificador, vehiculos, reloj, metricas);
 
     private final UUID id = UUID.randomUUID();
     private final UUID usuario = UUID.randomUUID();
@@ -50,10 +55,12 @@ class AlertServiceTests {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    MotivoDeAlerta.vacio());
 
     {
         when(notificador.cambio(any())).thenReturn(Mono.empty());
+        when(vehiculos.bloquearOperativo(any())).thenReturn(Mono.just(true));
     }
 
     @Test
@@ -267,5 +274,31 @@ class AlertServiceTests {
         StepVerifier.create(service.resolver(id))
                 .expectError(AlertNotFoundException.class)
                 .verify();
+    }
+
+    @Test
+    void paraUnVehiculoDeBajaNoSeCreaNada() {
+        when(vehiculos.bloquearOperativo(any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(
+                        service.crear(
+                                Alert.nueva(
+                                        UUID.randomUUID(), AlertType.SPEEDING, AlertSeverity.HIGH)))
+                .verifyComplete();
+
+        verify(alertas, never()).guardar(any());
+        verifyNoInteractions(notificador);
+    }
+
+    @Test
+    void laBajaResuelveTodasConUnEventoPorCadaUna() {
+        Alert una = activa.resuelta(ahora);
+        Alert otra = activa.reconocida(usuario, ahora).resuelta(ahora);
+        when(alertas.resolverDeVehiculo(una.vehicleId(), ahora)).thenReturn(Flux.just(una, otra));
+
+        StepVerifier.create(service.resolverPorBaja(una.vehicleId())).verifyComplete();
+
+        verify(notificador).cambio(una);
+        verify(notificador).cambio(otra);
     }
 }

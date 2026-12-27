@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.alert.application;
 
 import static com.promethea.atlas.waypoint.alert.domain.AlertType.LONG_STOP;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.PuntoDeEntrega;
 import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import java.time.OffsetDateTime;
@@ -98,5 +100,21 @@ class LongStopRuleTests {
         StepVerifier.create(regla.cesa(enMarcha)).expectNext(true).verifyComplete();
         StepVerifier.create(regla.cesa(detenido)).expectNext(false).verifyComplete();
         StepVerifier.create(regla.cesa(sinVelocidad)).expectNext(false).verifyComplete();
+    }
+
+    @Test
+    void elMotivoLlevaLosMinutosDetenidoElMinimoYElLugar() {
+        var posicion = detenidoA(LEJOS, 0d);
+        when(ventanas.inicioDeParada(vehicleId, AHORA))
+                .thenReturn(Mono.just(AHORA.minusSeconds(690)));
+
+        StepVerifier.create(regla.evaluar(posicion))
+                .assertNext(
+                        c ->
+                                assertThat(c.motivo())
+                                        .isEqualTo(
+                                                MotivoDeAlerta.en(posicion.punto())
+                                                        .conMedida(11.5, 10d)))
+                .verifyComplete();
     }
 }

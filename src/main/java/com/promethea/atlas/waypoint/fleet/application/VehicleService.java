@@ -26,16 +26,19 @@ public class VehicleService {
     private final OngoingDeliveries ongoingDeliveries;
     private final VehicleTypeStore tipos;
     private final GpsDeviceStore dispositivos;
+    private final AlertasDeBaja alertas;
 
     public VehicleService(
             VehicleStore vehicleStore,
             OngoingDeliveries ongoingDeliveries,
             VehicleTypeStore tipos,
-            GpsDeviceStore dispositivos) {
+            GpsDeviceStore dispositivos,
+            AlertasDeBaja alertas) {
         this.vehicleStore = vehicleStore;
         this.ongoingDeliveries = ongoingDeliveries;
         this.tipos = tipos;
         this.dispositivos = dispositivos;
+        this.alertas = alertas;
     }
 
     /** El tipo debe ser un código del catálogo y estar activo (422 en el campo {@code type}). */
@@ -186,6 +189,11 @@ public class VehicleService {
         return vehicleStore.cambiarEstadoSi(id, VehicleStatus.ACTIVE, VehicleStatus.IDLE);
     }
 
+    /**
+     * Da de baja el vehículo, libera su GPS y cierra sus alertas, todo en una transacción. El
+     * vehículo se guarda antes de cerrar las alertas: ese UPDATE es el que frena a quien esté
+     * creando una en ese momento.
+     */
     @Transactional
     public Mono<Vehicle> retirar(UUID id) {
         return vehicleStore
@@ -208,7 +216,12 @@ public class VehicleService {
                                                 }))
                 .map(Vehicle::retirar)
                 .flatMap(vehicleStore::guardar)
-                .flatMap(retirado -> dispositivos.liberarDeVehiculo(id).thenReturn(retirado));
+                .flatMap(
+                        retirado ->
+                                dispositivos
+                                        .liberarDeVehiculo(id)
+                                        .then(Mono.defer(() -> alertas.cerrar(id)))
+                                        .thenReturn(retirado));
     }
 
     public Mono<PagedResult<Vehicle>> listar(PageParams pagina) {

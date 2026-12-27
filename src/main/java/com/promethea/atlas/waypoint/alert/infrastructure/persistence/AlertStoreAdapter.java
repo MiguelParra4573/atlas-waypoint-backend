@@ -39,6 +39,16 @@ public class AlertStoreAdapter implements AlertStore {
     }
 
     @Override
+    public Mono<Void> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida) {
+        return repositorio.refrescarSubiendoMedida(id, momento, medida).then();
+    }
+
+    @Override
+    public Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento) {
+        return repositorio.resolverDeVehiculo(vehicleId, momento);
+    }
+
+    @Override
     public Mono<Alert> guardar(Alert alerta) {
         return repositorio.save(alerta);
     }

@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import com.promethea.atlas.waypoint.alert.application.UltimasSenales.UltimaSenal;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -45,16 +47,21 @@ class DeteccionDeSinSenalTests {
         when(senales.deVehiculosOperativos())
                 .thenReturn(
                         Flux.just(
-                                new UltimaSenal(callado, haceSegundos(61)),
-                                new UltimaSenal(conSenal, haceSegundos(5)),
-                                new UltimaSenal(justoEnElUmbral, haceSegundos(60))));
+                                new UltimaSenal(callado, haceSegundos(61), -0.18, -78.48),
+                                new UltimaSenal(conSenal, haceSegundos(5), -0.18, -78.48),
+                                new UltimaSenal(justoEnElUmbral, haceSegundos(60), -0.18, -78.48)));
         when(deteccion.registrar(any())).thenReturn(Mono.empty());
 
         StepVerifier.create(barrido.barrer()).verifyComplete();
 
-        verify(deteccion).registrar(Candidata.de(callado, AlertType.NO_SIGNAL));
-        verify(deteccion, never()).registrar(Candidata.de(conSenal, AlertType.NO_SIGNAL));
-        verify(deteccion, never()).registrar(Candidata.de(justoEnElUmbral, AlertType.NO_SIGNAL));
+        // Solo el callado: minutos sin señal, el umbral y su última posición.
+        verify(deteccion)
+                .registrar(
+                        Candidata.de(callado, AlertType.NO_SIGNAL)
+                                .conMotivo(
+                                        MotivoDeAlerta.en(new PuntoGeo(-0.18, -78.48))
+                                                .conMedida(1.0, 1.0)));
+        verify(deteccion).registrar(any());
     }
 
     @Test

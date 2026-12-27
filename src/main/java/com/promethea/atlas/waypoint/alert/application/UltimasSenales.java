@@ -13,6 +13,6 @@ public interface UltimasSenales {
      */
     Flux<UltimaSenal> deVehiculosOperativos();
 
-    /** La hora de la última posición conocida de un vehículo. */
-    record UltimaSenal(UUID vehicleId, OffsetDateTime ts) {}
+    /** La hora y el lugar de la última posición conocida de un vehículo. */
+    record UltimaSenal(UUID vehicleId, OffsetDateTime ts, double lat, double lon) {}
 }

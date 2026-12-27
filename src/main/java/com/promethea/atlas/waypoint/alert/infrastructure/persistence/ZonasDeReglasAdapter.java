@@ -45,6 +45,11 @@ public class ZonasDeReglasAdapter implements ZonasDeReglas {
                 .map(zona -> zona.map(p -> p.contiene(punto.lat(), punto.lon())).orElse(false));
     }
 
+    @Override
+    public Mono<String> nombre(UUID geofenceId) {
+        return leer(geofenceId).flatMap(zona -> Mono.justOrEmpty(zona.map(Perimetro::nombre)));
+    }
+
     private Mono<Optional<Perimetro>> leer(UUID geofenceId) {
         return Mono.defer(
                 () -> {

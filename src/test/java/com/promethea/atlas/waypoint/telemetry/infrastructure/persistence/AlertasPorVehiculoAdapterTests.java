@@ -76,4 +76,26 @@ class AlertasPorVehiculoAdapterTests {
     void sinAlertasDaVacio() {
         StepVerifier.create(adaptador.delVehiculo(vehiculo("ALE003"))).verifyComplete();
     }
+
+    @Test
+    void traeElMotivoYNuloEnLasAntiguas() {
+        UUID mio = vehiculo("ALE004");
+        alerta(mio, "SPEEDING", "ACTIVE", 1);
+        alerta(mio, "LONG_STOP", "RESOLVED", 5);
+        db.sql(
+                        "UPDATE alert SET measured_value = 112.5, threshold_value = 80,"
+                                + " zone_name = 'Centro', lat = -0.18, lon = -78.48"
+                                + " WHERE type = 'SPEEDING'")
+                .fetch()
+                .rowsUpdated()
+                .block();
+
+        List<AlertaDelVehiculo> lista = adaptador.delVehiculo(mio).collectList().block();
+
+        assertThat(lista)
+                .extracting(AlertaDelVehiculo::motivo)
+                .containsExactly(
+                        new AlertaDelVehiculo.Motivo(112.5, 80d, "Centro", -0.18, -78.48),
+                        new AlertaDelVehiculo.Motivo(null, null, null, null, null));
+    }
 }

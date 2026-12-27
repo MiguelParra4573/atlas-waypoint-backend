@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Feriado;
 import com.promethea.atlas.waypoint.alert.domain.Horario;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -66,7 +67,7 @@ public class DeteccionPorRegla {
                 .filter(activas -> !activas.isEmpty())
                 .flatMap(activas -> dictamenes(activas, posicion))
                 .filter(dictamenes -> !dictamenes.isEmpty())
-                .flatMap(dictamenes -> aplicar(posicion.vehicleId(), dictamenes))
+                .flatMap(dictamenes -> aplicar(posicion, dictamenes))
                 .onErrorResume(
                         error -> {
                             LOG.warn("No se pudieron evaluar las reglas propias", error);
@@ -115,17 +116,17 @@ public class DeteccionPorRegla {
     }
 
     /** Una sola consulta de las abiertas del vehículo para todas las reglas. */
-    private Mono<Void> aplicar(UUID vehicleId, List<Dictamen> dictamenes) {
-        return alertas.abiertasDeRegla(vehicleId)
+    private Mono<Void> aplicar(PosicionEvaluada posicion, List<Dictamen> dictamenes) {
+        return alertas.abiertasDeRegla(posicion.vehicleId())
                 .collectList()
                 .flatMapMany(
                         abiertas ->
                                 Flux.fromIterable(dictamenes)
-                                        .concatMap(d -> aplicar(vehicleId, d, abiertas)))
+                                        .concatMap(d -> aplicar(posicion, d, abiertas)))
                 .then();
     }
 
-    private Mono<Void> aplicar(UUID vehicleId, Dictamen dictamen, List<Alert> abiertas) {
+    private Mono<Void> aplicar(PosicionEvaluada posicion, Dictamen dictamen, List<Alert> abiertas) {
         ReglaDeAlerta regla = dictamen.regla();
         UUID id = Objects.requireNonNull(regla.id());
         Mono<Alert> abierta =
@@ -139,21 +140,34 @@ public class DeteccionPorRegla {
                                                 Objects.requireNonNull(a.id()),
                                                 OffsetDateTime.now(reloj))
                                         .thenReturn(true))
-                .switchIfEmpty(Mono.defer(() -> crear(vehicleId, regla, id)))
+                .switchIfEmpty(Mono.defer(() -> crear(posicion, regla, id)))
                 .then();
     }
 
-    private Mono<Boolean> crear(UUID vehicleId, ReglaDeAlerta regla, UUID id) {
+    private Mono<Boolean> crear(PosicionEvaluada posicion, ReglaDeAlerta regla, UUID id) {
         Alert nueva =
                 Alert.deRegla(
-                        vehicleId,
+                        posicion.vehicleId(),
                         regla.type(),
                         regla.severity(),
                         id,
                         Objects.requireNonNull(regla.name()));
         // Otra lectura la creó primero: el índice único ya dejó una sola.
-        return servicio.crear(nueva)
+        return motivo(regla, posicion)
+                .flatMap(motivo -> servicio.crear(nueva.conMotivo(motivo)))
                 .thenReturn(true)
                 .onErrorResume(DuplicateKeyException.class, error -> Mono.just(false));
+    }
+
+    /** Un motivo incompleto no impide abrir la alerta. */
+    private Mono<MotivoDeAlerta> motivo(ReglaDeAlerta regla, PosicionEvaluada posicion) {
+        return Mono.justOrEmpty(condiciones.get(regla.type()))
+                .flatMap(condicion -> condicion.motivo(regla, posicion))
+                .onErrorResume(
+                        error -> {
+                            LOG.warn("No se pudo leer el motivo de la regla {}", regla.id(), error);
+                            return Mono.empty();
+                        })
+                .defaultIfEmpty(MotivoDeAlerta.en(posicion.punto()));
     }
 }

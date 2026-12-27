@@ -30,27 +30,39 @@ public class AlertService {
 
     private final AlertStore alertas;
     private final AlertChangeNotifier notificador;
+    private final DatosDeVehiculos vehiculos;
     private final Clock reloj;
     private final MeterRegistry metricas;
 
     public AlertService(
             AlertStore alertas,
             AlertChangeNotifier notificador,
+            DatosDeVehiculos vehiculos,
             Clock reloj,
             MeterRegistry metricas) {
         this.alertas = alertas;
         this.notificador = notificador;
+        this.vehiculos = vehiculos;
         this.reloj = reloj;
         this.metricas = metricas;
     }
 
     /**
      * Guarda la alerta nueva y registra su evento, en una sola transacción. Si ya hay una abierta
-     * del mismo vehículo y tipo, falla con {@code DuplicateKeyException} y no queda nada.
+     * del mismo vehículo y tipo, falla con {@code DuplicateKeyException} y no queda nada. Vacío,
+     * sin escribir, si el vehículo está dado de baja.
+     *
+     * <p>El bloqueo de la fila del vehículo ordena esta creación con una baja simultánea: o la baja
+     * va primero y aquí ya no se crea, o espera a esta transacción y cierra la alerta creada.
      */
     @Transactional
     public Mono<Alert> crear(Alert nueva) {
-        return alertas.guardar(nueva).flatMap(this::avisar).doOnNext(this::contarCreada);
+        return vehiculos
+                .bloquearOperativo(nueva.vehicleId())
+                .filter(operativo -> operativo)
+                .flatMap(operativo -> alertas.guardar(nueva))
+                .flatMap(this::avisar)
+                .doOnNext(this::contarCreada);
     }
 
     private void contarCreada(Alert alerta) {
@@ -136,6 +148,20 @@ public class AlertService {
     @Transactional
     public Mono<Void> resolverPorEntrega(UUID deliveryId) {
         return alertas.abiertasDeEntrega(deliveryId).concatMap(this::cerrar).then();
+    }
+
+    /**
+     * Cierra todas las alertas abiertas de un vehículo que se da de baja, con un evento por cada
+     * una. Se llama dentro de la transacción de la baja: si algo falla no queda ni una ni otra.
+     */
+    @Transactional
+    public Mono<Void> resolverPorBaja(UUID vehicleId) {
+        // Primero se leen todas: el aviso usa la misma conexión que el UPDATE que las devuelve.
+        return alertas.resolverDeVehiculo(vehicleId, OffsetDateTime.now(reloj))
+                .collectList()
+                .flatMapMany(Flux::fromIterable)
+                .concatMap(this::avisar)
+                .then();
     }
 
     private Mono<Alert> cerrar(Alert abierta) {

@@ -3,9 +3,13 @@ package com.promethea.atlas.waypoint.alert.application;
 import com.promethea.atlas.waypoint.alert.application.UltimasSenales.UltimaSenal;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.Objects;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -57,7 +61,18 @@ public class DeteccionDeSinSenal {
                 .flatMap(
                         regla ->
                                 deteccion.registrar(
-                                        Candidata.de(senal.vehicleId(), AlertType.NO_SIGNAL)));
+                                        Candidata.de(senal.vehicleId(), AlertType.NO_SIGNAL)
+                                                .conMotivo(motivo(regla, senal, ahora))));
+    }
+
+    /** Minutos sin señal, y dónde estaba la última vez que se supo de él. */
+    private static MotivoDeAlerta motivo(
+            ReglaDeAlerta regla, UltimaSenal senal, OffsetDateTime ahora) {
+        int umbral = Objects.requireNonNull(regla.sinSenalS());
+        return MotivoDeAlerta.en(new PuntoGeo(senal.lat(), senal.lon()))
+                .conMedida(
+                        MotivoDeAlerta.minutos(Duration.between(senal.ts(), ahora)),
+                        MotivoDeAlerta.minutos(Duration.ofSeconds(umbral)));
     }
 
     private static boolean callado(

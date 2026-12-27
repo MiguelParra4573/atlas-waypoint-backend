@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MiguelParra4573/atlas-waypoint-backend/contracts/events/alert/alerts.events.v5.json",
+  "title": "AlertaEvento v5",
+  "description": "Una alerta creada, reconocida o resuelta, en el topic alerts.events. La escribe el outbox transaccional (T01) en la misma transacción que el cambio y la publica el relé con clave vehicleId y cabecera eventId (id de la fila de outbox). Entrega al menos una vez: el consumidor deduplica por eventId. El stream SSE la consume (G-WPT-022) y emite el evento alert con estos campos más plate. Reemplaza a v4: añade el motivo (measuredValue, thresholdValue, zoneName, lat y lon), que es el del momento de apertura; solo en SPEEDING measuredValue sube si el episodio empeora, sin publicar un evento por ello. El consumidor acepta v2, v3, v4 y v5.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "eventType", "id", "vehicleId", "deliveryId", "type", "severity", "status", "triggeredAt", "lastSeenAt", "acknowledgedBy", "acknowledgedAt", "resolvedAt", "ruleId", "ruleName", "measuredValue", "thresholdValue", "zoneName", "lat", "lon"],
+  "properties": {
+    "schemaVersion": { "const": 5 },
+    "eventType": { "enum": ["ALERT_CREATED", "ALERT_ACKNOWLEDGED", "ALERT_RESOLVED"] },
+    "id": { "type": "string", "format": "uuid" },
+    "vehicleId": { "type": "string", "format": "uuid", "description": "Igual a la clave del mensaje" },
+    "deliveryId": { "type": ["string", "null"], "format": "uuid", "description": "Solo en DELIVERY_DELAYED; null en los demás tipos" },
+    "type": { "enum": ["SPEEDING", "GEOFENCE_EXIT", "LONG_STOP", "NO_SIGNAL", "DELIVERY_DELAYED", "PICO_Y_PLACA", "ZONE_ENTRY", "OFF_HOURS"] },
+    "severity": { "enum": ["LOW", "MEDIUM", "HIGH"] },
+    "status": { "enum": ["ACTIVE", "ACKNOWLEDGED", "RESOLVED"] },
+    "triggeredAt": { "type": "string", "format": "date-time" },
+    "lastSeenAt": { "type": "string", "format": "date-time" },
+    "acknowledgedBy": { "type": ["string", "null"], "format": "uuid" },
+    "acknowledgedAt": { "type": ["string", "null"], "format": "date-time" },
+    "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+    "ruleId": { "type": ["string", "null"], "format": "uuid", "description": "La regla propia en ZONE_ENTRY y OFF_HOURS; null en los demás tipos" },
+    "ruleName": { "type": ["string", "null"], "description": "Nombre que tenía la regla propia al crear la alerta; null si la causó una de fábrica" },
+    "measuredValue": { "type": ["number", "null"], "description": "SPEEDING: km/h; LONG_STOP y NO_SIGNAL: minutos; DELIVERY_DELAYED: minutos de retraso; null en los demás tipos y en las alertas anteriores a guardar el motivo" },
+    "thresholdValue": { "type": ["number", "null"], "description": "El límite vigente, en la unidad de measuredValue; null en DELIVERY_DELAYED" },
+    "zoneName": { "type": ["string", "null"], "description": "Zona implicada, si la hay" },
+    "lat": { "type": ["number", "null"], "minimum": -90, "maximum": 90, "description": "Dónde estaba el vehículo al abrirse; va con lon o ninguna" },
+    "lon": { "type": ["number", "null"], "minimum": -180, "maximum": 180 }
+  }
+}

@@ -73,6 +73,8 @@ class UltimasSenalesAdapterTests {
                 .satisfies(
                         senal -> {
                             assertThat(senal.vehicleId()).isEqualTo(activo);
+                            assertThat(senal.lat()).isEqualTo(-12.05);
+                            assertThat(senal.lon()).isEqualTo(-77.04);
                             assertThat(senal.ts().toInstant())
                                     .isEqualTo(T0.plusMinutes(7).toInstant());
                         });

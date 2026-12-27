@@ -26,7 +26,7 @@ public class AlertasPorVehiculoAdapter implements AlertasPorVehiculo {
         return db.sql(
                         """
                         SELECT id, type, severity, status, triggered_at, resolved_at, rule_id,
-                            rule_name
+                            rule_name, measured_value, threshold_value, zone_name, lat, lon
                         FROM alert
                         WHERE vehicle_id = :id
                         ORDER BY triggered_at DESC
@@ -42,7 +42,13 @@ public class AlertasPorVehiculoAdapter implements AlertasPorVehiculo {
                                         fila.get("triggered_at", OffsetDateTime.class),
                                         fila.get("resolved_at", OffsetDateTime.class),
                                         fila.get("rule_id", UUID.class),
-                                        fila.get("rule_name", String.class)))
+                                        fila.get("rule_name", String.class),
+                                        new AlertaDelVehiculo.Motivo(
+                                                fila.get("measured_value", Double.class),
+                                                fila.get("threshold_value", Double.class),
+                                                fila.get("zone_name", String.class),
+                                                fila.get("lat", Double.class),
+                                                fila.get("lon", Double.class))))
                 .all();
     }
 }

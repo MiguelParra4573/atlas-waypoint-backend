@@ -1,12 +1,14 @@
 package com.promethea.atlas.waypoint.alert.application;
 
 import static com.promethea.atlas.waypoint.alert.domain.AlertType.SPEEDING;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +32,7 @@ class SpeedingRuleTests {
     @BeforeEach
     void preparar() {
         when(zonas.situacion(any(), any()))
-                .thenReturn(Mono.just(new SituacionEnZona(false, false, null)));
+                .thenReturn(Mono.just(new SituacionEnZona(false, false, null, null)));
     }
 
     @Test
@@ -64,7 +66,7 @@ class SpeedingRuleTests {
     @Test
     void elLimiteDeLaGeocercaGanaAlGlobal() {
         when(zonas.situacion(any(), any()))
-                .thenReturn(Mono.just(new SituacionEnZona(true, true, 120)));
+                .thenReturn(Mono.just(new SituacionEnZona(true, true, 120, null)));
         when(ventanas.reiniciar(vehicleId, SPEEDING)).thenReturn(Mono.empty());
 
         StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
@@ -121,6 +123,34 @@ class SpeedingRuleTests {
         StepVerifier.create(regla.cesa(sinVelocidad)).expectNext(false).verifyComplete();
         StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(null)).cesa(posicion))
                 .expectNext(false)
+                .verifyComplete();
+    }
+
+    @Test
+    void elMotivoLlevaVelocidadLimiteZonaYLugar() {
+        when(zonas.situacion(any(), any()))
+                .thenReturn(Mono.just(new SituacionEnZona(true, true, 60, "Centro")));
+        when(ventanas.sumarExceso(vehicleId)).thenReturn(Mono.just(3L));
+
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
+                .assertNext(
+                        c ->
+                                assertThat(c.motivo())
+                                        .isEqualTo(
+                                                MotivoDeAlerta.en(posicion.punto())
+                                                        .conMedida(100, 60d)
+                                                        .conZona("Centro")))
+                .verifyComplete();
+    }
+
+    @Test
+    void fueraDeSusZonasElMotivoNoNombraNinguna() {
+        when(zonas.situacion(any(), any()))
+                .thenReturn(Mono.just(new SituacionEnZona(true, false, null, "Centro")));
+        when(ventanas.sumarExceso(vehicleId)).thenReturn(Mono.just(3L));
+
+        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
+                .assertNext(c -> assertThat(c.motivo().zoneName()).isNull())
                 .verifyComplete();
     }
 }

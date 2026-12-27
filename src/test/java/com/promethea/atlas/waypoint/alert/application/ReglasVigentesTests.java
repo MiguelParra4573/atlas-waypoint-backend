@@ -3,7 +3,6 @@ package com.promethea.atlas.waypoint.alert.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,6 +11,8 @@ import com.promethea.atlas.waypoint.alert.application.UltimasSenales.UltimaSenal
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
 import java.time.Instant;
@@ -46,7 +47,7 @@ class ReglasVigentesTests {
         when(tipos.delVehiculo(moto)).thenReturn(Mono.just("MOTORCYCLE"));
         when(tipos.delVehiculo(camion)).thenReturn(Mono.just("TRUCK"));
         when(zonas.situacion(any(), any()))
-                .thenReturn(Mono.just(new SituacionEnZona(false, false, null)));
+                .thenReturn(Mono.just(new SituacionEnZona(false, false, null, null)));
         when(ventanas.sumarExceso(any())).thenReturn(Mono.just(3L));
         when(ventanas.reiniciar(any(), any())).thenReturn(Mono.empty());
     }
@@ -134,7 +135,8 @@ class ReglasVigentesTests {
         enLaBase(propia(AlertType.SPEEDING, true, 60, null));
 
         StepVerifier.create(velocidad().evaluar(posicion(moto, 70)))
-                .expectNext(Candidata.de(moto, AlertType.SPEEDING))
+                .expectNextMatches(
+                        c -> c.vehicleId().equals(moto) && c.type() == AlertType.SPEEDING)
                 .verifyComplete();
         StepVerifier.create(velocidad().evaluar(posicion(camion, 70))).verifyComplete();
         StepVerifier.create(velocidad().cesa(posicion(moto, 70)))
@@ -147,7 +149,7 @@ class ReglasVigentesTests {
     void conGeocercaMandaElMenorEnEvaluarYEnCesa() {
         enLaBase(propia(AlertType.SPEEDING, true, 60, null));
         when(zonas.situacion(any(), any()))
-                .thenReturn(Mono.just(new SituacionEnZona(true, true, 120)));
+                .thenReturn(Mono.just(new SituacionEnZona(true, true, 120, null)));
 
         StepVerifier.create(velocidad().evaluar(posicion(moto, 70)))
                 .expectNextCount(1)
@@ -157,7 +159,7 @@ class ReglasVigentesTests {
                 .verifyComplete();
 
         when(zonas.situacion(any(), any()))
-                .thenReturn(Mono.just(new SituacionEnZona(true, true, 30)));
+                .thenReturn(Mono.just(new SituacionEnZona(true, true, 30, null)));
 
         StepVerifier.create(velocidad().evaluar(posicion(moto, 40)))
                 .expectNextCount(1)
@@ -181,17 +183,22 @@ class ReglasVigentesTests {
         when(senales.deVehiculosOperativos())
                 .thenReturn(
                         Flux.just(
-                                new UltimaSenal(moto, hace),
-                                new UltimaSenal(otraMoto, reciente),
-                                new UltimaSenal(camion, hace)));
+                                new UltimaSenal(moto, hace, -0.18, -78.48),
+                                new UltimaSenal(otraMoto, reciente, -0.18, -78.48),
+                                new UltimaSenal(camion, hace, -0.18, -78.48)));
 
         new DeteccionDeSinSenal(senales, deteccion, reglas, Clock.fixed(AHORA, ZoneOffset.UTC))
                 .barrer()
                 .block();
 
-        verify(deteccion).registrar(Candidata.de(moto, AlertType.NO_SIGNAL));
-        verify(deteccion, never()).registrar(Candidata.de(otraMoto, AlertType.NO_SIGNAL));
-        verify(deteccion, never()).registrar(Candidata.de(camion, AlertType.NO_SIGNAL));
+        // Solo la moto callada: el umbral propio es de 600 s y lleva 900.
+        verify(deteccion)
+                .registrar(
+                        Candidata.de(moto, AlertType.NO_SIGNAL)
+                                .conMotivo(
+                                        MotivoDeAlerta.en(new PuntoGeo(-0.18, -78.48))
+                                                .conMedida(15, 10d)));
+        verify(deteccion).registrar(any());
     }
 
     @Test

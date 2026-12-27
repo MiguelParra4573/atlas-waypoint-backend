@@ -10,6 +10,7 @@ import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import com.promethea.atlas.waypoint.alert.domain.ClaseDeFeriado;
 import com.promethea.atlas.waypoint.alert.domain.Feriado;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.fleet.domain.ExencionPicoPlaca;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -37,7 +38,9 @@ class PicoYPlacaRuleTests {
 
     private void abre(PosicionEvaluada posicion) {
         StepVerifier.create(mundo.regla.evaluar(posicion))
-                .expectNext(Candidata.de(mundo.id, AlertType.PICO_Y_PLACA))
+                .expectNext(
+                        Candidata.de(mundo.id, AlertType.PICO_Y_PLACA)
+                                .conMotivo(MotivoDeAlerta.en(posicion.punto()).conZona("Centro")))
                 .verifyComplete();
     }
 
@@ -214,7 +217,7 @@ class PicoYPlacaRuleTests {
 
     @Test
     void unFalloDeGeometriaNoCierra() {
-        when(mundo.zona.contiene(any(), any()))
+        when(mundo.zona.zonaQueContiene(any(), any()))
                 .thenReturn(Mono.error(new IllegalStateException("base")));
 
         noAbre(posicion(LUNES_7, 30d));

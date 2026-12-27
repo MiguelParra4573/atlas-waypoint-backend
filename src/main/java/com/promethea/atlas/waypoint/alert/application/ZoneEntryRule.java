@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Instant;
 import java.util.UUID;
@@ -36,6 +37,15 @@ public class ZoneEntryRule implements CondicionDeRegla {
         }
         return zonas.contiene(geocerca, posicion.punto())
                 .map(dentro -> dentro ? Veredicto.ABRE : Veredicto.CIERRA);
+    }
+
+    @Override
+    public Mono<MotivoDeAlerta> motivo(ReglaDeAlerta regla, PosicionEvaluada posicion) {
+        MotivoDeAlerta aqui = MotivoDeAlerta.en(posicion.punto());
+        return Mono.justOrEmpty(regla.geofenceId())
+                .flatMap(zonas::nombre)
+                .map(aqui::conZona)
+                .defaultIfEmpty(aqui);
     }
 
     /** Sin posición nueva solo cambia si desactivan la geocerca, como en el pico y placa. */

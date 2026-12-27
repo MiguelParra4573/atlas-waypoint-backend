@@ -4,13 +4,15 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * El mensaje de {@code alerts.events}, tal como lo define {@code alerts.events.v4.json}: la alerta
+ * El mensaje de {@code alerts.events}, tal como lo define {@code alerts.events.v5.json}: la alerta
  * entera, con el tipo de evento que lo causó. La placa no va: la agrega quien consume, que conoce
  * los vehículos.
  */
@@ -29,11 +31,18 @@ record AlertaEvento(
         @Nullable OffsetDateTime acknowledgedAt,
         @Nullable OffsetDateTime resolvedAt,
         @Nullable UUID ruleId,
-        @Nullable String ruleName) {
+        @Nullable String ruleName,
+        @Nullable Double measuredValue,
+        @Nullable Double thresholdValue,
+        @Nullable String zoneName,
+        @Nullable Double lat,
+        @Nullable Double lon) {
 
-    static final int VERSION = 4;
+    static final int VERSION = 5;
 
     static AlertaEvento de(Alert alerta) {
+        MotivoDeAlerta motivo = alerta.motivo();
+        PuntoGeo punto = motivo.punto();
         return new AlertaEvento(
                 VERSION,
                 tipoDeEvento(alerta.status()),
@@ -49,7 +58,12 @@ record AlertaEvento(
                 alerta.acknowledgedAt(),
                 alerta.resolvedAt(),
                 alerta.ruleId(),
-                alerta.ruleName());
+                alerta.ruleName(),
+                motivo.measuredValue(),
+                motivo.thresholdValue(),
+                motivo.zoneName(),
+                punto == null ? null : punto.lat(),
+                punto == null ? null : punto.lon());
     }
 
     /** El estado en que queda la alerta dice qué pasó: nueva, reconocida o resuelta. */
