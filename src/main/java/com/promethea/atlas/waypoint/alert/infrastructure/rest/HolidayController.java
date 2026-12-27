@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.alert.application.CalendarioDeFeriados;
+import com.promethea.atlas.waypoint.alert.application.ResumenDeCarga;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -55,6 +56,17 @@ public class HolidayController {
                         creado ->
                                 ResponseEntity.created(URI.create("/holidays/" + creado.id()))
                                         .body(creado));
+    }
+
+    @PostMapping("/bulk")
+    @Operation(
+            summary = "Cargar varios feriados de una vez",
+            description = "De 1 a 366 días, todos o ninguno. onExisting: SKIP o UPDATE.")
+    @ApiResponse(responseCode = "200", description = "Cuántos se crearon, cambiaron u omitieron.")
+    @ApiResponse(responseCode = "409", description = "Otra escritura ocupó una de las fechas.")
+    @ApiResponse(responseCode = "422", description = "Datos inválidos, con todos los errores.")
+    public Mono<ResumenDeCarga> cargar(@RequestBody HolidayBulkRequest cuerpo) {
+        return calendario.cargar(cuerpo.filas(), cuerpo.siExiste());
     }
 
     @PutMapping("/{id}")

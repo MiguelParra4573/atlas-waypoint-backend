@@ -28,6 +28,7 @@ class AccionAuditadaTests {
         "PUT,/alert-rules/SPEEDING,EDITAR",
         "PUT,/alert-rules/pico-y-placa,EDITAR",
         "POST,/holidays,CREAR",
+        "POST,/holidays/bulk,CARGA_MASIVA",
         "PUT,/holidays/" + ID + ",EDITAR",
         "DELETE,/holidays/" + ID + ",BAJA",
         "POST,/alert-rules/custom,CREAR",

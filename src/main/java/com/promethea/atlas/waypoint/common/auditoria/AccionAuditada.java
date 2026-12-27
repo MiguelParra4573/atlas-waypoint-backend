@@ -60,8 +60,12 @@ public record AccionAuditada(
             }
         }
         String sufijo = segmentos.length > posicion + 1 ? segmentos[posicion + 1] : null;
-        return Optional.of(
-                new AccionAuditada(accion(metodo, sufijo), segmentos[0], id, referencia));
+        // La carga de feriados no es el alta de uno: se distingue en la consulta de auditoría.
+        String accion =
+                "holidays".equals(segmentos[0]) && "bulk".equals(referencia)
+                        ? "CARGA_MASIVA"
+                        : accion(metodo, sufijo);
+        return Optional.of(new AccionAuditada(accion, segmentos[0], id, referencia));
     }
 
     private static String accion(String metodo, @Nullable String sufijo) {

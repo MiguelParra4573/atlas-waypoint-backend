@@ -5,21 +5,28 @@ import com.promethea.atlas.waypoint.alert.domain.Feriado;
 import com.promethea.atlas.waypoint.alert.domain.FeriadoDuplicadoException;
 import com.promethea.atlas.waypoint.alert.domain.FeriadoInvalidoException;
 import com.promethea.atlas.waypoint.alert.domain.FeriadoNoEncontradoException;
+import com.promethea.atlas.waypoint.common.ValidacionMultipleException;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -32,17 +39,29 @@ public class CalendarioDeFeriados {
 
     static final Duration VIGENCIA = Duration.ofSeconds(10);
 
+    /** Los días de un año bisiesto. */
+    static final int CARGA_MAXIMA = 366;
+
     private static final Logger LOG = LoggerFactory.getLogger(CalendarioDeFeriados.class);
+
+    /** Qué hace una carga con las fechas que ya están. */
+    private enum AlExistir {
+        SKIP,
+        UPDATE
+    }
 
     private record Leido(Optional<Feriado> feriado, Instant leidoEn) {}
 
     private final FeriadoStore store;
     private final Clock reloj;
+    private final TransactionalOperator transaccion;
     private final Map<LocalDate, Leido> cache = new ConcurrentHashMap<>();
 
-    public CalendarioDeFeriados(FeriadoStore store, Clock reloj) {
+    public CalendarioDeFeriados(
+            FeriadoStore store, Clock reloj, TransactionalOperator transaccion) {
         this.store = store;
         this.reloj = reloj;
+        this.transaccion = transaccion;
     }
 
     /**
@@ -107,6 +126,109 @@ public class CalendarioDeFeriados {
                             .switchIfEmpty(Mono.defer(() -> store.guardar(nuevo)))
                             .doOnSuccess(guardado -> invalidar());
                 });
+    }
+
+    /**
+     * Carga varios días de una vez, todos o ninguno. La caché se invalida cuando la transacción ya
+     * se confirmó, para que nadie vuelva a recordar lo anterior.
+     *
+     * @param siExiste SKIP deja las fechas que ya están; UPDATE les cambia nombre y clase
+     */
+    public Mono<ResumenDeCarga> cargar(List<CambioDeFeriado> filas, String siExiste) {
+        return Mono.defer(
+                () -> {
+                    List<Feriado> nuevos = validados(filas, siExiste);
+                    boolean actualiza = AlExistir.UPDATE.name().equals(siExiste);
+                    return transaccion
+                            .transactional(aplicar(nuevos, actualiza))
+                            .doOnSuccess(resumen -> invalidar());
+                });
+    }
+
+    private Mono<ResumenDeCarga> aplicar(List<Feriado> nuevos, boolean actualiza) {
+        return store.enFechas(nuevos.stream().map(Feriado::fecha).toList())
+                .collectMap(Feriado::fecha)
+                .flatMap(
+                        existentes -> {
+                            List<Feriado> altas = new ArrayList<>();
+                            List<Feriado> cambios = new ArrayList<>();
+                            for (Feriado nuevo : nuevos) {
+                                Feriado actual = existentes.get(nuevo.fecha());
+                                if (actual == null) {
+                                    altas.add(nuevo);
+                                } else if (actualiza && cambia(actual, nuevo)) {
+                                    cambios.add(
+                                            actual.editar(
+                                                    nuevo.fecha(), nuevo.nombre(), nuevo.clase()));
+                                }
+                            }
+                            var resumen =
+                                    new ResumenDeCarga(
+                                            altas.size(),
+                                            cambios.size(),
+                                            nuevos.size() - altas.size() - cambios.size());
+                            return Flux.fromIterable(altas)
+                                    .concatWithValues(cambios.toArray(Feriado[]::new))
+                                    .concatMap(store::guardar)
+                                    .then(Mono.just(resumen));
+                        });
+    }
+
+    private static boolean cambia(Feriado actual, Feriado nuevo) {
+        return !actual.nombre().equals(nuevo.nombre()) || actual.clase() != nuevo.clase();
+    }
+
+    /** Todas las filas convertidas, o todos sus errores juntos. */
+    private static List<Feriado> validados(List<CambioDeFeriado> filas, String siExiste) {
+        List<ValidacionMultipleException.ErrorDeCampo> errores = new ArrayList<>();
+        if (Arrays.stream(AlExistir.values()).noneMatch(v -> v.name().equals(siExiste))) {
+            errores.add(
+                    new ValidacionMultipleException.ErrorDeCampo(
+                            "onExisting", "Debe ser SKIP o UPDATE"));
+        }
+        List<Feriado> validos = new ArrayList<>();
+        if (filas.isEmpty() || filas.size() > CARGA_MAXIMA) {
+            errores.add(
+                    new ValidacionMultipleException.ErrorDeCampo(
+                            "holidays", "Envíe entre 1 y " + CARGA_MAXIMA + " días"));
+        } else {
+            Set<LocalDate> fechas = new HashSet<>();
+            for (int i = 0; i < filas.size(); i++) {
+                CambioDeFeriado fila = filas.get(i);
+                String prefijo = "holidays[" + i + "].";
+                LocalDate fecha =
+                        campo(prefijo, errores, () -> Feriado.fechaValida(fechaDe(fila.date())));
+                if (fecha != null && !fechas.add(fecha)) {
+                    errores.add(
+                            new ValidacionMultipleException.ErrorDeCampo(
+                                    prefijo + "date", "La fecha está repetida en el envío"));
+                }
+                String nombre = campo(prefijo, errores, () -> Feriado.nombreValido(fila.name()));
+                ClaseDeFeriado clase = campo(prefijo, errores, () -> claseDe(fila.kind()));
+                if (fecha != null && nombre != null && clase != null) {
+                    validos.add(Feriado.nuevo(fecha, nombre, clase));
+                }
+            }
+        }
+        if (!errores.isEmpty()) {
+            throw new ValidacionMultipleException(errores);
+        }
+        return validos;
+    }
+
+    /** El valor validado, o nulo tras anotar su error. */
+    private static <T> @Nullable T campo(
+            String prefijo,
+            List<ValidacionMultipleException.ErrorDeCampo> errores,
+            Supplier<T> valor) {
+        try {
+            return valor.get();
+        } catch (FeriadoInvalidoException e) {
+            errores.add(
+                    new ValidacionMultipleException.ErrorDeCampo(
+                            prefijo + e.campo().orElseThrow(), String.valueOf(e.getMessage())));
+            return null;
+        }
     }
 
     @Transactional
