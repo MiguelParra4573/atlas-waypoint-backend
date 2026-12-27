@@ -14,6 +14,14 @@ import org.jspecify.annotations.Nullable;
 public record AccionAuditada(
         String accion, String entityType, @Nullable UUID entityId, @Nullable String referencia) {
 
+    /**
+     * Atributo de la petición con el que un controlador precisa la acción cuando la ruta no basta.
+     * Sustituye a la derivada: sigue siendo una fila por petición.
+     */
+    public static final String ATRIBUTO = AccionAuditada.class.getName() + ".accion";
+
+    public static final String CAMBIAR_ROL = "CAMBIAR_ROL";
+
     private static final Set<String> RAICES =
             Set.of(
                     "vehicles",
@@ -75,6 +83,13 @@ public record AccionAuditada(
         return Optional.of(new AccionAuditada(accion, segmentos[0], id, referencia));
     }
 
+    /** La misma entidad con la acción que precisó el controlador, si precisó alguna. */
+    AccionAuditada precisada(@Nullable String precisa) {
+        return precisa == null
+                ? this
+                : new AccionAuditada(precisa, entityType, entityId, referencia);
+    }
+
     private static String accion(String metodo, @Nullable String sufijo) {
         if (sufijo == null) {
             return switch (metodo) {
@@ -96,7 +111,7 @@ public record AccionAuditada(
             case "acknowledge" -> "RECONOCER";
             case "resolve" -> "RESOLVER";
             case "status" -> "CAMBIAR_ESTADO";
-            case "role" -> "CAMBIAR_ROL";
+            case "role" -> CAMBIAR_ROL;
             case "reset-password" -> "RESTABLECER_CONTRASENA";
             // Una sesión o todas: la ruta guardada dice cuál.
             case "sessions" -> "CERRAR_SESION";

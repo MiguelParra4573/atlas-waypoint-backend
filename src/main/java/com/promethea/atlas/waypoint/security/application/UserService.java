@@ -94,15 +94,22 @@ public class UserService {
      * @param actor quien lo pide, sacado de su token: no puede cambiar su propio rol
      */
     @Transactional
-    public Mono<AppUser> editar(UUID id, UUID actor, DatosDeUsuario datos, String role) {
+    public Mono<EdicionDeUsuario> editar(UUID id, UUID actor, DatosDeUsuario datos, String role) {
         return validarRol(role)
                 .flatMap(
                         rol ->
                                 conCambioDeRol(id, actor, rol)
                                         .flatMap(
-                                                usuario ->
+                                                previo ->
                                                         usuarios.actualizarDatos(id, datos, rol)
-                                                                .then(releer(id))));
+                                                                .then(releer(id))
+                                                                .map(
+                                                                        guardado ->
+                                                                                new EdicionDeUsuario(
+                                                                                        guardado,
+                                                                                        !previo.role()
+                                                                                                .equals(
+                                                                                                        rol)))));
     }
 
     @Transactional

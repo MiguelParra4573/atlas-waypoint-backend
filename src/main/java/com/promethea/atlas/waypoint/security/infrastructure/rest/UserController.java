@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.security.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.common.auditoria.AccionAuditada;
 import com.promethea.atlas.waypoint.security.application.UserFilter;
 import com.promethea.atlas.waypoint.security.application.UserService;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 @RestController
@@ -78,10 +80,18 @@ public class UserController {
     public Mono<UserDetailResponse> editar(
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable UUID id,
-            @Valid @RequestBody UserRequest request) {
+            @Valid @RequestBody UserRequest request,
+            ServerWebExchange peticion) {
         return quienPide(jwt)
                 .flatMap(actor -> service.editar(id, actor, request.datos(), request.role()))
-                .map(UserDetailResponse::desde);
+                .doOnNext(
+                        edicion -> {
+                            if (edicion.cambioDeRol()) {
+                                peticion.getAttributes()
+                                        .put(AccionAuditada.ATRIBUTO, AccionAuditada.CAMBIAR_ROL);
+                            }
+                        })
+                .map(edicion -> UserDetailResponse.desde(edicion.usuario()));
     }
 
     @PutMapping("/{id}/role")

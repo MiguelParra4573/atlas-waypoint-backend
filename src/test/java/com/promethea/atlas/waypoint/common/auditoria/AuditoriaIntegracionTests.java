@@ -160,6 +160,37 @@ class AuditoriaIntegracionTests {
     }
 
     @Test
+    void editarCambiandoElRolSeRegistraComoCambioDeRolYEnUnaSolaFila() {
+        UUID ana =
+                Objects.requireNonNull(
+                        db.sql(
+                                        "INSERT INTO app_user (email, full_name, password_hash,"
+                                                + " role) VALUES ('ana@flota.test', 'Ana', 'x',"
+                                                + " 'SUPERVISOR') RETURNING id")
+                                .map(fila -> fila.get("id", UUID.class))
+                                .one()
+                                .block());
+
+        editar(ana, "SUPERVISOR");
+        editar(ana, "DESPACHADOR");
+
+        String deAna = "entity_type = 'users' AND entity_id = '" + ana + "'";
+        esperarFilas(deAna, 2);
+        esperarFilas(deAna + " AND action = 'EDITAR'", 1);
+        esperarFilas(deAna + " AND action = 'CAMBIAR_ROL'", 1);
+    }
+
+    private void editar(UUID id, String rol) {
+        client.put()
+                .uri("/users/{id}", id)
+                .headers(c -> c.setBearerAuth(token()))
+                .bodyValue(Map.of("email", "ana@flota.test", "fullName", "Ana", "role", rol))
+                .exchange()
+                .expectStatus()
+                .isOk();
+    }
+
+    @Test
     void createdByQuedaConElUsuarioAutenticado() {
         UUID id = crearVehiculo("ABC-124");
 
