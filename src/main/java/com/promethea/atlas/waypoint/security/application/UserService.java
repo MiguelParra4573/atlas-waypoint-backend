@@ -17,6 +17,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 
 @Service
@@ -28,6 +29,7 @@ public class UserService {
     private final RefreshTokenStore refreshTokens;
     private final SecurityProperties propiedades;
     private final Clock clock;
+    private final TransactionalOperator transaccion;
 
     public UserService(
             UserStore usuarios,
@@ -36,7 +38,8 @@ public class UserService {
             TemporaryPasswordGenerator generador,
             RefreshTokenStore refreshTokens,
             SecurityProperties propiedades,
-            Clock clock) {
+            Clock clock,
+            TransactionalOperator transaccion) {
         this.usuarios = usuarios;
         this.roles = roles;
         this.hasher = hasher;
@@ -44,6 +47,7 @@ public class UserService {
         this.refreshTokens = refreshTokens;
         this.propiedades = propiedades;
         this.clock = clock;
+        this.transaccion = transaccion;
     }
 
     public Mono<UserWithTemporaryPassword> crear(DatosDeUsuario datos, String role) {
@@ -155,24 +159,32 @@ public class UserService {
      * Sin contraseña nueva es idempotente. Con ella solo vale para un inactivo: la de un activo se
      * restablece, que además cierra sus sesiones.
      */
-    @Transactional
     public Mono<UserWithTemporaryPassword> reactivar(UUID id, boolean contrasenaNueva) {
+        if (!contrasenaNueva) {
+            return transaccion.transactional(activar(id));
+        }
+        return nuevaTemporal()
+                .flatMap(temporal -> transaccion.transactional(activarCon(id, temporal)));
+    }
+
+    private Mono<UserWithTemporaryPassword> activar(UUID id) {
         return bloquear(id)
                 .flatMap(
-                        usuario -> {
-                            if (contrasenaNueva && usuario.active()) {
-                                return Mono.error(ActiveUserReactivationException::new);
-                            }
-                            if (contrasenaNueva) {
-                                return usuarios.actualizarEstado(id, true).then(ponerTemporal(id));
-                            }
-                            Mono<AppUser> activo =
-                                    usuario.active()
-                                            ? Mono.just(usuario)
-                                            : usuarios.actualizarEstado(id, true).then(releer(id));
-                            return activo.map(
-                                    guardado -> new UserWithTemporaryPassword(guardado, null));
-                        });
+                        usuario ->
+                                usuario.active()
+                                        ? Mono.just(usuario)
+                                        : usuarios.actualizarEstado(id, true).then(releer(id)))
+                .map(usuario -> new UserWithTemporaryPassword(usuario, null));
+    }
+
+    private Mono<UserWithTemporaryPassword> activarCon(UUID id, Temporal temporal) {
+        return bloquear(id)
+                .flatMap(
+                        usuario ->
+                                usuario.active()
+                                        ? Mono.error(ActiveUserReactivationException::new)
+                                        : usuarios.actualizarEstado(id, true)
+                                                .then(ponerTemporal(id, temporal)));
     }
 
     /**
@@ -180,29 +192,37 @@ public class UserService {
      *
      * @param actor quien lo pide, sacado de su token: la propia no se restablece
      */
-    @Transactional
     public Mono<UserWithTemporaryPassword> restablecerContrasena(UUID id, UUID actor) {
         if (id.equals(actor)) {
             return Mono.error(new OwnPasswordResetException());
         }
+        return nuevaTemporal()
+                .flatMap(temporal -> transaccion.transactional(restablecer(id, temporal)));
+    }
+
+    private Mono<UserWithTemporaryPassword> restablecer(UUID id, Temporal temporal) {
         return bloquear(id)
                 .flatMap(
                         usuario ->
                                 usuario.active()
-                                        ? ponerTemporal(id)
+                                        ? ponerTemporal(id, temporal)
                                         : Mono.error(InactiveUserPasswordResetException::new))
                 .flatMap(resultado -> refreshTokens.revocarDelUsuario(id).thenReturn(resultado));
     }
 
-    private Mono<UserWithTemporaryPassword> ponerTemporal(UUID id) {
-        String temporal = generador.generar();
-        return hasher.hash(temporal)
-                .flatMap(
-                        hash ->
-                                usuarios.actualizarContrasena(
-                                        id, hash, true, vencimientoTemporal()))
+    /** Se genera y se le calcula el hash antes de abrir la transacción: BCrypt tarda. */
+    private Mono<Temporal> nuevaTemporal() {
+        return Mono.defer(
+                () -> {
+                    String texto = generador.generar();
+                    return hasher.hash(texto).map(hash -> new Temporal(texto, hash));
+                });
+    }
+
+    private Mono<UserWithTemporaryPassword> ponerTemporal(UUID id, Temporal temporal) {
+        return usuarios.actualizarContrasena(id, temporal.hash(), true, vencimientoTemporal())
                 .then(releer(id))
-                .map(guardado -> new UserWithTemporaryPassword(guardado, temporal));
+                .map(guardado -> new UserWithTemporaryPassword(guardado, temporal.texto()));
     }
 
     private OffsetDateTime vencimientoTemporal() {
@@ -259,5 +279,12 @@ public class UserService {
             return Mono.just(false);
         }
         return roles.tienePermiso(rol, Permission.GESTIONAR_USUARIOS);
+    }
+
+    private record Temporal(String texto, String hash) {
+        @Override
+        public String toString() {
+            return "Temporal[***]";
+        }
     }
 }

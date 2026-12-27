@@ -191,43 +191,65 @@ public class AuthService {
     /**
      * Cambia la contraseña de quien la pide: valida la actual, exige una distinta, guarda el hash,
      * baja la marca de cambio obligatorio y revoca todos sus refresh tokens.
+     *
+     * <p>BCrypt se calcula fuera de la transacción, para no retener una conexión ni la fila
+     * bloqueada mientras tanto. Al guardar se comprueba, ya con la fila bloqueada, que la
+     * contraseña no cambió entretanto y que el usuario sigue activo.
      */
-    @Transactional
     public Mono<Void> cambiarContrasena(UUID userId, String actual, String nueva) {
         return userStore
-                .buscarPorIdBloqueando(userId)
-                .filter(AppUser::active)
+                .buscarPorId(userId)
                 .switchIfEmpty(Mono.error(InvalidSessionException::new))
+                .flatMap(this::exigirQuePuedaCambiarla)
                 .flatMap(
-                        usuario ->
-                                usuario.temporalVencida(OffsetDateTime.now(clock))
-                                        ? Mono.<AppUser>error(
-                                                new TemporaryPasswordExpiredException())
-                                        : Mono.just(usuario))
-                .flatMap(
-                        usuario ->
-                                passwordHasher
-                                        .coincide(actual, usuario.passwordHash())
-                                        .flatMap(
-                                                correcta ->
-                                                        correcta
-                                                                ? passwordHasher.coincide(
-                                                                        nueva,
-                                                                        usuario.passwordHash())
-                                                                : Mono.<Boolean>error(
-                                                                        InvalidPasswordChangeException
-                                                                                ::actualIncorrecta))
-                                        .flatMap(
-                                                igual ->
-                                                        igual
-                                                                ? Mono.<String>error(
-                                                                        InvalidPasswordChangeException
-                                                                                ::igualALaActual)
-                                                                : passwordHasher.hash(nueva))
+                        leido ->
+                                hashDeLaNueva(leido, actual, nueva)
                                         .flatMap(
                                                 hash ->
-                                                        userStore.actualizarContrasena(
-                                                                userId, hash, false, null))
+                                                        transaccion.transactional(
+                                                                guardarContrasena(leido, hash))));
+    }
+
+    /** Sesión inválida si ya no está activo; 401 con su código si la temporal venció. */
+    private Mono<AppUser> exigirQuePuedaCambiarla(AppUser usuario) {
+        if (!usuario.active()) {
+            return Mono.error(InvalidSessionException::new);
+        }
+        if (usuario.temporalVencida(OffsetDateTime.now(clock))) {
+            return Mono.error(new TemporaryPasswordExpiredException());
+        }
+        return Mono.just(usuario);
+    }
+
+    private Mono<String> hashDeLaNueva(AppUser usuario, String actual, String nueva) {
+        return passwordHasher
+                .coincide(actual, usuario.passwordHash())
+                .flatMap(
+                        correcta ->
+                                correcta
+                                        ? passwordHasher.coincide(nueva, usuario.passwordHash())
+                                        : Mono.<Boolean>error(
+                                                InvalidPasswordChangeException::actualIncorrecta))
+                .flatMap(
+                        igual ->
+                                igual
+                                        ? Mono.<String>error(
+                                                InvalidPasswordChangeException::igualALaActual)
+                                        : passwordHasher.hash(nueva));
+    }
+
+    private Mono<Void> guardarContrasena(AppUser leido, String hash) {
+        UUID userId = Objects.requireNonNull(leido.id());
+        return userStore
+                .buscarPorIdBloqueando(userId)
+                .switchIfEmpty(Mono.error(InvalidSessionException::new))
+                .flatMap(this::exigirQuePuedaCambiarla)
+                .filter(usuario -> usuario.passwordHash().equals(leido.passwordHash()))
+                .switchIfEmpty(Mono.error(InvalidPasswordChangeException::actualIncorrecta))
+                .flatMap(
+                        usuario ->
+                                userStore
+                                        .actualizarContrasena(userId, hash, false, null)
                                         .then(refreshTokenStore.revocarDelUsuario(userId)));
     }
 }

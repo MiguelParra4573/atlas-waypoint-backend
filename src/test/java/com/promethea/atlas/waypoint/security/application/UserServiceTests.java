@@ -23,6 +23,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -66,7 +68,8 @@ class UserServiceTests {
                         generador,
                         refreshTokens,
                         propiedades,
-                        Clock.fixed(AHORA, ZoneOffset.UTC));
+                        Clock.fixed(AHORA, ZoneOffset.UTC),
+                        sinTransaccion());
 
         when(roles.existe(any()))
                 .thenAnswer(inv -> Mono.just(ROLES.contains(inv.<String>getArgument(0))));
@@ -218,6 +221,14 @@ class UserServiceTests {
                 .verifyComplete();
 
         verify(usuarios, never()).contarActivosCon(any());
+    }
+
+    /** Aquí no hay base: el operador deja pasar lo que recibe. */
+    private static TransactionalOperator sinTransaccion() {
+        TransactionalOperator operador = mock(TransactionalOperator.class);
+        when(operador.transactional(ArgumentMatchers.<Mono<Object>>any()))
+                .thenAnswer(inv -> inv.getArgument(0));
+        return operador;
     }
 
     private static DatosDeUsuario datos(String correo) {

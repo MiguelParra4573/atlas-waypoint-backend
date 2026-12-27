@@ -184,12 +184,21 @@ public class AuthController {
     @ApiResponse(
             responseCode = "422",
             description = "Actual incorrecta, política incumplida o igual a la actual")
+    @ApiResponse(
+            responseCode = "429",
+            description = "Demasiados intentos del mismo usuario: code RATE_LIMITED, Retry-After")
     public Mono<ResponseEntity<Void>> cambiarContrasena(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PasswordChangeRequest request) {
-        return service.cambiarContrasena(
-                        UUID.fromString(Objects.requireNonNull(jwt.getSubject())),
-                        request.currentPassword(),
-                        request.newPassword())
+        UUID usuario = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
+        return limitador
+                .exigir("password:usuario:" + usuario, limites.cambioDeContrasenaPorUsuario())
+                .then(
+                        Mono.defer(
+                                () ->
+                                        service.cambiarContrasena(
+                                                usuario,
+                                                request.currentPassword(),
+                                                request.newPassword())))
                 .then(
                         Mono.fromSupplier(
                                 () ->
