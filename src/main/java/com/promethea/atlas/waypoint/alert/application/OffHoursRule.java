@@ -73,14 +73,18 @@ public class OffHoursRule implements CondicionDeRegla {
     }
 
     /**
-     * Sin marca en Redis (venció o se perdió) cuenta la última vez que se repitió la alerta, para
-     * que un reinicio de Redis no cierre de golpe las que siguen en marcha.
+     * Cuenta desde lo más reciente entre la marca de Redis y la última vez que se repitió la
+     * alerta. La marca lleva la hora del GPS, que puede ir atrasada; la repetición, la del
+     * servidor. Sin la segunda, un GPS atrasado parecería detenido y la alerta se cerraría y
+     * volvería a abrirse; además, perder Redis no cierra de golpe las que siguen en marcha.
      */
     @Override
     public Mono<Boolean> sigueCumpliendose(ReglaDeAlerta regla, Alert alerta, Instant ahora) {
-        OffsetDateTime visto = alerta.lastSeenAt();
+        OffsetDateTime repetida = alerta.lastSeenAt();
+        Instant visto = repetida == null ? Instant.MIN : repetida.toInstant();
         return estado.ultimoMovimiento(alerta.vehicleId(), Objects.requireNonNull(regla.id()))
-                .switchIfEmpty(Mono.justOrEmpty(visto).map(OffsetDateTime::toInstant))
+                .map(marca -> marca.isAfter(visto) ? marca : visto)
+                .switchIfEmpty(Mono.justOrEmpty(repetida).map(OffsetDateTime::toInstant))
                 .map(ultimo -> quietoPocoTiempo(ultimo, ahora))
                 .defaultIfEmpty(true);
     }

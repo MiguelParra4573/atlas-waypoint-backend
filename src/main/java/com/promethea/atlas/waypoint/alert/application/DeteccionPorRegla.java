@@ -26,6 +26,9 @@ import reactor.core.publisher.Mono;
  * regla. Las reglas salen de la caché y el horario se mira antes que la zona, así que sin reglas en
  * horario la posición no consulta nada más.
  *
+ * <p>El horario se mira con la hora de la posición, pero nunca posterior a la del servidor: un GPS
+ * adelantado no abre una franja que aún no empieza.
+ *
  * <p>Una posición con más de 2 minutos de atraso abre pero no cierra. Fuera del horario no se
  * decide aquí: lo cierra {@link CierreDeReglasPropias}. Un fallo se registra y no tumba la ingesta.
  */
@@ -81,9 +84,14 @@ public class DeteccionPorRegla {
                         vehiculo ->
                                 Flux.fromIterable(activas)
                                         .filter(r -> r.vehicleTypes().contains(vehiculo.tipo())))
-                .filter(regla -> enHorario(regla, posicion.ts()))
+                .filter(regla -> enHorario(regla, sinAdelanto(posicion.ts())))
                 .concatMap(regla -> dictamen(regla, posicion))
                 .collectList();
+    }
+
+    private OffsetDateTime sinAdelanto(OffsetDateTime momento) {
+        OffsetDateTime ahora = OffsetDateTime.now(reloj);
+        return momento.isAfter(ahora) ? ahora : momento;
     }
 
     private static boolean enHorario(ReglaDeAlerta regla, OffsetDateTime momento) {

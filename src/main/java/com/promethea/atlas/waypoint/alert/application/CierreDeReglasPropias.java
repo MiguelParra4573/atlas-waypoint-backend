@@ -6,6 +6,7 @@ import com.promethea.atlas.waypoint.alert.domain.Feriado;
 import com.promethea.atlas.waypoint.alert.domain.Horario;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.EnumMap;
 import java.util.List;
@@ -26,8 +27,9 @@ import reactor.core.publisher.Mono;
  * baja) o cuya condición venció sin posiciones (zona desactivada, 10 minutos sin moverse). Salir de
  * la zona no lo ve el barrido: lo cierra {@link ZoneEntryRule} con la posición.
  *
- * <p>Una posición atrasada de dentro del horario que llega cuando ya terminó abre su alerta, y este
- * barrido la cierra en la pasada siguiente.
+ * <p>La detección mira la hora de la posición y el barrido la del servidor. Para que un GPS
+ * atrasado o un volcado de posiciones guardadas no abran y cierren la alerta a cada minuto, el fin
+ * de la franja no la cierra mientras se haya repetido hace menos de un periodo de barrido.
  *
  * <p>Las reglas se leen de la base y no de la caché: sin ella la caché queda vacía y parecerían
  * borradas. Si no se puede leer algún dato, la alerta se deja como está.
@@ -43,6 +45,7 @@ public class CierreDeReglasPropias {
     private final ReglaDeAlertaStore reglas;
     private final DatosDeVehiculos vehiculos;
     private final Map<AlertType, CondicionDeRegla> condiciones = new EnumMap<>(AlertType.class);
+    private final Duration periodo;
     private final Clock reloj;
 
     public CierreDeReglasPropias(
@@ -51,12 +54,14 @@ public class CierreDeReglasPropias {
             ReglaDeAlertaStore reglas,
             DatosDeVehiculos vehiculos,
             List<CondicionDeRegla> condiciones,
+            BarridoReglasPropiasProperties propiedades,
             Clock reloj) {
         this.alertas = alertas;
         this.servicio = servicio;
         this.reglas = reglas;
         this.vehiculos = vehiculos;
         condiciones.forEach(condicion -> this.condiciones.put(condicion.tipo(), condicion));
+        this.periodo = propiedades.barrido();
         this.reloj = reloj;
     }
 
@@ -99,9 +104,14 @@ public class CierreDeReglasPropias {
                         });
     }
 
+    private boolean repetidaHacePoco(Alert alerta, OffsetDateTime ahora) {
+        OffsetDateTime repetida = alerta.lastSeenAt();
+        return repetida != null && repetida.plus(periodo).isAfter(ahora);
+    }
+
     private Mono<Boolean> sigue(Alert alerta, ReglaDeAlerta regla, OffsetDateTime ahora) {
         Horario horario = regla.horario();
-        if (horario != null && !horario.incluye(ahora)) {
+        if (horario != null && !horario.incluye(ahora) && !repetidaHacePoco(alerta, ahora)) {
             return Mono.just(false);
         }
         return vehiculos

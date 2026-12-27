@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.RedisDePrueba;
@@ -26,6 +27,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -37,8 +39,10 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.core.publisher.Flux;
 
 /**
@@ -95,10 +99,17 @@ class CondicionesDeReglaDeteccionTests {
     @Autowired DatabaseClient db;
     @Autowired ReactiveStringRedisTemplate redis;
 
+    /** La auditoría fecha las alertas con este reloj, como en producción: es el mismo. */
+    @MockitoBean(name = "offsetDateTimeProvider")
+    DateTimeProvider fechas;
+
     private UUID vehiculo;
 
     @BeforeEach
     void preparar() {
+        when(fechas.getNow())
+                .thenAnswer(
+                        i -> Optional.of(OffsetDateTime.ofInstant(AHORA.get(), ZoneOffset.UTC)));
         restaurar();
         redis.execute(conexion -> conexion.serverCommands().flushAll()).blockLast();
         vehiculo =
@@ -506,5 +517,103 @@ class CondicionesDeReglaDeteccionTests {
         pasan(Duration.ofSeconds(11));
         posicion(DENTRO, 20d);
         assertThat(historial(AlertType.ZONE_ENTRY)).hasSize(1);
+    }
+
+    private static Instant aLas(String hora) {
+        return OffsetDateTime.parse("2026-12-14T" + hora + ":00-05:00").toInstant();
+    }
+
+    /**
+     * Como en producción con un GPS desfasado: llega una lectura, pasa el barrido, corre el reloj y
+     * vuelve a pasar.
+     */
+    private void llegan(int lecturas, Duration desfase, Duration cadencia) {
+        for (int i = 0; i < lecturas; i++) {
+            deteccion.evaluar(lectura(AHORA.get().plus(desfase), DENTRO, 30d)).block();
+            barrer();
+            pasan(cadencia);
+            barrer();
+        }
+    }
+
+    private void unaZonaYFueraDeHorarioDeSeisANueve() {
+        crear(zona("Puerto", geocerca("Puerto"), lunes("06:00", "09:00"), true));
+        crear(fueraDeHorario("06:00", "09:00"));
+    }
+
+    private void unSoloEpisodio() {
+        assertThat(historial(AlertType.ZONE_ENTRY)).hasSize(1);
+        assertThat(historial(AlertType.OFF_HOURS)).hasSize(1);
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).hasSize(1);
+        assertThat(abiertas(AlertType.OFF_HOURS)).hasSize(1);
+    }
+
+    private void seCierranAlDejarDeLlegar(Duration despues) {
+        pasan(despues);
+        barrer();
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).isEmpty();
+        assertThat(abiertas(AlertType.OFF_HOURS)).isEmpty();
+        assertThat(historial(AlertType.ZONE_ENTRY)).hasSize(1);
+        assertThat(historial(AlertType.OFF_HOURS)).hasSize(1);
+    }
+
+    @Test
+    void unGpsAtrasadoQuinceMinutosNoParteElEpisodio() {
+        unaZonaYFueraDeHorarioDeSeisANueve();
+
+        llegan(5, Duration.ofMinutes(-15), Duration.ofMinutes(1));
+
+        unSoloEpisodio();
+        AHORA.set(aLas("09:05"));
+        barrer();
+        assertThat(abiertas(AlertType.ZONE_ENTRY)).isEmpty();
+        assertThat(abiertas(AlertType.OFF_HOURS)).isEmpty();
+    }
+
+    @Test
+    void unGpsAtrasadoDespuesDelFinDeLaFranjaDejaUnaSolaAlertaHastaQueDejaDeLlegar() {
+        unaZonaYFueraDeHorarioDeSeisANueve();
+        AHORA.set(aLas("09:05"));
+
+        llegan(5, Duration.ofMinutes(-15), Duration.ofSeconds(30));
+
+        unSoloEpisodio();
+        seCierranAlDejarDeLlegar(Duration.ofMinutes(2));
+    }
+
+    @Test
+    void unVolcadoDePosicionesGuardadasDejaUnaSolaAlerta() {
+        unaZonaYFueraDeHorarioDeSeisANueve();
+        AHORA.set(aLas("10:00"));
+
+        for (int minuto = 0; minuto < 20; minuto++) {
+            Instant guardada = aLas("07:00").plus(Duration.ofMinutes(minuto));
+            deteccion.evaluar(lectura(guardada, DENTRO, 30d)).block();
+            barrer();
+            pasan(Duration.ofSeconds(1));
+        }
+
+        unSoloEpisodio();
+        seCierranAlDejarDeLlegar(Duration.ofMinutes(2));
+    }
+
+    @Test
+    void unRelojAdelantadoNoAbreAntesDeTiempoNiParpadea() {
+        unaZonaYFueraDeHorarioDeSeisANueve();
+        AHORA.set(aLas("05:57"));
+
+        llegan(5, Duration.ofMinutes(4), Duration.ofSeconds(30));
+        assertThat(historial(AlertType.ZONE_ENTRY)).isEmpty();
+        assertThat(historial(AlertType.OFF_HOURS)).isEmpty();
+
+        llegan(6, Duration.ofMinutes(4), Duration.ofSeconds(30));
+        unSoloEpisodio();
+
+        AHORA.set(aLas("08:55"));
+        sql("DELETE FROM alert");
+        llegan(8, Duration.ofMinutes(4), Duration.ofSeconds(30));
+        unSoloEpisodio();
+        AHORA.set(aLas("09:00"));
+        seCierranAlDejarDeLlegar(Duration.ofMinutes(2));
     }
 }

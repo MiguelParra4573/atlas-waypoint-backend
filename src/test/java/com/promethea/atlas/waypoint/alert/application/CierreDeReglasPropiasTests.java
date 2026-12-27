@@ -13,6 +13,7 @@ import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -61,6 +62,7 @@ class CierreDeReglasPropiasTests {
                         reglas,
                         vehiculos,
                         List.of(zona),
+                        new BarridoReglasPropiasProperties(true, Duration.ofSeconds(60)),
                         Clock.fixed(Instant.parse("2026-12-14T12:00:00Z"), ZoneOffset.UTC));
         when(alertas.abiertasDeTipo(AlertType.ZONE_ENTRY)).thenReturn(Flux.just(abierta));
         when(alertas.abiertasDeTipo(AlertType.OFF_HOURS)).thenReturn(Flux.empty());
