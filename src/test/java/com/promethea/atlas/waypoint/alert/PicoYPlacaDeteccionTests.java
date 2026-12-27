@@ -140,11 +140,15 @@ class PicoYPlacaDeteccionTests {
     }
 
     private void posicion(double lat, double velocidad) {
+        posicionDe(AHORA.get(), lat, velocidad);
+    }
+
+    private void posicionDe(Instant momento, double lat, double velocidad) {
         deteccion
                 .evaluar(
                         new PosicionEvaluada(
                                 vehiculo,
-                                OffsetDateTime.ofInstant(AHORA.get(), ZoneOffset.UTC),
+                                OffsetDateTime.ofInstant(momento, ZoneOffset.UTC),
                                 lat,
                                 -78.50,
                                 velocidad))
@@ -198,6 +202,18 @@ class PicoYPlacaDeteccionTests {
                                 .collectList()
                                 .block())
                 .containsExactly("ALERT_CREATED 3 PICO_Y_PLACA", "ALERT_RESOLVED 3 PICO_Y_PLACA");
+    }
+
+    @Test
+    void laColaAtrasadaDelCelularNoParteElEpisodioEnDosAlertas() {
+        dentro(30);
+
+        posicionDe(LUNES_7.minusSeconds(4200), -0.18, 30);
+        posicionDe(LUNES_7.minusSeconds(600), -0.40, 30);
+        dentro(30);
+
+        assertThat(historial()).hasSize(1);
+        assertThat(abiertas()).hasSize(1);
     }
 
     @Test

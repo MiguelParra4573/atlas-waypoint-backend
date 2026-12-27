@@ -45,7 +45,9 @@ class PicoYPlacaRuleTests {
         StepVerifier.create(mundo.regla.evaluar(posicion)).verifyComplete();
     }
 
+    /** La posición llega en su momento, sin atraso. */
     private void cesa(PosicionEvaluada posicion, boolean esperado) {
+        mundo.ahora.set(posicion.ts().toInstant());
         StepVerifier.create(mundo.regla.cesa(posicion)).expectNext(esperado).verifyComplete();
     }
 
@@ -95,6 +97,16 @@ class PicoYPlacaRuleTests {
     void detenerseEnLaZonaNoCierra() {
         cesa(posicion(LUNES_7, 0d), false);
         cesa(posicion(LUNES_7, null), false);
+    }
+
+    @ParameterizedTest(name = "{0} s de atraso: cierra={1}")
+    @CsvSource({"0,true", "120,true", "121,false", "3600,false"})
+    void unaPosicionAtrasadaDeFueraDeLaZonaNoCierra(long atraso, boolean cierra) {
+        mundo.estaDentro(false);
+        PosicionEvaluada vieja = posicion(LUNES_7, 30d);
+        mundo.ahora.set(vieja.ts().toInstant().plusSeconds(atraso));
+
+        StepVerifier.create(mundo.regla.cesa(vieja)).expectNext(cierra).verifyComplete();
     }
 
     @Test

@@ -64,7 +64,7 @@ final class PicoYPlacaDePrueba {
         configuracion =
                 new ConfiguracionDePicoYPlaca(store, zona, vehiculos, ReglasDePrueba.con(), reloj);
         restriccion = new RestriccionPicoYPlaca(feriados, vehiculos);
-        regla = new PicoYPlacaRule(configuracion, restriccion, zona);
+        regla = new PicoYPlacaRule(configuracion, restriccion, zona, reloj);
     }
 
     static ConfiguracionPicoYPlaca config(

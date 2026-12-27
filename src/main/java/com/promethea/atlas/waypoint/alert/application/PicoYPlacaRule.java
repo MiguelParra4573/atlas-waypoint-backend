@@ -3,6 +3,8 @@ package com.promethea.atlas.waypoint.alert.application;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import com.promethea.atlas.waypoint.alert.domain.Feriado;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -22,17 +24,23 @@ public class PicoYPlacaRule implements AlertRule {
 
     private static final Logger LOG = LoggerFactory.getLogger(PicoYPlacaRule.class);
 
+    /** Más vieja que esto, una posición ya no dice dónde está el vehículo. */
+    static final Duration ATRASO_TOLERADO = Duration.ofMinutes(2);
+
     private final ConfiguracionDePicoYPlaca configuracion;
     private final RestriccionPicoYPlaca restriccion;
     private final ZonaDeRestriccion zona;
+    private final Clock reloj;
 
     public PicoYPlacaRule(
             ConfiguracionDePicoYPlaca configuracion,
             RestriccionPicoYPlaca restriccion,
-            ZonaDeRestriccion zona) {
+            ZonaDeRestriccion zona,
+            Clock reloj) {
         this.configuracion = configuracion;
         this.restriccion = restriccion;
         this.zona = zona;
+        this.reloj = reloj;
     }
 
     @Override
@@ -73,9 +81,15 @@ public class PicoYPlacaRule implements AlertRule {
      * (feriado, exención, tipo excluido, dígito, baja, zona cambiada o desactivada). Detenerse no
      * la cierra. Apagar la regla tampoco: las abiertas siguen su ciclo. Sin zona elegida no se
      * decide.
+     *
+     * <p>Una posición atrasada (un celular que descarga su cola) cuenta dónde estaba el vehículo,
+     * no dónde está: no cierra la alerta vigente. El fin de la franja lo cubre el barrido.
      */
     @Override
     public Mono<Boolean> cesa(PosicionEvaluada posicion) {
+        if (posicion.ts().toInstant().isBefore(reloj.instant().minus(ATRASO_TOLERADO))) {
+            return Mono.just(false);
+        }
         return configuracion
                 .vigente()
                 .flatMap(
