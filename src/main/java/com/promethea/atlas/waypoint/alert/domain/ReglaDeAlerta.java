@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Una regla de alerta (P18): si está encendida, con qué severidad nace y los parámetros que aplican
  * a su tipo; los demás van nulos. Cada tipo tiene una regla de fábrica para toda la flota y puede
- * tener reglas propias, que la reemplazan para unos tipos de vehículo.
+ * tener reglas propias, que la reemplazan para unos tipos de vehículo. Las excepciones son {@code
+ * ZONE_ENTRY} y {@code OFF_HOURS}: no tienen regla de fábrica y sus propias se suman entre sí.
  *
  * @param lecturasDeExceso N de {@code SPEEDING}: lecturas seguidas sobre el límite
  * @param paradaMinimaS X de {@code LONG_STOP}: segundos casi detenido
