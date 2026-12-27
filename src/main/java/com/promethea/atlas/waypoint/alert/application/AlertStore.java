@@ -27,6 +27,12 @@ public interface AlertStore {
     Mono<Void> refrescar(UUID id, OffsetDateTime momento);
 
     /**
+     * Como {@link #refrescar}, y sube la medida del motivo si {@code medida} es mayor; nunca la
+     * baja ni se la pone a una alerta que no la tenía.
+     */
+    Mono<Void> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida);
+
+    /**
      * La alerta guardada, con id y fechas. Si es nueva y ya hay una abierta del mismo vehículo,
      * tipo y regla, falla con {@code DuplicateKeyException} (índice único parcial).
      */

@@ -1,9 +1,13 @@
 package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.Alert;
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -24,18 +28,21 @@ public class DeteccionDeAlertas {
     private final AlertService servicio;
     private final ReglasDeAlerta reglasDeAlerta;
     private final DeteccionPorRegla porRegla;
+    private final Clock reloj;
 
     public DeteccionDeAlertas(
             List<AlertRule> reglas,
             AlertStore alertas,
             AlertService servicio,
             ReglasDeAlerta reglasDeAlerta,
-            DeteccionPorRegla porRegla) {
+            DeteccionPorRegla porRegla,
+            Clock reloj) {
         this.reglas = reglas;
         this.alertas = alertas;
         this.servicio = servicio;
         this.reglasDeAlerta = reglasDeAlerta;
         this.porRegla = porRegla;
+        this.reloj = reloj;
     }
 
     /**
@@ -77,14 +84,25 @@ public class DeteccionDeAlertas {
 
     /**
      * Si ya hay una alerta abierta del mismo vehículo y tipo, la repite (refresca {@code
-     * lastSeenAt}) sin publicar; si no, crea una nueva. Solo {@code RESOLVED} libera la
-     * deduplicación (G-WPT-037): la cierra {@link #aplicar} al cesar la condición.
+     * lastSeenAt} y, en {@code SPEEDING}, sube la velocidad si es mayor) sin publicar; si no, crea
+     * una nueva. Solo {@code RESOLVED} libera la deduplicación (G-WPT-037): la cierra {@link
+     * #aplicar} al cesar la condición.
      */
     Mono<Void> registrar(Candidata candidata) {
         return alertas.buscarAbierta(candidata.vehicleId(), candidata.type())
-                .flatMap(abierta -> alertas.guardar(abierta).thenReturn(Boolean.TRUE))
+                .flatMap(abierta -> repetir(abierta, candidata).thenReturn(Boolean.TRUE))
                 .defaultIfEmpty(Boolean.FALSE)
                 .flatMap(repetida -> repetida ? Mono.empty() : crear(candidata));
+    }
+
+    /** Sin guardar la fila entera: reabriría una alerta que otro resolvió entretanto. */
+    private Mono<Void> repetir(Alert abierta, Candidata candidata) {
+        UUID id = Objects.requireNonNull(abierta.id());
+        OffsetDateTime ahora = OffsetDateTime.now(reloj);
+        Double medida = candidata.motivo().measuredValue();
+        return candidata.type() == AlertType.SPEEDING && medida != null
+                ? alertas.refrescarSubiendoMedida(id, ahora, medida)
+                : alertas.refrescar(id, ahora);
     }
 
     /**
@@ -116,6 +134,6 @@ public class DeteccionDeAlertas {
                         DuplicateKeyException.class,
                         error ->
                                 alertas.buscarAbierta(candidata.vehicleId(), candidata.type())
-                                        .flatMap(abierta -> alertas.guardar(abierta).then()));
+                                        .flatMap(abierta -> repetir(abierta, candidata)));
     }
 }

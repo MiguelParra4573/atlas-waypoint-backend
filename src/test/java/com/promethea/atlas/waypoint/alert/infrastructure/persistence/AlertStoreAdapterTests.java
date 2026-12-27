@@ -187,4 +187,44 @@ class AlertStoreAdapterTests {
                                         .containsExactlyInAnyOrder(MOTIVO, MotivoDeAlerta.vacio()))
                 .verifyComplete();
     }
+
+    @Test
+    void laMedidaSubeYNuncaBaja() {
+        Alert alerta = conMotivo(AlertType.SPEEDING, MOTIVO);
+        OffsetDateTime momento = OffsetDateTime.now(ZoneOffset.UTC);
+
+        adaptador.refrescarSubiendoMedida(alerta.id(), momento, 130).block();
+        adaptador.refrescarSubiendoMedida(alerta.id(), momento, 90).block();
+
+        assertThat(leida(alerta).motivo()).isEqualTo(MOTIVO.conMedida(130, 80d));
+    }
+
+    @Test
+    void unaAlertaSinMedidaSigueSinElla() {
+        Alert antigua = guardar(AlertType.SPEEDING);
+
+        adaptador
+                .refrescarSubiendoMedida(antigua.id(), OffsetDateTime.now(ZoneOffset.UTC), 130)
+                .block();
+
+        assertThat(leida(antigua).motivo().measuredValue()).isNull();
+    }
+
+    @Test
+    void repetirNoReabreUnaResueltaNiPierdeElReconocimiento() {
+        Alert reconocida = conMotivo(AlertType.SPEEDING, MOTIVO);
+        Alert resuelta = conMotivo(AlertType.LONG_STOP, MOTIVO);
+        UUID operador = usuario("repite@flota.test");
+        OffsetDateTime momento = OffsetDateTime.now(ZoneOffset.UTC);
+        adaptador.reconocerSiActiva(reconocida.id(), operador, momento).block();
+        repositorio.save(resuelta.resuelta(momento)).block();
+
+        adaptador.refrescarSubiendoMedida(reconocida.id(), momento, 130).block();
+        adaptador.refrescarSubiendoMedida(resuelta.id(), momento, 130).block();
+
+        assertThat(leida(reconocida).status()).isEqualTo(AlertStatus.ACKNOWLEDGED);
+        assertThat(leida(reconocida).acknowledgedBy()).isEqualTo(operador);
+        assertThat(leida(resuelta).status()).isEqualTo(AlertStatus.RESOLVED);
+        assertThat(leida(resuelta).motivo()).isEqualTo(MOTIVO);
+    }
 }

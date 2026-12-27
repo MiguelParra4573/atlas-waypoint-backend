@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.alert.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -44,11 +45,13 @@ class DeteccionDeAlertasTests {
     private final DeteccionPorRegla porRegla = mock(DeteccionPorRegla.class);
     private final AlertStore alertas = mock(AlertStore.class);
     private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
+    private static final Clock RELOJ =
+            Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC);
     private final AlertService servicio =
             new AlertService(
                     alertas,
                     notificador,
-                    Clock.fixed(Instant.parse("2026-12-15T10:05:00Z"), ZoneOffset.UTC),
+                    RELOJ,
                     new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 
     @BeforeEach
@@ -58,11 +61,13 @@ class DeteccionDeAlertasTests {
         when(regla.tipo()).thenReturn(AlertType.SPEEDING);
         when(regla.cesa(any())).thenReturn(Mono.just(false));
         when(porRegla.evaluar(any())).thenReturn(Mono.empty());
+        when(alertas.refrescar(any(), any())).thenReturn(Mono.empty());
+        when(alertas.refrescarSubiendoMedida(any(), any(), anyDouble())).thenReturn(Mono.empty());
     }
 
     private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
         return new DeteccionDeAlertas(
-                List.of(regla), alertas, servicio, reglasCon(severidades), porRegla);
+                List.of(regla), alertas, servicio, reglasCon(severidades), porRegla, RELOJ);
     }
 
     private static ReglasDeAlerta reglasCon(Map<AlertType, AlertSeverity> severidades) {
@@ -136,7 +141,8 @@ class DeteccionDeAlertasTests {
                                         List.of("MOTORCYCLE"))));
 
         StepVerifier.create(
-                        new DeteccionDeAlertas(List.of(regla), alertas, servicio, propias, porRegla)
+                        new DeteccionDeAlertas(
+                                        List.of(regla), alertas, servicio, propias, porRegla, RELOJ)
                                 .evaluar(posicion))
                 .verifyComplete();
 
@@ -156,7 +162,9 @@ class DeteccionDeAlertasTests {
 
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
-        verify(alertas).guardar(existente);
+        verify(alertas).refrescar(existente.id(), OffsetDateTime.now(RELOJ));
+        // Guardar la fila entera reabriría una que otro resolvió entretanto.
+        verify(alertas, never()).guardar(any());
         verifyNoInteractions(notificador);
     }
 
@@ -169,13 +177,13 @@ class DeteccionDeAlertasTests {
                 .thenReturn(Mono.empty())
                 .thenReturn(Mono.just(existente));
         doReturn(Mono.error(new DuplicateKeyException("uk_alert_abierta")))
-                .doReturn(Mono.just(existente))
                 .when(alertas)
                 .guardar(any());
 
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
-        verify(alertas, times(2)).guardar(any());
+        verify(alertas).guardar(any());
+        verify(alertas).refrescar(existente.id(), OffsetDateTime.now(RELOJ));
         verify(alertas, times(2)).buscarAbierta(vehicleId, AlertType.SPEEDING);
         verifyNoInteractions(notificador);
     }
@@ -195,7 +203,8 @@ class DeteccionDeAlertasTests {
                                 Map.of(
                                         AlertType.SPEEDING, AlertSeverity.HIGH,
                                         AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM)),
-                        porRegla);
+                        porRegla,
+                        RELOJ);
 
         StepVerifier.create(deteccion.evaluar(posicion)).verifyComplete();
 
@@ -220,7 +229,8 @@ class DeteccionDeAlertasTests {
                         servicio,
                         ReglasDePrueba.con(
                                 ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)),
-                        porRegla);
+                        porRegla,
+                        RELOJ);
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
 
@@ -242,7 +252,8 @@ class DeteccionDeAlertasTests {
                         servicio,
                         ReglasDePrueba.con(
                                 ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)),
-                        porRegla);
+                        porRegla,
+                        RELOJ);
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
 
@@ -356,5 +367,23 @@ class DeteccionDeAlertasTests {
         var captor = ArgumentCaptor.forClass(Alert.class);
         verify(alertas).guardar(captor.capture());
         assertThat(captor.getValue().motivo()).isEqualTo(motivo);
+    }
+
+    @Test
+    void laRepeticionDeUnExcesoOfreceSubirLaVelocidadSinPublicar() {
+        Alert existente = abierta(vehicleId);
+        when(regla.evaluar(posicion))
+                .thenReturn(
+                        Mono.just(
+                                Candidata.de(vehicleId, AlertType.SPEEDING)
+                                        .conMotivo(
+                                                MotivoDeAlerta.en(posicion.punto())
+                                                        .conMedida(130, 80d))));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.just(existente));
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(alertas).refrescarSubiendoMedida(existente.id(), OffsetDateTime.now(RELOJ), 130d);
+        verifyNoInteractions(notificador);
     }
 }
