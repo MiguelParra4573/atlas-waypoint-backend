@@ -28,7 +28,7 @@ public class ReglaDeAlertaController {
     @GetMapping("/alert-rules")
     @Operation(
             summary = "Reglas de alerta",
-            description = "Devuelve la configuración de los cinco tipos de alerta.")
+            description = "Las cinco reglas de fábrica, en orden, y luego las propias por nombre.")
     @ApiResponse(responseCode = "200", description = "Reglas devueltas correctamente.")
     public Mono<List<ReglaDeAlertaResponse>> listar() {
         return reglas.todas().map(ReglaDeAlertaResponse::desde).collectList();
