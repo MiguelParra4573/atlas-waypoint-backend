@@ -7,6 +7,12 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * Una geocerca como la ve la API.
+ *
+ * @param vehiclesInside vehículos dentro ahora; solo en el listado y en las activas, nulo en lo
+ *     demás
+ */
 public record GeofenceResponse(
         UUID id,
         String name,
@@ -15,8 +21,14 @@ public record GeofenceResponse(
         boolean active,
         boolean fleetWide,
         OffsetDateTime createdAt,
-        String purpose) {
+        String purpose,
+        @Nullable Integer vehiclesInside) {
     public static GeofenceResponse desde(Geofence geocerca, Polygon poligono) {
+        return desde(geocerca, poligono, null);
+    }
+
+    public static GeofenceResponse desde(
+            Geofence geocerca, Polygon poligono, @Nullable Integer vehiclesInside) {
         return new GeofenceResponse(
                 geocerca.id(),
                 geocerca.name(),
@@ -25,6 +37,7 @@ public record GeofenceResponse(
                 geocerca.active(),
                 geocerca.fleetWide(),
                 geocerca.createdAt(),
-                geocerca.purpose().name());
+                geocerca.purpose().name(),
+                vehiclesInside);
     }
 }

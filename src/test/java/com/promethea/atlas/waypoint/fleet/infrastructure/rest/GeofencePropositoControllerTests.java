@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
@@ -18,9 +19,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-/** El propósito de una geocerca: alta, edición y filtro. */
+/** El propósito de una geocerca y los vehículos que hay dentro ahora. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -36,6 +38,7 @@ class GeofencePropositoControllerTests {
 
     @Autowired WebTestClient client;
     @Autowired DatabaseCleaner limpiador;
+    @Autowired DatabaseClient db;
 
     @BeforeEach
     void limpiar() {
@@ -100,6 +103,7 @@ class GeofencePropositoControllerTests {
 
         GeofenceResponse norte = crear("Norte", "DELIVERY");
         assertThat(norte.purpose()).isEqualTo("DELIVERY");
+        assertThat(norte.vehiclesInside()).isNull();
 
         assertThat(editar(norte.id(), null).purpose()).isEqualTo("DELIVERY");
         assertThat(editar(norte.id(), "RISK").purpose()).isEqualTo("RISK");
@@ -143,5 +147,68 @@ class GeofencePropositoControllerTests {
                 .expectBody()
                 .jsonPath("$.field")
                 .isEqualTo("purpose");
+    }
+
+    @Test
+    void cuentaLosVehiculosDentroConSenalRecienteYSinDarDeBaja() {
+        posicion(vehiculo("PBA0001", "ACTIVE"), -0.18, -78.48, "1 minute");
+        posicion(vehiculo("PBA0002", "IDLE"), -0.175, -78.475, "4 minutes");
+        // Fuera del cuadrado.
+        posicion(vehiculo("PBA0003", "ACTIVE"), -0.30, -78.48, "1 minute");
+        // Señal vieja: ya es «sin señal».
+        posicion(vehiculo("PBA0004", "ACTIVE"), -0.18, -78.48, "6 minutes");
+        // Dado de baja.
+        posicion(vehiculo("PBA0005", "DECOMMISSIONED"), -0.18, -78.48, "1 minute");
+        // Solo cuenta la última posición: estuvo dentro y ya salió.
+        UUID seFue = vehiculo("PBA0006", "ACTIVE");
+        posicion(seFue, -0.18, -78.48, "3 minutes");
+        posicion(seFue, -0.30, -78.48, "1 minute");
+        vehiculo("PBA0007", "ACTIVE");
+
+        GeofenceResponse centro = crear("Centro", "DELIVERY");
+        GeofenceResponse apagada = crear("Apagada", "DELIVERY");
+        client.post()
+                .uri("/geofences/{id}/deactivate", apagada.id())
+                .exchange()
+                .expectStatus()
+                .isOk();
+
+        assertThat(listar("").items())
+                .extracting(GeofenceResponse::id, GeofenceResponse::vehiclesInside)
+                .containsExactly(tuple(apagada.id(), null), tuple(centro.id(), 2));
+    }
+
+    @Test
+    void sinVehiculosElConteoEsCero() {
+        crear("Centro", null);
+
+        assertThat(listar("").items())
+                .extracting(GeofenceResponse::vehiclesInside)
+                .containsExactly(0);
+    }
+
+    private UUID vehiculo(String placa, String estado) {
+        return Objects.requireNonNull(
+                db.sql(
+                                "INSERT INTO vehicle (plate, type, status)"
+                                        + " VALUES (:placa, 'VAN', :estado) RETURNING id")
+                        .bind("placa", placa)
+                        .bind("estado", estado)
+                        .map(fila -> fila.get("id", UUID.class))
+                        .one()
+                        .block());
+    }
+
+    private void posicion(UUID vehiculo, double lat, double lon, String hace) {
+        db.sql(
+                        "INSERT INTO position (vehicle_id, ts, lat, lon) VALUES (:v,"
+                                + " now() - CAST(:hace AS interval), :lat, :lon)")
+                .bind("v", vehiculo)
+                .bind("hace", hace)
+                .bind("lat", lat)
+                .bind("lon", lon)
+                .fetch()
+                .rowsUpdated()
+                .block();
     }
 }

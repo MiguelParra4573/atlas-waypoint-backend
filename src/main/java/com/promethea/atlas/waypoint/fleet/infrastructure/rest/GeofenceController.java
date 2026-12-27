@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.application.GeofenceService;
+import com.promethea.atlas.waypoint.fleet.application.OcupacionDeGeocercas;
 import com.promethea.atlas.waypoint.fleet.domain.GeofencePurpose;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -25,8 +26,11 @@ public class GeofenceController {
 
     private final GeofenceService geofenceService;
 
-    public GeofenceController(GeofenceService geofenceService) {
+    private final OcupacionDeGeocercas ocupacion;
+
+    public GeofenceController(GeofenceService geofenceService, OcupacionDeGeocercas ocupacion) {
         this.geofenceService = geofenceService;
+        this.ocupacion = ocupacion;
     }
 
     @PostMapping("/geofences")
@@ -184,7 +188,9 @@ public class GeofenceController {
     @GetMapping("/geofences")
     @Operation(
             summary = "Lista geocercas",
-            description = "Lista paginada por nombre, filtrable por propósito.")
+            description =
+                    "Lista paginada por nombre, filtrable por propósito. vehiclesInside cuenta los"
+                            + " vehículos con señal reciente dentro de cada geocerca activa.")
     @ApiResponse(responseCode = "200", description = "Lista de geocercas obtenida con éxito")
     @ApiResponse(
             responseCode = "403",
@@ -203,7 +209,16 @@ public class GeofenceController {
                                     new PageParams(page, size),
                                     filtro == null ? null : GeofencePurpose.valueOf(filtro));
                         })
-                .map(result -> GeofencePageResponse.desde(result, geofenceService::poligono))
+                .flatMap(
+                        result ->
+                                ocupacion
+                                        .contar(result.items())
+                                        .map(
+                                                dentro ->
+                                                        GeofencePageResponse.desde(
+                                                                result,
+                                                                geofenceService::poligono,
+                                                                dentro)))
                 .map(ResponseEntity::ok);
     }
 }
