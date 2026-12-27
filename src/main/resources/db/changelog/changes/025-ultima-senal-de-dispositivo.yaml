@@ -1,0 +1,25 @@
+# Conexion de GPS. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 025-01-ultima-senal-de-dispositivo
+      author: miguel
+      comment: Ultima senal aceptada y ultimo rechazo de cada GPS, por IMEI. Va aparte de gps_device para no tocar su updated_at ni la auditoria; el backend la escribe como mucho una vez cada 30 s por equipo y al cambiar de estado.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE gps_device_signal (
+                imei varchar(15) NOT NULL,
+                signal_at timestamp with time zone,
+                signal_source varchar(10),
+                device_time timestamp with time zone,
+                lat double precision,
+                lon double precision,
+                speed_kmh double precision,
+                accuracy_m double precision,
+                rejection_at timestamp with time zone,
+                rejection_reason varchar(30),
+                CONSTRAINT pk_gps_device_signal PRIMARY KEY (imei)
+              );
+      rollback:
+        - sql:
+            sql: DROP TABLE gps_device_signal;
