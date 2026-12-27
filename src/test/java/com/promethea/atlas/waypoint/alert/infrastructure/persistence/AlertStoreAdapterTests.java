@@ -227,4 +227,43 @@ class AlertStoreAdapterTests {
         assertThat(leida(resuelta).status()).isEqualTo(AlertStatus.RESOLVED);
         assertThat(leida(resuelta).motivo()).isEqualTo(MOTIVO);
     }
+
+    @Test
+    void resolverDeVehiculoCierraSoloLasAbiertasYConservaElReconocimiento() {
+        Alert reconocida = conMotivo(AlertType.SPEEDING, MOTIVO);
+        guardar(AlertType.LONG_STOP);
+        Alert yaCerrada = guardar(AlertType.NO_SIGNAL);
+        UUID operador = usuario("baja@flota.test");
+        OffsetDateTime antes = OffsetDateTime.parse("2026-12-01T10:00:00Z");
+        adaptador.reconocerSiActiva(reconocida.id(), operador, antes).block();
+        repositorio.save(yaCerrada.resuelta(antes)).block();
+
+        StepVerifier.create(
+                        adaptador
+                                .resolverDeVehiculo(
+                                        vehiculo.id(), OffsetDateTime.now(ZoneOffset.UTC))
+                                .collectList())
+                .assertNext(
+                        cerradas -> {
+                            assertThat(cerradas)
+                                    .hasSize(2)
+                                    .allSatisfy(
+                                            a -> {
+                                                assertThat(a.status())
+                                                        .isEqualTo(AlertStatus.RESOLVED);
+                                                assertThat(a.resolvedAt()).isNotNull();
+                                            });
+                            assertThat(cerradas)
+                                    .filteredOn(a -> a.type() == AlertType.SPEEDING)
+                                    .singleElement()
+                                    .satisfies(
+                                            a -> {
+                                                assertThat(a.acknowledgedBy()).isEqualTo(operador);
+                                                assertThat(a.motivo()).isEqualTo(MOTIVO);
+                                            });
+                        })
+                .verifyComplete();
+        assertThat(leida(yaCerrada).resolvedAt()).isEqualTo(antes);
+        StepVerifier.create(adaptador.contarAbiertas()).expectNext(0L).verifyComplete();
+    }
 }

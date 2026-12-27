@@ -138,6 +138,20 @@ public class AlertService {
         return alertas.abiertasDeEntrega(deliveryId).concatMap(this::cerrar).then();
     }
 
+    /**
+     * Cierra todas las alertas abiertas de un vehículo que se da de baja, con un evento por cada
+     * una. Se llama dentro de la transacción de la baja: si algo falla no queda ni una ni otra.
+     */
+    @Transactional
+    public Mono<Void> resolverPorBaja(UUID vehicleId) {
+        // Primero se leen todas: el aviso usa la misma conexión que el UPDATE que las devuelve.
+        return alertas.resolverDeVehiculo(vehicleId, OffsetDateTime.now(reloj))
+                .collectList()
+                .flatMapMany(Flux::fromIterable)
+                .concatMap(this::avisar)
+                .then();
+    }
+
     private Mono<Alert> cerrar(Alert abierta) {
         return alertas.guardar(abierta.resuelta(OffsetDateTime.now(reloj))).flatMap(this::avisar);
     }

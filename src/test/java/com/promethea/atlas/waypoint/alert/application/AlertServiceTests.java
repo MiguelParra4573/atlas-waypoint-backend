@@ -22,6 +22,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -269,5 +270,17 @@ class AlertServiceTests {
         StepVerifier.create(service.resolver(id))
                 .expectError(AlertNotFoundException.class)
                 .verify();
+    }
+
+    @Test
+    void laBajaResuelveTodasConUnEventoPorCadaUna() {
+        Alert una = activa.resuelta(ahora);
+        Alert otra = activa.reconocida(usuario, ahora).resuelta(ahora);
+        when(alertas.resolverDeVehiculo(una.vehicleId(), ahora)).thenReturn(Flux.just(una, otra));
+
+        StepVerifier.create(service.resolverPorBaja(una.vehicleId())).verifyComplete();
+
+        verify(notificador).cambio(una);
+        verify(notificador).cambio(otra);
     }
 }

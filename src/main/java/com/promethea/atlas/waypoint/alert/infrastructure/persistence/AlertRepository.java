@@ -50,6 +50,15 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
             """)
     Mono<Integer> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida);
 
+    /** Toca solo el estado y las fechas: un reconocimiento simultáneo se conserva. */
+    @Query(
+            """
+            UPDATE alert SET status = 'RESOLVED', resolved_at = :momento, last_seen_at = :momento
+            WHERE vehicle_id = :vehicleId AND status <> 'RESOLVED'
+            RETURNING *
+            """)
+    Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento);
+
     @Query(
             "SELECT * FROM alert WHERE status <> 'RESOLVED' ORDER BY triggered_at DESC LIMIT :size"
                     + " OFFSET :offset")

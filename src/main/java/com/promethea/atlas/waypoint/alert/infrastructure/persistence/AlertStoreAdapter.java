@@ -44,6 +44,11 @@ public class AlertStoreAdapter implements AlertStore {
     }
 
     @Override
+    public Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento) {
+        return repositorio.resolverDeVehiculo(vehicleId, momento);
+    }
+
+    @Override
     public Mono<Alert> guardar(Alert alerta) {
         return repositorio.save(alerta);
     }

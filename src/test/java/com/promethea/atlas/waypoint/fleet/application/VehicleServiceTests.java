@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,7 @@ import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -31,6 +33,7 @@ class VehicleServiceTests {
     private OngoingDeliveries entregas;
     private VehicleTypeStore tipos;
     private GpsDeviceStore dispositivos;
+    private AlertasDeBaja alertas;
     private VehicleService service;
 
     @BeforeEach
@@ -42,7 +45,9 @@ class VehicleServiceTests {
                 .thenAnswer(inv -> Mono.just(VehicleType.nuevo("VAN", "Furgoneta")));
         dispositivos = mock(GpsDeviceStore.class);
         when(dispositivos.liberarDeVehiculo(any())).thenReturn(Mono.empty());
-        service = new VehicleService(store, entregas, tipos, dispositivos);
+        alertas = mock(AlertasDeBaja.class);
+        when(alertas.cerrar(any())).thenReturn(Mono.empty());
+        service = new VehicleService(store, entregas, tipos, dispositivos, alertas);
     }
 
     @Test
@@ -161,6 +166,7 @@ class VehicleServiceTests {
         StepVerifier.create(resultado).expectError(VehicleInUseException.class).verify();
 
         verify(store, never()).guardar(any());
+        verify(alertas, never()).cerrar(any());
     }
 
     @Test
@@ -298,5 +304,9 @@ class VehicleServiceTests {
         StepVerifier.create(service.retirar(id)).expectNextCount(1).verifyComplete();
 
         verify(dispositivos).liberarDeVehiculo(id);
+        // El vehículo se guarda antes: ese UPDATE frena a quien esté creando una alerta.
+        InOrder orden = inOrder(store, alertas);
+        orden.verify(store).guardar(any());
+        orden.verify(alertas).cerrar(id);
     }
 }

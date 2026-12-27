@@ -35,7 +35,13 @@ class VehicleServiceFiltrosYPlacaTests {
                 .thenAnswer(inv -> Mono.just(VehicleType.nuevo("VAN", "Furgoneta")));
         GpsDeviceStore dispositivos = mock(GpsDeviceStore.class);
         when(dispositivos.liberarDeVehiculo(any())).thenReturn(Mono.empty());
-        service = new VehicleService(store, mock(OngoingDeliveries.class), tipos, dispositivos);
+        service =
+                new VehicleService(
+                        store,
+                        mock(OngoingDeliveries.class),
+                        tipos,
+                        dispositivos,
+                        mock(AlertasDeBaja.class));
         when(store.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(store.buscarPorId(id))
                 .thenReturn(
