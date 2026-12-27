@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.place;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.PsqlDelContenedor;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -23,7 +24,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.MountableFile;
 
 /**
  * {@code deploy/scripts/cargar-lugares.sql} con el psql del contenedor, como se corre en local y en
@@ -78,7 +78,7 @@ class CargaDeLugaresTests {
     private static final String CABECERA =
             "name,kind,sector,lat,lon,min_lat,min_lon,max_lat,max_lon,rank";
 
-    private ExecResult cargar(int filas) throws IOException, InterruptedException {
+    private ExecResult cargar(int filas) throws Exception {
         Path datos = carpeta.resolve("lugares.csv.gz");
         try (Writer salida =
                 new OutputStreamWriter(
@@ -92,16 +92,9 @@ class CargaDeLugaresTests {
                                 + ",STREET,Iñaquito,-0.18,-78.48,-0.181,-78.481,-0.179,-78.479,6\n");
             }
         }
-        postgres.copyFileToContainer(MountableFile.forHostPath(datos), "/tmp/lugares.csv.gz");
-        postgres.copyFileToContainer(MountableFile.forHostPath(SCRIPT), "/tmp/cargar-lugares.sql");
-        return postgres.execInContainer(
-                "psql",
-                "-U",
-                postgres.getUsername(),
-                "-d",
-                postgres.getDatabaseName(),
-                "-f",
-                "/tmp/cargar-lugares.sql");
+        PsqlDelContenedor.copiar(postgres, datos, "/tmp/lugares.csv.gz");
+        PsqlDelContenedor.copiar(postgres, SCRIPT, "/tmp/cargar-lugares.sql");
+        return PsqlDelContenedor.ejecutar(postgres, "/tmp/cargar-lugares.sql");
     }
 
     private long contar(String desde) {

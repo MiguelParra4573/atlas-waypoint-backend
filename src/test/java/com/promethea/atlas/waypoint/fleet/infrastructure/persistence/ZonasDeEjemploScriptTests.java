@@ -3,8 +3,8 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.PsqlDelContenedor;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
-import java.io.IOException;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,7 +13,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.MountableFile;
 
 /** Los scripts de datos de mapa de {@code deploy/scripts} con el psql del contenedor. */
 @Import(TestcontainersConfiguration.class)
@@ -76,21 +75,12 @@ class ZonasDeEjemploScriptTests {
                 .block();
     }
 
-    private void ejecutar(String script) throws IOException, InterruptedException {
+    private void ejecutar(String script) throws Exception {
         for (String archivo : new String[] {"datos-mapa-quito.sql", script}) {
-            postgres.copyFileToContainer(
-                    MountableFile.forHostPath(Path.of("deploy/scripts", archivo)),
-                    "/tmp/mapa/" + archivo);
+            PsqlDelContenedor.copiar(
+                    postgres, Path.of("deploy/scripts", archivo), "/tmp/mapa/" + archivo);
         }
-        var resultado =
-                postgres.execInContainer(
-                        "psql",
-                        "-U",
-                        postgres.getUsername(),
-                        "-d",
-                        postgres.getDatabaseName(),
-                        "-f",
-                        "/tmp/mapa/" + script);
+        var resultado = PsqlDelContenedor.ejecutar(postgres, "/tmp/mapa/" + script);
         assertThat(resultado.getExitCode()).as(resultado.getStderr()).isZero();
     }
 
