@@ -116,8 +116,8 @@ class ReglasVigentesTests {
 
         List<ReglaDeAlerta> todas = reglas.todas().collectList().block();
 
-        assertThat(todas).hasSize(6).last().isEqualTo(motos);
-        assertThat(todas.subList(0, 5))
+        assertThat(todas).hasSize(7).last().isEqualTo(motos);
+        assertThat(todas.subList(0, 6))
                 .extracting(ReglaDeAlerta::type)
                 .containsExactly(AlertType.values());
     }

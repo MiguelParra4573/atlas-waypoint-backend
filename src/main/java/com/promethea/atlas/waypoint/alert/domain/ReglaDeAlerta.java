@@ -59,8 +59,8 @@ public record ReglaDeAlerta(
     }
 
     /**
-     * Los valores sembrados por la migración 012: lo que usa el detector si la base no responde y
-     * nunca se pudo leer.
+     * Los valores sembrados por las migraciones 012 y 022: lo que usa el detector si la base no
+     * responde y nunca se pudo leer.
      */
     public static ReglaDeAlerta porDefecto(AlertType type) {
         return switch (type) {
@@ -68,6 +68,21 @@ public record ReglaDeAlerta(
             case LONG_STOP -> sembrada(type, null, 120, null, null);
             case NO_SIGNAL -> sembrada(type, null, null, null, 60);
             case GEOFENCE_EXIT, DELIVERY_DELAYED -> sembrada(type, null, null, null, null);
+            // Nace apagada: sin zona elegida no puede vigilar nada.
+            case PICO_Y_PLACA ->
+                    new ReglaDeAlerta(
+                            type,
+                            false,
+                            AlertSeverity.MEDIUM,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            List.of());
         };
     }
 

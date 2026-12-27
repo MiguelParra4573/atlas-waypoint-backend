@@ -64,7 +64,7 @@ class ReglaDeAlertaControllerTests {
     }
 
     @Test
-    void listaLosCincoTiposSembrados() {
+    void listaLosSeisTiposSembrados() {
         client.get()
                 .uri("/alert-rules")
                 .headers(c -> c.setBearerAuth(token()))
@@ -73,7 +73,11 @@ class ReglaDeAlertaControllerTests {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.length()")
-                .isEqualTo(5)
+                .isEqualTo(6)
+                .jsonPath("$[?(@.type=='PICO_Y_PLACA')].enabled")
+                .isEqualTo(false)
+                .jsonPath("$[?(@.type=='PICO_Y_PLACA')].severity")
+                .isEqualTo("MEDIUM")
                 .jsonPath("$[?(@.type=='SPEEDING')].lecturasDeExceso")
                 .isEqualTo(3)
                 .jsonPath("$[?(@.type=='SPEEDING')].limiteGlobalKmh")
@@ -182,6 +186,24 @@ class ReglaDeAlertaControllerTests {
                 .expectBody()
                 .jsonPath("$.errors[0].field")
                 .isEqualTo("enabled");
+    }
+
+    @Test
+    void picoYPlacaNoSeEditaPorLaRutaGenerica() {
+        client.put()
+                .uri("/alert-rules/PICO_Y_PLACA")
+                .headers(c -> c.setBearerAuth(token()))
+                .bodyValue(Map.of("enabled", true, "severity", "LOW"))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("type")
+                .jsonPath("$.detail")
+                .value(
+                        String.class,
+                        detalle -> assertThat(detalle).contains("/alert-rules/pico-y-placa"));
     }
 
     @Test

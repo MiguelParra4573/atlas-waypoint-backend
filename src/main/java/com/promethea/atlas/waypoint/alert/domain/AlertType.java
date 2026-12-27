@@ -1,6 +1,6 @@
 package com.promethea.atlas.waypoint.alert.domain;
 
-/** Los cinco tipos de alerta del MVP, uno por regla. */
+/** Los tipos de alerta, uno por regla. */
 public enum AlertType {
 
     /** Velocidad sobre el límite en N lecturas consecutivas. */
@@ -16,5 +16,8 @@ public enum AlertType {
     NO_SIGNAL,
 
     /** Venció la ventana planificada y la entrega no está entregada. */
-    DELIVERY_DELAYED
+    DELIVERY_DELAYED,
+
+    /** Circula dentro de la zona en un día y franja en que su placa tiene restricción. */
+    PICO_Y_PLACA
 }

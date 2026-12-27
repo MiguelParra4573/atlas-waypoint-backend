@@ -119,6 +119,12 @@ public class ReglasDeAlerta {
         return Mono.defer(
                 () -> {
                     AlertType type = tipoDe(tipo);
+                    // Por aquí se activaría sin zona: tiene su propia ruta, que la valida.
+                    if (type == AlertType.PICO_Y_PLACA) {
+                        throw new ReglaDeAlertaInvalidaException(
+                                "type",
+                                "La regla de pico y placa se edita en /alert-rules/pico-y-placa");
+                    }
                     AlertSeverity severidad = severidadDe(cambio.severity());
                     validarParametros(type, cambio);
                     var regla =

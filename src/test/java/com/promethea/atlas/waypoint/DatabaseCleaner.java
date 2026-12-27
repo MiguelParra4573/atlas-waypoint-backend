@@ -18,13 +18,14 @@ public class DatabaseCleaner {
             """
             TRUNCATE audit_log, outbox, alert, position, delivery, driver_assignment, vehicle_geofence,
                      route_point, route, geofence, location, distribution_center, delivery_window_template,
-                     driver, gps_device, vehicle, vehicle_type, app_user, alert_rule_config, holiday
+                     driver, gps_device, vehicle, vehicle_type, app_user, alert_rule_config, holiday,
+                     pico_placa_time_range, pico_placa_digit, pico_placa_excluded_type
             RESTART IDENTITY CASCADE
             """;
 
     /**
-     * {@code alert_rule_config} apunta a {@code app_user}: el TRUNCATE la vacía y se resiembra (012
-     * y 020).
+     * {@code alert_rule_config} apunta a {@code app_user}: el TRUNCATE la vacía y se resiembra
+     * (012, 020 y 022).
      */
     private static final String RESEMBRAR_REGLAS =
             """
@@ -36,7 +37,21 @@ public class DatabaseCleaner {
               ('GEOFENCE_EXIT', true, true, 'MEDIUM', NULL, NULL, NULL, NULL),
               ('LONG_STOP', true, true, 'MEDIUM', NULL, 120, NULL, NULL),
               ('NO_SIGNAL', true, true, 'MEDIUM', NULL, NULL, NULL, 60),
-              ('DELIVERY_DELAYED', true, true, 'MEDIUM', NULL, NULL, NULL, NULL)
+              ('DELIVERY_DELAYED', true, true, 'MEDIUM', NULL, NULL, NULL, NULL),
+              ('PICO_Y_PLACA', true, false, 'MEDIUM', NULL, NULL, NULL, NULL)
+            """;
+
+    /** Las franjas y los dígitos sembrados por 022; los tipos excluidos nacen vacíos. */
+    private static final String RESEMBRAR_FRANJAS =
+            """
+            INSERT INTO pico_placa_time_range (start_time, end_time)
+            VALUES ('06:00', '09:30'), ('16:00', '20:00')
+            """;
+
+    private static final String RESEMBRAR_DIGITOS =
+            """
+            INSERT INTO pico_placa_digit (day_of_week, digit)
+            VALUES (1, 1), (1, 2), (2, 3), (2, 4), (3, 5), (3, 6), (4, 7), (4, 8), (5, 9), (5, 0)
             """;
 
     /** {@code holiday} también apunta a {@code app_user}; se resiembra como en 021. */
@@ -77,6 +92,8 @@ public class DatabaseCleaner {
         client.sql(RESEMBRAR_REGLAS).fetch().rowsUpdated().block();
         client.sql(RESEMBRAR_TIPOS).fetch().rowsUpdated().block();
         client.sql(RESEMBRAR_FERIADOS).fetch().rowsUpdated().block();
+        client.sql(RESEMBRAR_FRANJAS).fetch().rowsUpdated().block();
+        client.sql(RESEMBRAR_DIGITOS).fetch().rowsUpdated().block();
         client.sql("DELETE FROM role_permission WHERE role_code NOT IN " + SEMBRADOS)
                 .fetch()
                 .rowsUpdated()

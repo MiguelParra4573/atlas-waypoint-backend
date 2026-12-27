@@ -28,7 +28,7 @@ public class ReglaDeAlertaController {
     @GetMapping("/alert-rules")
     @Operation(
             summary = "Reglas de alerta",
-            description = "Las cinco reglas de fábrica, en orden, y luego las propias por nombre.")
+            description = "Las seis reglas de fábrica, en orden, y luego las propias por nombre.")
     @ApiResponse(responseCode = "200", description = "Reglas devueltas correctamente.")
     public Mono<List<ReglaDeAlertaResponse>> listar() {
         return reglas.todas().map(ReglaDeAlertaResponse::desde).collectList();
@@ -39,10 +39,13 @@ public class ReglaDeAlertaController {
             summary = "Editar una regla de alerta",
             description =
                     "Guarda activación, severidad y parámetros del tipo; el detector los aplica"
-                            + " sin reiniciar.")
+                            + " sin reiniciar. PICO_Y_PLACA se edita en"
+                            + " /alert-rules/pico-y-placa.")
     @ApiResponse(responseCode = "200", description = "Regla guardada.")
     @ApiResponse(responseCode = "404", description = "El tipo de alerta no existe.")
-    @ApiResponse(responseCode = "422", description = "Valor fuera de rango o ajeno al tipo.")
+    @ApiResponse(
+            responseCode = "422",
+            description = "Valor fuera de rango o ajeno al tipo, o tipo PICO_Y_PLACA.")
     public Mono<ReglaDeAlertaResponse> editar(
             @PathVariable String type,
             @Valid @RequestBody ReglaDeAlertaRequest cuerpo,
