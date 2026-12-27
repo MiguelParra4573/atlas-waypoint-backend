@@ -9,6 +9,8 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -21,6 +23,8 @@ import reactor.core.publisher.Mono;
 public class OffHoursRule implements CondicionDeRegla {
 
     static final double VELOCIDAD_MINIMA_KMH = 5;
+
+    private static final Logger LOG = LoggerFactory.getLogger(OffHoursRule.class);
 
     /** Cuánto sin moverse cierra la alerta; la marca en Redis tiene que durar más que esto. */
     public static final Duration QUIETO_PARA_CERRAR = Duration.ofMinutes(10);
@@ -47,7 +51,17 @@ public class OffHoursRule implements CondicionDeRegla {
         UUID id = Objects.requireNonNull(regla.id());
         Instant momento = posicion.ts().toInstant();
         if (velocidad >= VELOCIDAD_MINIMA_KMH) {
-            return estado.movimiento(posicion.vehicleId(), id, momento).thenReturn(Veredicto.ABRE);
+            // Sin la marca se abre igual: el barrido cuenta desde la última repetición.
+            return estado.movimiento(posicion.vehicleId(), id, momento)
+                    .onErrorResume(
+                            error -> {
+                                LOG.warn(
+                                        "No se pudo anotar el movimiento de {}",
+                                        posicion.vehicleId(),
+                                        error);
+                                return Mono.empty();
+                            })
+                    .thenReturn(Veredicto.ABRE);
         }
         // Una posición atrasada no cierra: tampoco marca desde cuándo está quieto.
         if (PicoYPlacaRule.atrasada(posicion, reloj.instant())) {
