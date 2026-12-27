@@ -9,7 +9,7 @@ Ningún programa de aquí usa la red: la aplicación y la semilla leen archivos 
 | `rutas.json` | 30 circuitos cerrados sobre calles reales, en su sentido |
 | `zonas.json` | 11 geocercas con contorno real y su propósito (`DELIVERY`, `SLOW_ZONE`, `RISK`, `DEPOT`, `OTHER`) |
 | `lugares.csv.gz` | Lugares del Distrito Metropolitano y el cantón Rumiñahui, para el buscador del mapa |
-| `../scripts/datos-mapa-quito.sql` | Las rutas y zonas para `semilla-quito.sql` y `actualizar-mapa-quito.sql` |
+| `../scripts/datos-mapa-quito.sql` | Las rutas y zonas para `semilla-quito.sql`, `actualizar-mapa-quito.sql` y `zonas-de-ejemplo.sql` |
 
 ## Regenerar
 
@@ -46,7 +46,9 @@ CSV en UTF-8 con cabecera: `name, kind, sector, lat, lon, min_lat, min_lon, max_
 
 «Quito Norte» y «Quito Sur» son la unión de 14 parroquias urbanas cada una; «Centro Histórico», su
 parroquia. La zona de riesgo es **ficticia**: una franja de la Ruta Viva elegida por no tener barrios.
-El propósito todavía no va en el SQL, porque `geofence` no tiene esa columna.
+El propósito va en el SQL y lo usan `semilla-quito.sql` y `zonas-de-ejemplo.sql`. Las zonas se crean
+sin vehículos asignados ni alcance global, así que no hacen saltar alertas hasta que alguien las
+asigne o las elija en una regla.
 
 ## Licencia
 

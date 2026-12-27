@@ -1,0 +1,103 @@
+package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import java.io.IOException;
+import java.nio.file.Path;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
+
+/** Los scripts de datos de mapa de {@code deploy/scripts} con el psql del contenedor. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class ZonasDeEjemploScriptTests {
+
+    @Autowired PostgreSQLContainer postgres;
+    @Autowired DatabaseCleaner limpiador;
+    @Autowired DatabaseClient db;
+
+    @BeforeEach
+    void limpiar() {
+        limpiador.limpiar();
+    }
+
+    @Test
+    void creaLasZonasQueFaltanSinTocarLasDemasYSePuedeRepetir() throws Exception {
+        geocerca("Quito Norte", "OTHER");
+        geocerca("Quito Sur", "RISK");
+        geocerca("Mi zona", "OTHER");
+        geocerca("Parque Bicentenario", "DEPOT");
+
+        ejecutar("zonas-de-ejemplo.sql");
+        ejecutar("zonas-de-ejemplo.sql");
+
+        // Las 3 propias (una se llama como una de ejemplo, además de las 2 de Quito) y las 7 que
+        // faltaban: «Centro Histórico» no existía y el script no la crea.
+        assertThat(contar("geofence")).isEqualTo(11);
+        assertThat(contar("geofence WHERE name = 'Centro Histórico'")).isZero();
+        assertThat(contar("geofence WHERE name = 'Quito Norte' AND purpose = 'DELIVERY'"))
+                .isEqualTo(1);
+        // Un propósito puesto a mano no se pisa.
+        assertThat(contar("geofence WHERE name = 'Quito Sur' AND purpose = 'RISK'")).isEqualTo(1);
+        assertThat(contar("geofence WHERE name = 'Mi zona' AND purpose = 'OTHER'")).isEqualTo(1);
+        assertThat(
+                        contar(
+                                "geofence WHERE name = 'Parque Bicentenario' AND purpose = 'DEPOT'"
+                                        + " AND polygon = '[]'"))
+                .isEqualTo(1);
+        assertThat(contar("geofence WHERE fleet_wide")).isZero();
+        assertThat(contar("vehicle_geofence")).isZero();
+    }
+
+    @Test
+    void laSemillaPoneElPropositoDeCadaZona() throws Exception {
+        ejecutar("semilla-quito.sql");
+
+        assertThat(contar("geofence")).isEqualTo(11);
+        assertThat(contar("geofence WHERE purpose = 'DELIVERY'")).isEqualTo(5);
+        assertThat(contar("geofence WHERE purpose = 'SLOW_ZONE'")).isEqualTo(3);
+        assertThat(contar("geofence WHERE purpose IN ('RISK', 'DEPOT', 'OTHER')")).isEqualTo(3);
+    }
+
+    private void geocerca(String nombre, String proposito) {
+        db.sql("INSERT INTO geofence (name, polygon, purpose) VALUES (:n, '[]', :p)")
+                .bind("n", nombre)
+                .bind("p", proposito)
+                .fetch()
+                .rowsUpdated()
+                .block();
+    }
+
+    private void ejecutar(String script) throws IOException, InterruptedException {
+        for (String archivo : new String[] {"datos-mapa-quito.sql", script}) {
+            postgres.copyFileToContainer(
+                    MountableFile.forHostPath(Path.of("deploy/scripts", archivo)),
+                    "/tmp/mapa/" + archivo);
+        }
+        var resultado =
+                postgres.execInContainer(
+                        "psql",
+                        "-U",
+                        postgres.getUsername(),
+                        "-d",
+                        postgres.getDatabaseName(),
+                        "-f",
+                        "/tmp/mapa/" + script);
+        assertThat(resultado.getExitCode()).as(resultado.getStderr()).isZero();
+    }
+
+    private long contar(String desde) {
+        return db.sql("SELECT count(*) AS total FROM " + desde)
+                .map(fila -> fila.get("total", Long.class))
+                .one()
+                .block();
+    }
+}
