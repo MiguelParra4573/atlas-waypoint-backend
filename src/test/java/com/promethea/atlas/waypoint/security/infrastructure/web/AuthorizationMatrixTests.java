@@ -146,6 +146,7 @@ class AuthorizationMatrixTests {
                 new Regla(GET, "/audit", GESTIONAR_USUARIOS),
                 new Regla(GET, "/fleet/snapshot", VER_OPERACION),
                 new Regla(GET, "/fleet/stream", VER_OPERACION),
+                new Regla(GET, "/fleet/pico-y-placa", VER_OPERACION),
                 new Regla(GET, "/alerts", VER_OPERACION),
                 new Regla(POST, "/distribution-centers", GESTIONAR_ENTREGAS),
                 new Regla(GET, "/distribution-centers", VER_OPERACION),

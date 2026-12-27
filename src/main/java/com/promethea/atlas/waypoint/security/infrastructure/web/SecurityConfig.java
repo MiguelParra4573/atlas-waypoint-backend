@@ -131,6 +131,8 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .pathMatchers(HttpMethod.GET, "/fleet/stream")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers(HttpMethod.GET, "/fleet/pico-y-placa")
+                .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .anyExchange()
                 .denyAll();
     }
