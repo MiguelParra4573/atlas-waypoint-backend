@@ -61,7 +61,8 @@ public class RoleService {
 
     @Transactional
     public Mono<Role> editar(String code, String name, String description, List<String> permisos) {
-        return roles.buscarPorCodigo(code)
+        return usuarios.bloquearGestionDeUsuarios()
+                .then(Mono.defer(() -> roles.buscarPorCodigo(code)))
                 .switchIfEmpty(Mono.error(() -> new RoleNotFoundException(code)))
                 .flatMap(
                         actual -> {

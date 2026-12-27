@@ -44,6 +44,7 @@ class RoleServiceTests {
     void setUp() {
         roles = mock(RoleCatalogStore.class);
         usuarios = mock(UserStore.class);
+        when(usuarios.bloquearGestionDeUsuarios()).thenReturn(Mono.empty());
         service = new RoleService(roles, usuarios);
 
         when(roles.buscarPorCodigo(any())).thenReturn(Mono.empty());

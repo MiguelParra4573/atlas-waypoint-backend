@@ -73,7 +73,8 @@ public class UserService {
         return validarRol(role)
                 .flatMap(
                         rol ->
-                                bloquear(id)
+                                usuarios.bloquearGestionDeUsuarios()
+                                        .then(bloquear(id))
                                         .flatMap(
                                                 usuario -> {
                                                     if (usuario.role().equals(rol)) {
@@ -94,7 +95,8 @@ public class UserService {
 
     @Transactional
     public Mono<AppUser> desactivar(UUID id) {
-        return bloquear(id)
+        return usuarios.bloquearGestionDeUsuarios()
+                .then(bloquear(id))
                 .flatMap(
                         usuario -> {
                             if (!usuario.active()) {
@@ -159,7 +161,7 @@ public class UserService {
     }
 
     private Mono<AppUser> bloquear(UUID id) {
-        return usuarios.buscarPorIdBloqueando(id)
+        return Mono.defer(() -> usuarios.buscarPorIdBloqueando(id))
                 .switchIfEmpty(Mono.error(() -> new UserNotFoundException(id)));
     }
 

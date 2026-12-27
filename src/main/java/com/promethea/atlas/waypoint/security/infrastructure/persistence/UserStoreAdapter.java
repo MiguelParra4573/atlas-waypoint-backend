@@ -35,6 +35,11 @@ public class UserStoreAdapter implements UserStore {
     }
 
     @Override
+    public Mono<Void> bloquearGestionDeUsuarios() {
+        return appUserRepository.bloquearGestionDeUsuarios().then();
+    }
+
+    @Override
     public Mono<Void> actualizarRol(UUID id, String rol) {
         return appUserRepository.actualizarRol(id, rol).then();
     }

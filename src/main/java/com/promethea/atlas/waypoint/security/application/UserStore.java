@@ -31,6 +31,12 @@ public interface UserStore {
 
     Mono<Long> contar(UserFilter filtro);
 
+    /**
+     * Hasta el fin de la transacción, nadie más puede quitarle a un usuario o a un rol el permiso
+     * de gestionar usuarios. Se pide antes de leer lo que la regla del último gestor va a contar.
+     */
+    Mono<Void> bloquearGestionDeUsuarios();
+
     /** Cuántos usuarios activos tienen un rol con ese permiso. */
     Mono<Long> contarActivosCon(Permission permiso);
 

@@ -19,6 +19,10 @@ public interface AppUserRepository extends ReactiveCrudRepository<AppUser, UUID>
     /** La usará P07 para iniciar sesión. */
     Mono<AppUser> findByEmail(String email);
 
+    /** Candado de aplicación: se suelta solo al terminar la transacción. */
+    @Query("SELECT 1 FROM pg_advisory_xact_lock(hashtext('waypoint.gestion-de-usuarios'))")
+    Mono<Integer> bloquearGestionDeUsuarios();
+
     /** Bloquea la fila sin impedir que otras tablas la referencien. */
     @Query("SELECT * FROM app_user WHERE id = :id FOR NO KEY UPDATE")
     Mono<AppUser> findByIdBloqueando(UUID id);

@@ -58,6 +58,7 @@ class UserServiceTests {
         when(usuarios.existeEmail(any())).thenReturn(Mono.just(false));
         when(usuarios.insertar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(refreshTokens.revocarDelUsuario(any())).thenReturn(Mono.empty());
+        when(usuarios.bloquearGestionDeUsuarios()).thenReturn(Mono.empty());
         when(usuarios.actualizarRol(any(), any())).thenReturn(Mono.empty());
         when(usuarios.actualizarEstado(any(), anyBoolean())).thenReturn(Mono.empty());
         when(usuarios.actualizarContrasena(any(), any(), anyBoolean())).thenReturn(Mono.empty());
