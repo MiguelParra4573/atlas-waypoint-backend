@@ -136,6 +136,11 @@ public class GpsDeviceService {
                 (lista, total) -> new PagedResult<>(lista, pagina.page(), pagina.size(), total));
     }
 
+    /** 404 si no existe. */
+    public Mono<GpsDevice> obtener(UUID id) {
+        return buscar(id);
+    }
+
     private Mono<GpsDevice> buscar(UUID id) {
         return dispositivos
                 .buscarPorId(id)

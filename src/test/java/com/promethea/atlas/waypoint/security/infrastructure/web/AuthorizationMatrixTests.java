@@ -147,6 +147,7 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/gps-devices/{id}/vehicle", GESTIONAR_FLOTA),
                 new Regla(POST, "/gps-devices/{id}/token", GESTIONAR_FLOTA),
                 new Regla(DELETE, "/gps-devices/{id}/vehicle", GESTIONAR_FLOTA),
+                new Regla(GET, "/gps-devices/{id}/connection", GESTIONAR_FLOTA),
                 new Regla(GET, "/permissions", GESTIONAR_USUARIOS),
                 new Regla(GET, "/roles", GESTIONAR_USUARIOS),
                 new Regla(POST, "/roles", GESTIONAR_USUARIOS),

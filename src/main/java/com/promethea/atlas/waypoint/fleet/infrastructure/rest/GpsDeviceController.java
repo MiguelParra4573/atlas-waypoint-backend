@@ -2,12 +2,15 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.application.GpsDeviceService;
+import com.promethea.atlas.waypoint.fleet.application.SenalesDeDispositivos;
+import com.promethea.atlas.waypoint.fleet.domain.GpsDevice;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,8 +30,11 @@ public class GpsDeviceController {
 
     private final GpsDeviceService service;
 
-    public GpsDeviceController(GpsDeviceService service) {
+    private final SenalesDeDispositivos senales;
+
+    public GpsDeviceController(GpsDeviceService service, SenalesDeDispositivos senales) {
         this.service = service;
+        this.senales = senales;
     }
 
     @GetMapping
@@ -48,7 +54,16 @@ public class GpsDeviceController {
                                         vehicleId,
                                         FiltroActivo.aFiltro(active),
                                         new PageParams(page, size)))
-                .map(GpsDevicePageResponse::desde);
+                .flatMap(
+                        pagina ->
+                                senales.deVarios(
+                                                pagina.items().stream()
+                                                        .map(GpsDevice::imei)
+                                                        .toList())
+                                        .map(
+                                                estados ->
+                                                        GpsDevicePageResponse.desde(
+                                                                pagina, estados)));
     }
 
     @PostMapping
@@ -58,8 +73,7 @@ public class GpsDeviceController {
     @ApiResponse(responseCode = "422", description = "IMEI o modelo inválidos")
     public Mono<ResponseEntity<GpsDeviceResponse>> registrar(
             @Valid @RequestBody GpsDeviceRequest request) {
-        return service.registrar(request.imei(), request.model())
-                .map(GpsDeviceResponse::desde)
+        return conSenales(service.registrar(request.imei(), request.model()))
                 .map(d -> ResponseEntity.created(URI.create("/gps-devices/" + d.id())).body(d));
     }
 
@@ -70,7 +84,7 @@ public class GpsDeviceController {
     @ApiResponse(responseCode = "409", description = "El IMEI es de otro dispositivo")
     public Mono<GpsDeviceResponse> editar(
             @PathVariable UUID id, @Valid @RequestBody GpsDeviceRequest request) {
-        return service.editar(id, request.imei(), request.model()).map(GpsDeviceResponse::desde);
+        return conSenales(service.editar(id, request.imei(), request.model()));
     }
 
     @PatchMapping("/{id}")
@@ -81,7 +95,7 @@ public class GpsDeviceController {
     @ApiResponse(responseCode = "404", description = "Dispositivo no encontrado")
     public Mono<GpsDeviceResponse> cambiarActividad(
             @PathVariable UUID id, @Valid @RequestBody ActivoRequest request) {
-        return service.cambiarActividad(id, request.active()).map(GpsDeviceResponse::desde);
+        return conSenales(service.cambiarActividad(id, request.active()));
     }
 
     @PutMapping("/{id}/vehicle")
@@ -95,7 +109,7 @@ public class GpsDeviceController {
     @ApiResponse(responseCode = "422", description = "Vehículo retirado")
     public Mono<GpsDeviceResponse> asignar(
             @PathVariable UUID id, @Valid @RequestBody GpsDeviceVehicleRequest request) {
-        return service.asignar(id, request.vehicleId()).map(GpsDeviceResponse::desde);
+        return conSenales(service.asignar(id, request.vehicleId()));
     }
 
     @PostMapping("/{id}/token")
@@ -116,6 +130,30 @@ public class GpsDeviceController {
     @ApiResponse(responseCode = "200", description = "Dispositivo libre")
     @ApiResponse(responseCode = "404", description = "Dispositivo no encontrado")
     public Mono<GpsDeviceResponse> liberar(@PathVariable UUID id) {
-        return service.liberar(id).map(GpsDeviceResponse::desde);
+        return conSenales(service.liberar(id));
+    }
+
+    @GetMapping("/{id}/connection")
+    @Operation(
+            summary = "Estado de la conexión de un dispositivo",
+            description =
+                    "Última señal, último rechazo y datos de la última lectura aceptada, sin"
+                            + " caché. Sirve para probar la conexión consultándolo cada pocos"
+                            + " segundos.")
+    @ApiResponse(responseCode = "200", description = "Estado; los campos sin datos son nulos")
+    @ApiResponse(responseCode = "404", description = "Dispositivo no encontrado")
+    public Mono<ResponseEntity<ConexionResponse>> conexion(@PathVariable UUID id) {
+        return service.obtener(id)
+                .flatMap(d -> senales.deUno(d.imei()))
+                .map(
+                        estado ->
+                                ResponseEntity.ok()
+                                        .cacheControl(CacheControl.noStore())
+                                        .body(ConexionResponse.desde(estado)));
+    }
+
+    private Mono<GpsDeviceResponse> conSenales(Mono<GpsDevice> dispositivo) {
+        return dispositivo.flatMap(
+                d -> senales.deUno(d.imei()).map(estado -> GpsDeviceResponse.desde(d, estado)));
     }
 }

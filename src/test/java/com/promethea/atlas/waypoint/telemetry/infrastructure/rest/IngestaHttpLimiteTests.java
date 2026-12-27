@@ -73,6 +73,14 @@ class IngestaHttpLimiteTests {
         enviar().expectStatus().isOk();
 
         enviar().expectStatus().isEqualTo(429).expectHeader().exists("Retry-After");
+        client.get()
+                .uri("/gps-devices/{id}/connection", dispositivo.id())
+                .exchange()
+                .expectBody()
+                .jsonPath("$.lastRejection.reason")
+                .isEqualTo("DEMASIADAS_LECTURAS")
+                .jsonPath("$.lastSignal.source")
+                .isEqualTo("CELULAR");
     }
 
     @Test
