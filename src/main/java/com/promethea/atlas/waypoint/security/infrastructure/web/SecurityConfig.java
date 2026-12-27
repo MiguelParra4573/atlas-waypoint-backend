@@ -125,6 +125,10 @@ public class SecurityConfig {
                 .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
                 .pathMatchers("/deliveries/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
+                // Leer los tipos también hace falta para crear reglas de alerta por tipo.
+                .pathMatchers(HttpMethod.GET, "/vehicle-types")
+                .hasAnyAuthority(
+                        Permission.GESTIONAR_FLOTA.name(), Permission.GESTIONAR_ALERTAS.name())
                 .pathMatchers("/vehicles/**", "/drivers/**", "/vehicle-types/**", "/gps-devices/**")
                 .hasAnyAuthority(Permission.GESTIONAR_FLOTA.name())
                 .pathMatchers(HttpMethod.GET, "/fleet/snapshot")

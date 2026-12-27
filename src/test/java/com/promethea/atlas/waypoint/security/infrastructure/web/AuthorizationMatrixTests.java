@@ -52,7 +52,19 @@ import org.springframework.web.reactive.result.method.annotation.RequestMappingH
 @AutoConfigureWebTestClient
 class AuthorizationMatrixTests {
 
-    record Regla(HttpMethod metodo, String ruta, Permission permiso) {
+    /**
+     * @param permiso el que abre la ruta
+     * @param otro un segundo permiso que también la abre, si lo hay
+     */
+    record Regla(HttpMethod metodo, String ruta, Permission permiso, @Nullable Permission otro) {
+        Regla(HttpMethod metodo, String ruta, Permission permiso) {
+            this(metodo, ruta, permiso, null);
+        }
+
+        EnumSet<Permission> permisos() {
+            return otro == null ? EnumSet.of(permiso) : EnumSet.of(permiso, otro);
+        }
+
         @Override
         public String toString() {
             return metodo + " " + ruta;
@@ -122,7 +134,7 @@ class AuthorizationMatrixTests {
                 new Regla(GET, "/vehicles/{id}/detail", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/track", VER_OPERACION),
                 new Regla(GET, "/vehicles/{id}/alerts", VER_OPERACION),
-                new Regla(GET, "/vehicle-types", GESTIONAR_FLOTA),
+                new Regla(GET, "/vehicle-types", GESTIONAR_FLOTA, GESTIONAR_ALERTAS),
                 new Regla(POST, "/vehicle-types", GESTIONAR_FLOTA),
                 new Regla(PUT, "/vehicle-types/{code}", GESTIONAR_FLOTA),
                 new Regla(PATCH, "/vehicle-types/{code}", GESTIONAR_FLOTA),
@@ -179,7 +191,7 @@ class AuthorizationMatrixTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("reglas")
     void sinElPermisoDevuelve403(Regla regla) {
-        String token = tokens.con(EnumSet.complementOf(EnumSet.of(regla.permiso())));
+        String token = tokens.con(EnumSet.complementOf(regla.permisos()));
 
         assertThat(llamar(regla, token)).isEqualTo(403);
     }
@@ -187,10 +199,11 @@ class AuthorizationMatrixTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("reglas")
     void soloConElPermisoPasa(Regla regla) {
-        int estado =
-                llamar(regla, tokens.deUsuario(UUID.fromString(ID), EnumSet.of(regla.permiso())));
+        for (Permission permiso : regla.permisos()) {
+            int estado = llamar(regla, tokens.deUsuario(UUID.fromString(ID), EnumSet.of(permiso)));
 
-        assertThat(estado).isNotIn(401, 403).isLessThan(500);
+            assertThat(estado).isNotIn(401, 403).isLessThan(500);
+        }
     }
 
     /**
