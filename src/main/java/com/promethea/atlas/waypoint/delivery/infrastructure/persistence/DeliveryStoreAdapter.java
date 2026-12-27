@@ -2,13 +2,13 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.delivery.application.DeliveryStore;
+import com.promethea.atlas.waypoint.delivery.application.FiltroDeEntregas;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -18,8 +18,11 @@ public class DeliveryStoreAdapter implements DeliveryStore {
 
     private final DeliveryRepository entregas;
 
-    public DeliveryStoreAdapter(DeliveryRepository entregas) {
+    private final ListadoDeEntregas listado;
+
+    DeliveryStoreAdapter(DeliveryRepository entregas, ListadoDeEntregas listado) {
         this.entregas = entregas;
+        this.listado = listado;
     }
 
     @Override
@@ -33,14 +36,13 @@ public class DeliveryStoreAdapter implements DeliveryStore {
     }
 
     @Override
-    public Flux<Delivery> listar(@Nullable DeliveryStatus estado, PageParams pagina) {
-        return entregas.findPaginaPorEstado(
-                estado == null ? null : estado.name(), pagina.size(), pagina.desplazamiento());
+    public Flux<Delivery> listar(FiltroDeEntregas filtro, PageParams pagina) {
+        return listado.pagina(filtro, pagina);
     }
 
     @Override
-    public Mono<Long> contar(@Nullable DeliveryStatus estado) {
-        return entregas.contarPorEstado(estado == null ? null : estado.name());
+    public Mono<Long> contar(FiltroDeEntregas filtro) {
+        return listado.contar(filtro);
     }
 
     @Override

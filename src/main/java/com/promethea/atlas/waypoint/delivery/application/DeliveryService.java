@@ -6,7 +6,6 @@ import com.promethea.atlas.waypoint.delivery.domain.CargoExceedsCapacityExceptio
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotAssignableException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotFoundException;
-import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryVehicleNotFoundException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryWindowTemplate;
 import com.promethea.atlas.waypoint.delivery.domain.DistributionCenter;
@@ -244,10 +243,10 @@ public class DeliveryService {
                         });
     }
 
-    public Mono<PagedResult<Delivery>> listar(@Nullable DeliveryStatus estado, PageParams pagina) {
+    public Mono<PagedResult<Delivery>> listar(FiltroDeEntregas filtro, PageParams pagina) {
         return Mono.zip(
-                entregas.listar(estado, pagina).collectList(),
-                entregas.contar(estado),
+                entregas.listar(filtro, pagina).collectList(),
+                entregas.contar(filtro),
                 (items, n) -> new PagedResult<>(items, pagina.page(), pagina.size(), n));
     }
 
