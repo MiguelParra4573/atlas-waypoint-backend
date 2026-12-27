@@ -49,9 +49,13 @@ public class DeteccionDeAlertas {
      * <p>Después van las reglas propias de zona y fuera de horario ({@link DeteccionPorRegla}).
      */
     public Mono<Void> evaluar(PosicionEvaluada posicion) {
+        Mono<Void> propias = Mono.defer(() -> porRegla.evaluar(posicion));
+        // Un fallo de las de fábrica no deja sin evaluar las de zona y horario, y sale después.
         return Flux.fromIterable(reglas)
                 .concatMap(regla -> aplicar(regla, posicion))
-                .then(Mono.defer(() -> porRegla.evaluar(posicion)));
+                .then()
+                .onErrorResume(error -> propias.then(Mono.error(error)))
+                .then(propias);
     }
 
     private Mono<Void> aplicar(AlertRule regla, PosicionEvaluada posicion) {

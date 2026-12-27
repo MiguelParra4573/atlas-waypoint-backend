@@ -29,6 +29,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DuplicateKeyException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import reactor.test.publisher.PublisherProbe;
 
 class DeteccionDeAlertasTests {
 
@@ -251,6 +252,30 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(conSeveridades().evaluar(posicion))
                 .expectError(IllegalStateException.class)
                 .verify();
+    }
+
+    @Test
+    void unFalloDeUnaReglaDeFabricaNoImpideLasPropiasYSigueSaliendo() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.error(new IllegalStateException("redis")));
+        var propias = PublisherProbe.<Void>empty();
+        when(porRegla.evaluar(posicion)).thenReturn(propias.mono());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion))
+                .expectErrorMessage("redis")
+                .verify();
+
+        propias.assertWasSubscribed();
+    }
+
+    @Test
+    void sinFallosLasPropiasSeEvaluanUnaSolaVez() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+        var propias = PublisherProbe.<Void>empty();
+        when(porRegla.evaluar(posicion)).thenReturn(propias.mono());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(porRegla).evaluar(posicion);
     }
 
     @Test
