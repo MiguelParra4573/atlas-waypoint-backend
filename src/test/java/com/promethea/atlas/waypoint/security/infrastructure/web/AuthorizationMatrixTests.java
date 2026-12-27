@@ -157,6 +157,8 @@ class AuthorizationMatrixTests {
                 new Regla(PATCH, "/delivery-window-templates/{id}", GESTIONAR_ENTREGAS),
                 new Regla(GET, "/alert-rules", GESTIONAR_ALERTAS),
                 new Regla(PUT, "/alert-rules/{type}", GESTIONAR_ALERTAS),
+                new Regla(GET, "/alert-rules/pico-y-placa", GESTIONAR_ALERTAS),
+                new Regla(PUT, "/alert-rules/pico-y-placa", GESTIONAR_ALERTAS),
                 new Regla(GET, "/holidays", GESTIONAR_ALERTAS),
                 new Regla(POST, "/holidays", GESTIONAR_ALERTAS),
                 new Regla(PUT, "/holidays/{id}", GESTIONAR_ALERTAS),

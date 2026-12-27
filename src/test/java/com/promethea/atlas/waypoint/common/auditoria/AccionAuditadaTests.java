@@ -26,6 +26,7 @@ class AccionAuditadaTests {
         "POST,/deliveries/" + ID + "/confirm,CONFIRMAR",
         "PUT,/users/" + ID + "/role,CAMBIAR_ROL",
         "PUT,/alert-rules/SPEEDING,EDITAR",
+        "PUT,/alert-rules/pico-y-placa,EDITAR",
         "POST,/holidays,CREAR",
         "PUT,/holidays/" + ID + ",EDITAR",
         "DELETE,/holidays/" + ID + ",BAJA",
