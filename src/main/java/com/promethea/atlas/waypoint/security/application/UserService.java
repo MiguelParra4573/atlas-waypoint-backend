@@ -271,11 +271,14 @@ public class UserService {
      */
     private Mono<Void> exigirQueQuedeUnGestor(
             AppUser actual, String rolNuevo, boolean activoNuevo) {
+        OffsetDateTime ahora = OffsetDateTime.now(clock);
+        // Quien tiene la temporal vencida no puede entrar: no cuenta, así que perderlo no resta.
+        boolean puedeEntrar = actual.active() && !actual.temporalVencida(ahora);
         return Mono.zip(
-                        gestionaUsuarios(actual.role(), actual.active()),
+                        gestionaUsuarios(actual.role(), puedeEntrar),
                         gestionaUsuarios(rolNuevo, activoNuevo))
                 .filter(antesYDespues -> antesYDespues.getT1() && !antesYDespues.getT2())
-                .flatMap(pierde -> usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS))
+                .flatMap(pierde -> usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS, ahora))
                 .filter(gestores -> gestores <= 1)
                 .flatMap(gestores -> Mono.error(new LastUserManagerException()))
                 .then();

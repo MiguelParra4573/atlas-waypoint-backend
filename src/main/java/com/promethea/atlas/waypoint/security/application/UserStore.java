@@ -39,8 +39,8 @@ public interface UserStore {
      */
     Mono<Void> bloquearGestionDeUsuarios();
 
-    /** Cuántos usuarios activos tienen un rol con ese permiso. */
-    Mono<Long> contarActivosCon(Permission permiso);
+    /** Cuántos usuarios activos, sin la temporal vencida, tienen un rol con ese permiso. */
+    Mono<Long> contarActivosCon(Permission permiso, OffsetDateTime ahora);
 
     /** Correo, nombre, teléfono, cargo, cédula y rol. Lo que llega nulo queda sin valor. */
     Mono<Void> actualizarDatos(UUID id, DatosDeUsuario datos, String rol);

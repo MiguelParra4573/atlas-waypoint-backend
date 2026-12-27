@@ -8,6 +8,8 @@ import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.domain.Role;
 import com.promethea.atlas.waypoint.security.domain.RoleInUseException;
 import com.promethea.atlas.waypoint.security.domain.RoleNotFoundException;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -22,9 +24,12 @@ public class RoleService {
     private final RoleCatalogStore roles;
     private final UserStore usuarios;
 
-    public RoleService(RoleCatalogStore roles, UserStore usuarios) {
+    private final Clock clock;
+
+    public RoleService(RoleCatalogStore roles, UserStore usuarios, Clock clock) {
         this.roles = roles;
         this.usuarios = usuarios;
+        this.clock = clock;
     }
 
     public Flux<PermissionDescription> permisos() {
@@ -76,7 +81,7 @@ public class RoleService {
     }
 
     private Mono<Role> exigirGestor(Role guardado) {
-        return usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)
+        return usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS, OffsetDateTime.now(clock))
                 .flatMap(
                         cuenta ->
                                 cuenta == 0

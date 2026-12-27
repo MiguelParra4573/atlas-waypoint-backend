@@ -115,8 +115,8 @@ public class UserStoreAdapter implements UserStore {
     }
 
     @Override
-    public Mono<Long> contarActivosCon(Permission permiso) {
-        return appUserRepository.contarActivosConPermiso(permiso.name());
+    public Mono<Long> contarActivosCon(Permission permiso, OffsetDateTime ahora) {
+        return appUserRepository.contarActivosConPermiso(permiso.name(), ahora);
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.security.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,7 @@ import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.domain.Role;
 import com.promethea.atlas.waypoint.security.domain.RoleInUseException;
 import com.promethea.atlas.waypoint.security.domain.RoleNotFoundException;
+import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +47,7 @@ class RoleServiceTests {
         roles = mock(RoleCatalogStore.class);
         usuarios = mock(UserStore.class);
         when(usuarios.bloquearGestionDeUsuarios()).thenReturn(Mono.empty());
-        service = new RoleService(roles, usuarios);
+        service = new RoleService(roles, usuarios, Clock.systemUTC());
 
         when(roles.buscarPorCodigo(any())).thenReturn(Mono.empty());
         when(roles.insertar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
@@ -100,13 +102,14 @@ class RoleServiceTests {
                         new Role("AUDITOR", "Auditor", "Otra", Set.of(Permission.GESTIONAR_FLOTA)))
                 .verifyComplete();
 
-        verify(usuarios, never()).contarActivosCon(any());
+        verify(usuarios, never()).contarActivosCon(any(), any());
     }
 
     @Test
     void quitarLaGestionAlUltimoRolFalla() {
         when(roles.buscarPorCodigo("GESTOR")).thenReturn(Mono.just(GESTOR));
-        when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(0L));
+        when(usuarios.contarActivosCon(eq(Permission.GESTIONAR_USUARIOS), any()))
+                .thenReturn(Mono.just(0L));
 
         StepVerifier.create(
                         service.editar("GESTOR", "Gestor", "Gestiona", List.of("VER_OPERACION")))
@@ -117,7 +120,8 @@ class RoleServiceTests {
     @Test
     void quitarLaGestionSiQuedaOtroGestorPasa() {
         when(roles.buscarPorCodigo("GESTOR")).thenReturn(Mono.just(GESTOR));
-        when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(1L));
+        when(usuarios.contarActivosCon(eq(Permission.GESTIONAR_USUARIOS), any()))
+                .thenReturn(Mono.just(1L));
 
         StepVerifier.create(
                         service.editar("GESTOR", "Gestor", "Gestiona", List.of("VER_OPERACION")))

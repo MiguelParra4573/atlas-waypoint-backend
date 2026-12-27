@@ -106,12 +106,18 @@ public interface AppUserRepository extends ReactiveCrudRepository<AppUser, UUID>
     Mono<Long> contarFiltrados(
             @Nullable String rol, @Nullable Boolean activo, @Nullable String patron);
 
-    /** Usuarios activos cuyo rol tiene ese permiso según la matriz de {@code role_permission}. */
+    /**
+     * Usuarios activos cuyo rol tiene ese permiso según la matriz de {@code role_permission}. Quien
+     * tiene la contraseña temporal vencida no cuenta: no puede entrar.
+     */
     @Query(
             """
             SELECT count(*) FROM app_user u
             JOIN role_permission rp ON rp.role_code = u.role
             WHERE u.active AND rp.permission_code = :permiso
+              AND (NOT u.must_change_password
+                   OR u.temporary_password_expires_at IS NULL
+                   OR u.temporary_password_expires_at > :ahora)
             """)
-    Mono<Long> contarActivosConPermiso(String permiso);
+    Mono<Long> contarActivosConPermiso(String permiso, OffsetDateTime ahora);
 }

@@ -8,6 +8,7 @@ import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepo
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
+import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,10 +94,12 @@ class AppUserRepositoryTests {
                 .block();
         usuarios.save(AppUser.nuevo("sup@flota.com", "Sup", "hash-falso", "SUPERVISOR")).block();
 
-        StepVerifier.create(usuarios.contarActivosConPermiso("GESTIONAR_USUARIOS"))
+        StepVerifier.create(
+                        usuarios.contarActivosConPermiso(
+                                "GESTIONAR_USUARIOS", OffsetDateTime.now()))
                 .expectNext(1L)
                 .verifyComplete();
-        StepVerifier.create(usuarios.contarActivosConPermiso("VER_OPERACION"))
+        StepVerifier.create(usuarios.contarActivosConPermiso("VER_OPERACION", OffsetDateTime.now()))
                 .expectNext(2L)
                 .verifyComplete();
     }

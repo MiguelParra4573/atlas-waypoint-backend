@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.security.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -179,7 +180,8 @@ class UserServiceTests {
     @Test
     void desactivarAlUltimoGestorFallaSinGuardar() {
         when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(admin()));
-        when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(1L));
+        when(usuarios.contarActivosCon(eq(Permission.GESTIONAR_USUARIOS), any()))
+                .thenReturn(Mono.just(1L));
 
         StepVerifier.create(service.desactivar(id))
                 .expectError(LastUserManagerException.class)
@@ -191,7 +193,8 @@ class UserServiceTests {
     @Test
     void quitarleElRolAlUltimoGestorFallaSinGuardar() {
         when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(admin()));
-        when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(1L));
+        when(usuarios.contarActivosCon(eq(Permission.GESTIONAR_USUARIOS), any()))
+                .thenReturn(Mono.just(1L));
 
         StepVerifier.create(service.cambiarRol(id, UUID.randomUUID(), "SUPERVISOR"))
                 .expectError(LastUserManagerException.class)
@@ -203,7 +206,8 @@ class UserServiceTests {
     @Test
     void desactivarUnGestorCuandoHayOtroGuarda() {
         when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(admin()));
-        when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(2L));
+        when(usuarios.contarActivosCon(eq(Permission.GESTIONAR_USUARIOS), any()))
+                .thenReturn(Mono.just(2L));
 
         StepVerifier.create(service.desactivar(id))
                 .assertNext(usuario -> assertThat(usuario.active()).isFalse())
@@ -220,7 +224,7 @@ class UserServiceTests {
                 .assertNext(usuario -> assertThat(usuario.active()).isFalse())
                 .verifyComplete();
 
-        verify(usuarios, never()).contarActivosCon(any());
+        verify(usuarios, never()).contarActivosCon(any(), any());
     }
 
     /** Aquí no hay base: el operador deja pasar lo que recibe. */
