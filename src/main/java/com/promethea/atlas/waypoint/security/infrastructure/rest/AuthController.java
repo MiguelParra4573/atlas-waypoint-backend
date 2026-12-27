@@ -176,7 +176,11 @@ public class AuthController {
                             + " mayúscula, minúscula y dígito), baja la marca de cambio obligatorio"
                             + " y revoca los refresh tokens: hay que iniciar sesión de nuevo.")
     @ApiResponse(responseCode = "204", description = "Contraseña cambiada")
-    @ApiResponse(responseCode = "401", description = "Falta el token de acceso")
+    @ApiResponse(
+            responseCode = "401",
+            description =
+                    "Falta el token de acceso, o la contraseña temporal venció: code"
+                            + " TEMPORARY_PASSWORD_EXPIRED")
     @ApiResponse(
             responseCode = "422",
             description = "Actual incorrecta, política incumplida o igual a la actual")

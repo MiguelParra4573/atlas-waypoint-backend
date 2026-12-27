@@ -162,9 +162,15 @@ public class AuthService {
                                         .switchIfEmpty(Mono.error(InvalidSessionException::new))
                                         .flatMap(
                                                 usuario ->
-                                                        fila.vigente(OffsetDateTime.now(clock))
+                                                        renovable(fila, usuario)
                                                                 ? rotar(fila, usuario)
                                                                 : rechazar(fila)));
+    }
+
+    /** Una temporal vencida tampoco renueva la sesión que abrió cuando aún servía. */
+    private boolean renovable(RefreshToken token, AppUser usuario) {
+        OffsetDateTime ahora = OffsetDateTime.now(clock);
+        return token.vigente(ahora) && !usuario.temporalVencida(ahora);
     }
 
     @Transactional
@@ -192,6 +198,12 @@ public class AuthService {
                 .buscarPorIdBloqueando(userId)
                 .filter(AppUser::active)
                 .switchIfEmpty(Mono.error(InvalidSessionException::new))
+                .flatMap(
+                        usuario ->
+                                usuario.temporalVencida(OffsetDateTime.now(clock))
+                                        ? Mono.<AppUser>error(
+                                                new TemporaryPasswordExpiredException())
+                                        : Mono.just(usuario))
                 .flatMap(
                         usuario ->
                                 passwordHasher

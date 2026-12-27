@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.TokensDePrueba;
+import com.promethea.atlas.waypoint.security.application.RefreshTokenSecrets;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.infrastructure.persistence.AppUserRepository;
@@ -42,6 +43,7 @@ class ContrasenaTemporalControllerTests {
     @Autowired AppUserRepository usuarios;
     @Autowired TokensDePrueba tokens;
     @Autowired DatabaseClient db;
+    @Autowired RefreshTokenSecrets secretos;
 
     private UUID jefa;
 
@@ -127,6 +129,42 @@ class ContrasenaTemporalControllerTests {
         assertThat(ana.temporaryPasswordExpiresAt()).isNull();
         assertThat(ana.mustChangePassword()).isFalse();
         login(NUEVA).expectStatus().isOk();
+    }
+
+    /** La sesión se abrió cuando la temporal aún servía. */
+    @Test
+    void unaVezVencidaNiSeRenuevaLaSesionNiSeCambiaLaContrasena() {
+        CreatedUserResponse creado = crear();
+        String temporal = Objects.requireNonNull(creado.temporaryPassword());
+        String cookie = cookieDe(temporal);
+        String acceso = acceso(temporal);
+        String hash = leer(creado.user().id()).passwordHash();
+        vencer(creado.user().id());
+
+        client.post()
+                .uri("/auth/password")
+                .headers(h -> h.setBearerAuth(acceso))
+                .bodyValue(Map.of("currentPassword", temporal, "newPassword", NUEVA))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody()
+                .jsonPath("$.code")
+                .isEqualTo("TEMPORARY_PASSWORD_EXPIRED")
+                .jsonPath("$.detail")
+                .value(d -> assertThat(d.toString()).contains("venció"));
+        client.post()
+                .uri("/auth/refresh")
+                .cookie("refresh_token", cookie)
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody()
+                .jsonPath("$.code")
+                .doesNotExist();
+
+        assertThat(leer(creado.user().id()).passwordHash()).isEqualTo(hash);
+        assertThat(sesionesSinRevocar(cookie)).isZero();
     }
 
     @Test
@@ -238,6 +276,19 @@ class ContrasenaTemporalControllerTests {
                 login(clave).expectStatus().isOk().expectBody().returnResult();
         return Objects.requireNonNull(resultado.getResponseCookies().getFirst("refresh_token"))
                 .getValue();
+    }
+
+    /** Filas sin revocar de la sesión a la que pertenece esa cookie. */
+    private long sesionesSinRevocar(String cookie) {
+        return Objects.requireNonNull(
+                db.sql(
+                                "SELECT count(*) AS n FROM refresh_token WHERE revoked_at IS NULL"
+                                        + " AND family_id = (SELECT family_id FROM refresh_token"
+                                        + " WHERE token_hash = :huella)")
+                        .bind("huella", secretos.huella(cookie))
+                        .map(fila -> Objects.requireNonNull(fila.get("n", Long.class)))
+                        .one()
+                        .block());
     }
 
     private void vencer(UUID id) {
