@@ -66,7 +66,8 @@ class DeteccionDeAlertasTests {
         when(vehiculos.vehiculo(any(), any())).thenReturn(Mono.just(vehiculo(true)));
         when(vehiculos.bloquearOperativo(any())).thenReturn(Mono.just(true));
         when(alertas.refrescar(any(), any())).thenReturn(Mono.empty());
-        when(alertas.refrescarSubiendoMedida(any(), any(), anyDouble())).thenReturn(Mono.empty());
+        when(alertas.refrescarSubiendoMedida(any(), any(), anyDouble(), anyDouble()))
+                .thenReturn(Mono.empty());
         when(alertas.resolverSiAbierta(any(), any()))
                 .thenAnswer(inv -> Mono.just(abierta(vehicleId).resuelta(inv.getArgument(1))));
     }
@@ -405,7 +406,8 @@ class DeteccionDeAlertasTests {
 
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
-        verify(alertas).refrescarSubiendoMedida(existente.id(), OffsetDateTime.now(RELOJ), 130d);
+        verify(alertas)
+                .refrescarSubiendoMedida(existente.id(), OffsetDateTime.now(RELOJ), 130d, 80d);
         verifyNoInteractions(notificador);
     }
 

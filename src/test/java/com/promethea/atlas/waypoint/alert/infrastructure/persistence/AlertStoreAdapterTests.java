@@ -193,10 +193,21 @@ class AlertStoreAdapterTests {
         Alert alerta = conMotivo(AlertType.SPEEDING, MOTIVO);
         OffsetDateTime momento = OffsetDateTime.now(ZoneOffset.UTC);
 
-        adaptador.refrescarSubiendoMedida(alerta.id(), momento, 130).block();
-        adaptador.refrescarSubiendoMedida(alerta.id(), momento, 90).block();
+        adaptador.refrescarSubiendoMedida(alerta.id(), momento, 130, 80).block();
+        adaptador.refrescarSubiendoMedida(alerta.id(), momento, 90, 80).block();
 
         assertThat(leida(alerta).motivo()).isEqualTo(MOTIVO.conMedida(130, 80d));
+    }
+
+    @Test
+    void laMedidaNoSubeFrenteAOtroLimite() {
+        Alert alerta = conMotivo(AlertType.SPEEDING, MOTIVO);
+
+        adaptador
+                .refrescarSubiendoMedida(alerta.id(), OffsetDateTime.now(ZoneOffset.UTC), 130, 100)
+                .block();
+
+        assertThat(leida(alerta).motivo()).isEqualTo(MOTIVO);
     }
 
     @Test
@@ -204,7 +215,7 @@ class AlertStoreAdapterTests {
         Alert antigua = guardar(AlertType.SPEEDING);
 
         adaptador
-                .refrescarSubiendoMedida(antigua.id(), OffsetDateTime.now(ZoneOffset.UTC), 130)
+                .refrescarSubiendoMedida(antigua.id(), OffsetDateTime.now(ZoneOffset.UTC), 130, 80)
                 .block();
 
         assertThat(leida(antigua).motivo().measuredValue()).isNull();
@@ -219,8 +230,8 @@ class AlertStoreAdapterTests {
         adaptador.reconocerSiActiva(reconocida.id(), operador, momento).block();
         repositorio.save(resuelta.resuelta(momento)).block();
 
-        adaptador.refrescarSubiendoMedida(reconocida.id(), momento, 130).block();
-        adaptador.refrescarSubiendoMedida(resuelta.id(), momento, 130).block();
+        adaptador.refrescarSubiendoMedida(reconocida.id(), momento, 130, 80).block();
+        adaptador.refrescarSubiendoMedida(resuelta.id(), momento, 130, 80).block();
 
         assertThat(leida(reconocida).status()).isEqualTo(AlertStatus.ACKNOWLEDGED);
         assertThat(leida(reconocida).acknowledgedBy()).isEqualTo(operador);

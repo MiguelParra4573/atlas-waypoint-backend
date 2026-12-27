@@ -115,9 +115,9 @@ public class DeteccionDeAlertas {
 
     /**
      * Si ya hay una alerta abierta del mismo vehículo y tipo, la repite (refresca {@code
-     * lastSeenAt} y, en {@code SPEEDING}, sube la velocidad si es mayor) sin publicar; si no, crea
-     * una nueva. Solo {@code RESOLVED} libera la deduplicación (G-WPT-037): la cierra {@link
-     * #aplicar} al cesar la condición.
+     * lastSeenAt} y, en {@code SPEEDING}, sube la velocidad si es mayor y el límite es el mismo)
+     * sin publicar; si no, crea una nueva. Solo {@code RESOLVED} libera la deduplicación
+     * (G-WPT-037): la cierra {@link #aplicar} al cesar la condición.
      */
     Mono<Void> registrar(Candidata candidata) {
         return alertas.buscarAbierta(candidata.vehicleId(), candidata.type())
@@ -131,8 +131,9 @@ public class DeteccionDeAlertas {
         UUID id = Objects.requireNonNull(abierta.id());
         OffsetDateTime ahora = OffsetDateTime.now(reloj);
         Double medida = candidata.motivo().measuredValue();
-        return candidata.type() == AlertType.SPEEDING && medida != null
-                ? alertas.refrescarSubiendoMedida(id, ahora, medida)
+        Double limite = candidata.motivo().thresholdValue();
+        return candidata.type() == AlertType.SPEEDING && medida != null && limite != null
+                ? alertas.refrescarSubiendoMedida(id, ahora, medida, limite)
                 : alertas.refrescar(id, ahora);
     }
 

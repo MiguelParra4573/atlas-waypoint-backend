@@ -40,8 +40,9 @@ public class AlertStoreAdapter implements AlertStore {
     }
 
     @Override
-    public Mono<Void> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida) {
-        return repositorio.refrescarSubiendoMedida(id, momento, medida).then();
+    public Mono<Void> refrescarSubiendoMedida(
+            UUID id, OffsetDateTime momento, double medida, double limite) {
+        return repositorio.refrescarSubiendoMedida(id, momento, medida, limite).then();
     }
 
     @Override

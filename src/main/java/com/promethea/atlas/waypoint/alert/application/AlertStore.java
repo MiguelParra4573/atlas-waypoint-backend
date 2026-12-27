@@ -28,10 +28,11 @@ public interface AlertStore {
     Mono<Void> refrescar(UUID id, OffsetDateTime momento);
 
     /**
-     * Como {@link #refrescar}, y sube la medida del motivo si {@code medida} es mayor; nunca la
-     * baja ni se la pone a una alerta que no la tenía.
+     * Como {@link #refrescar}, y sube la medida del motivo si {@code medida} es mayor y se tomó
+     * frente al mismo {@code limite}; nunca la baja ni se la pone a una alerta que no la tenía.
      */
-    Mono<Void> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida);
+    Mono<Void> refrescarSubiendoMedida(
+            UUID id, OffsetDateTime momento, double medida, double limite);
 
     /**
      * Pasa a {@code RESOLVED} todas las abiertas del vehículo en un solo UPDATE, sin pisar un

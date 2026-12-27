@@ -40,16 +40,21 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
     @Query("UPDATE alert SET last_seen_at = :momento WHERE id = :id AND status <> 'RESOLVED'")
     Mono<Integer> refrescar(UUID id, OffsetDateTime momento);
 
-    /** En un solo UPDATE: la medida solo sube, y una alerta sin medida sigue sin ella. */
+    /**
+     * En un solo UPDATE: la medida solo sube, y solo frente al mismo límite; una alerta sin medida
+     * sigue sin ella.
+     */
     @Modifying
     @Query(
             """
             UPDATE alert SET last_seen_at = :momento,
-                measured_value = CASE WHEN measured_value < :medida THEN :medida
+                measured_value = CASE
+                    WHEN measured_value < :medida AND threshold_value = :limite THEN :medida
                     ELSE measured_value END
             WHERE id = :id AND status <> 'RESOLVED'
             """)
-    Mono<Integer> refrescarSubiendoMedida(UUID id, OffsetDateTime momento, double medida);
+    Mono<Integer> refrescarSubiendoMedida(
+            UUID id, OffsetDateTime momento, double medida, double limite);
 
     /** Toca solo el estado y las fechas: un reconocimiento simultáneo se conserva. */
     @Query(
