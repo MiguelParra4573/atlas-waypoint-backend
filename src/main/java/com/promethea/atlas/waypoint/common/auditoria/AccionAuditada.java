@@ -24,6 +24,7 @@ public record AccionAuditada(
                     "users",
                     "roles",
                     "alert-rules",
+                    "holidays",
                     "distribution-centers",
                     "delivery-window-templates",
                     "gps-devices",

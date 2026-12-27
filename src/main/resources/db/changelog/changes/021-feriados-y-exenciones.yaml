@@ -1,0 +1,64 @@
+# P22: calendario de feriados y exencion de pico y placa. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 021-01-holiday
+      author: miguel
+      comment: P22. Dias sin pico y placa (feriado, o suspension decretada por el Municipio), editables. Sembrado con los feriados de 2027.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE holiday (
+                id uuid NOT NULL DEFAULT gen_random_uuid(),
+                date date NOT NULL,
+                name varchar(120) NOT NULL,
+                kind varchar(10) NOT NULL,
+                created_at timestamp with time zone NOT NULL DEFAULT now(),
+                created_by uuid,
+                updated_at timestamp with time zone NOT NULL DEFAULT now(),
+                updated_by uuid,
+                CONSTRAINT pk_holiday PRIMARY KEY (id),
+                CONSTRAINT uq_holiday_date UNIQUE (date),
+                CONSTRAINT ck_holiday_name CHECK (btrim(name) <> ''),
+                CONSTRAINT ck_holiday_kind CHECK (kind IN ('FERIADO','SUSPENSION')),
+                CONSTRAINT fk_holiday_created_by FOREIGN KEY (created_by) REFERENCES app_user (id),
+                CONSTRAINT fk_holiday_updated_by FOREIGN KEY (updated_by) REFERENCES app_user (id)
+              );
+              INSERT INTO holiday (date, name, kind) VALUES
+                ('2027-01-01', 'Año Nuevo', 'FERIADO'),
+                ('2027-02-08', 'Carnaval', 'FERIADO'),
+                ('2027-02-09', 'Carnaval', 'FERIADO'),
+                ('2027-03-26', 'Viernes Santo', 'FERIADO'),
+                ('2027-04-30', 'Día del Trabajo (trasladado)', 'FERIADO'),
+                ('2027-05-24', 'Batalla de Pichincha', 'FERIADO'),
+                ('2027-08-09', 'Primer Grito de Independencia (trasladado)', 'FERIADO'),
+                ('2027-10-08', 'Independencia de Guayaquil (trasladado)', 'FERIADO'),
+                ('2027-11-01', 'Independencia de Cuenca (trasladado)', 'FERIADO'),
+                ('2027-11-02', 'Día de los Difuntos', 'FERIADO'),
+                ('2027-12-25', 'Navidad', 'FERIADO');
+      rollback:
+        - sql:
+            sql: DROP TABLE holiday;
+
+  - changeSet:
+      id: 021-02-exencion-pico-y-placa
+      author: miguel
+      comment: P22. Exencion de pico y placa por vehiculo, con motivo y vigencia opcional. Los existentes quedan sin exencion.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE vehicle
+                ADD COLUMN pico_placa_exento boolean NOT NULL DEFAULT false,
+                ADD COLUMN pico_placa_motivo varchar(120),
+                ADD COLUMN pico_placa_exento_hasta date;
+              ALTER TABLE vehicle ADD CONSTRAINT ck_vehicle_pico_placa CHECK (
+                (pico_placa_exento AND pico_placa_motivo IS NOT NULL AND btrim(pico_placa_motivo) <> '')
+                OR (NOT pico_placa_exento AND pico_placa_motivo IS NULL AND pico_placa_exento_hasta IS NULL)
+              );
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE vehicle DROP CONSTRAINT ck_vehicle_pico_placa;
+              ALTER TABLE vehicle
+                DROP COLUMN pico_placa_exento,
+                DROP COLUMN pico_placa_motivo,
+                DROP COLUMN pico_placa_exento_hasta;

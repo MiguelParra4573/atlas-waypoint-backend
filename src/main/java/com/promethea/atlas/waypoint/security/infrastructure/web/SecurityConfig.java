@@ -111,7 +111,7 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .pathMatchers("/distribution-centers/**", "/delivery-window-templates/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
-                .pathMatchers("/alert-rules", "/alert-rules/**")
+                .pathMatchers("/alert-rules", "/alert-rules/**", "/holidays", "/holidays/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ALERTAS.name())
                 .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
                 .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())

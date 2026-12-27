@@ -15,7 +15,18 @@ public final class VehicleRows {
     /** Fila nueva en {@code IDLE}, sin id ni auditoría: los pone la base al insertar. */
     public static VehicleRow nueva(String plate, String type, @Nullable Integer capacityKg) {
         return new VehicleRow(
-                null, plate, type, capacityKg, VehicleStatus.IDLE, null, null, null, null);
+                null,
+                plate,
+                type,
+                capacityKg,
+                VehicleStatus.IDLE,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     /** Copia de la fila con otro estado, para preparar un vehículo retirado o en mantenimiento. */
@@ -26,6 +37,9 @@ public final class VehicleRows {
                 fila.type(),
                 fila.capacityKg(),
                 estado,
+                fila.picoPlacaExento(),
+                fila.picoPlacaMotivo(),
+                fila.picoPlacaExentoHasta(),
                 fila.createdAt(),
                 fila.createdBy(),
                 fila.updatedBy(),

@@ -24,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -448,5 +449,166 @@ class VehicleControllerTests {
                                         100))
                         .block();
         return Objects.requireNonNull(guardada);
+    }
+
+    private static final String CON_EXENCION =
+            """
+            {"plate":"PBA-1234","type":"VAN","capacityKg":500,
+             "picoPlacaExemption":{"reason":"  Salvoconducto AMT  ","validUntil":"2027-06-30"}}
+            """;
+
+    private WebTestClient.ResponseSpec enviar(HttpMethod metodo, String uri, String json) {
+        return client.method(metodo)
+                .uri(uri)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(json)
+                .exchange();
+    }
+
+    private String crearExento() {
+        VehicleResponse creado =
+                enviar(HttpMethod.POST, "/vehicles", CON_EXENCION)
+                        .expectStatus()
+                        .isCreated()
+                        .expectBody(VehicleResponse.class)
+                        .returnResult()
+                        .getResponseBody();
+        return "/vehicles/" + Objects.requireNonNull(creado).id();
+    }
+
+    @Test
+    void laExencionSaleEnElAltaYEnLaListaRecortada() {
+        crearExento();
+
+        client.get()
+                .uri("/vehicles")
+                .exchange()
+                .expectBody()
+                .jsonPath("$.items[0].picoPlacaExemption.reason")
+                .isEqualTo("Salvoconducto AMT")
+                .jsonPath("$.items[0].picoPlacaExemption.validUntil")
+                .isEqualTo("2027-06-30");
+    }
+
+    @Test
+    void sinExencionElCampoVieneNulo() {
+        enviar(HttpMethod.POST, "/vehicles", "{\"plate\":\"PBA-1235\",\"type\":\"VAN\"}")
+                .expectStatus()
+                .isCreated()
+                .expectBody(String.class)
+                .value(cuerpo -> assertThat(cuerpo).contains("\"picoPlacaExemption\":null"));
+    }
+
+    @Test
+    void editarSinElCampoConservaLaExencion() {
+        String uri = crearExento();
+
+        enviar(HttpMethod.PUT, uri, "{\"type\":\"VAN\",\"capacityKg\":700}")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.capacityKg")
+                .isEqualTo(700)
+                .jsonPath("$.picoPlacaExemption.reason")
+                .isEqualTo("Salvoconducto AMT")
+                .jsonPath("$.picoPlacaExemption.validUntil")
+                .isEqualTo("2027-06-30");
+    }
+
+    @Test
+    void editarConElCampoNuloQuitaLaExencion() {
+        String uri = crearExento();
+
+        enviar(HttpMethod.PUT, uri, "{\"type\":\"VAN\",\"picoPlacaExemption\":null}")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.picoPlacaExemption")
+                .isEmpty();
+
+        assertThat(vehiculos.findAll().blockFirst().picoPlacaExento()).isFalse();
+    }
+
+    @Test
+    void editarReemplazaLaExencionSinVencimientoOYaVencida() {
+        String uri = crearExento();
+
+        enviar(
+                        HttpMethod.PUT,
+                        uri,
+                        "{\"type\":\"VAN\",\"picoPlacaExemption\":{\"reason\":\"Bomberos\"}}")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.picoPlacaExemption.reason")
+                .isEqualTo("Bomberos")
+                .jsonPath("$.picoPlacaExemption.validUntil")
+                .isEmpty();
+        enviar(
+                        HttpMethod.PUT,
+                        uri,
+                        "{\"type\":\"VAN\",\"picoPlacaExemption\":{\"reason\":\"Viejo\",\"validUntil\":\"2020-01-01\"}}")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.picoPlacaExemption.validUntil")
+                .isEqualTo("2020-01-01");
+    }
+
+    @Test
+    void motivoInvalidoDa422ConElCampo() {
+        String uri = crearExento();
+        for (String motivo : new String[] {"", "   ", "---", "a".repeat(121)}) {
+            enviar(
+                            HttpMethod.PUT,
+                            uri,
+                            "{\"type\":\"VAN\",\"picoPlacaExemption\":{\"reason\":\""
+                                    + motivo
+                                    + "\"}}")
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody()
+                    .jsonPath("$.errors[0].field")
+                    .isEqualTo("picoPlacaExemption.reason");
+        }
+        enviar(
+                        HttpMethod.POST,
+                        "/vehicles",
+                        "{\"plate\":\"PBA-1236\",\"type\":\"VAN\",\"picoPlacaExemption\":{}}")
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.errors[0].field")
+                .isEqualTo("picoPlacaExemption.reason");
+    }
+
+    @Test
+    void fechaInvalidaDa422ConElCampo() {
+        String uri = crearExento();
+        for (String fecha : new String[] {"2027-02-29", "mañana", "2101-01-01"}) {
+            enviar(
+                            HttpMethod.PUT,
+                            uri,
+                            "{\"type\":\"VAN\",\"picoPlacaExemption\":{\"reason\":\"X\",\"validUntil\":\""
+                                    + fecha
+                                    + "\"}}")
+                    .expectStatus()
+                    .isEqualTo(422)
+                    .expectBody()
+                    .jsonPath("$.field")
+                    .isEqualTo("picoPlacaExemption.validUntil");
+        }
+    }
+
+    @Test
+    void cambiarElEstadoConservaLaExencion() {
+        String uri = crearExento();
+
+        enviar(HttpMethod.PATCH, uri + "/status", "{\"status\":\"MAINTENANCE\"}")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.picoPlacaExemption.reason")
+                .isEqualTo("Salvoconducto AMT");
     }
 }

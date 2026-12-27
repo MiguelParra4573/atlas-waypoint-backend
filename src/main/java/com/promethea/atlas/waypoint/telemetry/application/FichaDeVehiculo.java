@@ -15,4 +15,18 @@ public record FichaDeVehiculo(
         @Nullable BigDecimal capacityKg,
         String status,
         @Nullable EntregaActual entrega,
-        @Nullable ConductorActual conductor) {}
+        @Nullable ConductorActual conductor,
+        @Nullable ExencionDeFicha exencion) {
+
+    /** Ficha de un vehículo sin exención. */
+    public FichaDeVehiculo(
+            UUID vehicleId,
+            String plate,
+            String type,
+            @Nullable BigDecimal capacityKg,
+            String status,
+            @Nullable EntregaActual entrega,
+            @Nullable ConductorActual conductor) {
+        this(vehicleId, plate, type, capacityKg, status, entrega, conductor, null);
+    }
+}

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.telemetry.application.ExencionDeFicha;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -102,6 +104,26 @@ class FichasDeVehiculosAdapterTests {
                             assertThat(f.entrega()).isNull();
                             assertThat(f.conductor()).isNull();
                         })
+                .verifyComplete();
+    }
+
+    @Test
+    void traeLaExencionDePicoYPlaca() {
+        db.sql(
+                        "UPDATE vehicle SET pico_placa_exento = true, pico_placa_motivo ="
+                                + " 'Salvoconducto', pico_placa_exento_hasta = '2027-06-30'")
+                .fetch()
+                .rowsUpdated()
+                .block();
+
+        StepVerifier.create(adaptador.buscar(vehiculo))
+                .assertNext(
+                        f ->
+                                assertThat(f.exencion())
+                                        .isEqualTo(
+                                                new ExencionDeFicha(
+                                                        "Salvoconducto",
+                                                        LocalDate.of(2027, 6, 30))))
                 .verifyComplete();
     }
 

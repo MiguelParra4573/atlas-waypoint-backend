@@ -201,4 +201,16 @@ class VehicleTests {
             VehicleStatus origen, VehicleStatus destino, boolean esperado) {
         assertThat(origen.puedePasarA(destino)).isEqualTo(esperado);
     }
+
+    @Test
+    void lasCopiasConservanLaExencion() {
+        var exencion = new ExencionPicoPlaca("Salvoconducto", null);
+        Vehicle vehiculo = Vehicle.nuevo("PBA1234", "VAN", 10).conExencion(exencion);
+
+        assertThat(vehiculo.editar("CAR", null).exencion()).isEqualTo(exencion);
+        assertThat(vehiculo.conPlaca("PBA9999").exencion()).isEqualTo(exencion);
+        assertThat(vehiculo.cambiarEstado(VehicleStatus.MAINTENANCE).exencion())
+                .isEqualTo(exencion);
+        assertThat(vehiculo.conExencion(null).exencion()).isNull();
+    }
 }

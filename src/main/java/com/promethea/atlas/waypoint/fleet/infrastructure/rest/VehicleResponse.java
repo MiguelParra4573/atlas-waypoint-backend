@@ -11,6 +11,7 @@ public record VehicleResponse(
         String type,
         @Nullable Integer capacityKg,
         VehicleStatusDto status,
+        @Nullable ExemptionDto picoPlacaExemption,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {
 
@@ -21,6 +22,7 @@ public record VehicleResponse(
                 vehicle.type(),
                 vehicle.capacityKg(),
                 VehicleStatusDto.desde(vehicle.status()),
+                ExemptionDto.desde(vehicle.exencion()),
                 vehicle.auditoria().createdAt(),
                 vehicle.auditoria().updatedAt());
     }
