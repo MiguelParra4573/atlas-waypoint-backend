@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
@@ -35,11 +36,14 @@ public class CambiosDelNegocioConsumer {
 
     private static final Logger LOG = LoggerFactory.getLogger(CambiosDelNegocioConsumer.class);
 
-    /** Versión del mensaje de {@code alerts.events} que entiende este consumidor. */
-    static final int VERSION_ALERTA = 2;
+    /**
+     * Versiones del mensaje de {@code alerts.events} que entiende este consumidor. La 3 solo añade
+     * un tipo de alerta, así que los campos son los mismos.
+     */
+    static final Set<Integer> VERSIONES_ALERTA = Set.of(2, 3);
 
-    /** Versión del mensaje de {@code deliveries.events} que entiende este consumidor. */
-    static final int VERSION_ENTREGA = 1;
+    /** Versiones del mensaje de {@code deliveries.events} que entiende este consumidor. */
+    static final Set<Integer> VERSIONES_ENTREGA = Set.of(1);
 
     /** Versión del {@code data} que se emite por SSE. */
     static final int VERSION_SSE = 1;
@@ -89,7 +93,7 @@ public class CambiosDelNegocioConsumer {
             properties = "auto.offset.reset=latest")
     public Mono<Void> alerta(ConsumerRecord<String, String> registro) {
         return Mono.justOrEmpty(
-                        leer(registro, VERSION_ALERTA, CAMPOS_ALERTA)
+                        leer(registro, VERSIONES_ALERTA, CAMPOS_ALERTA)
                                 .filter(datos -> esNuevo(registro)))
                 .flatMap(datos -> empuje.alerta(vehiculoDe(datos), datos));
     }
@@ -100,7 +104,7 @@ public class CambiosDelNegocioConsumer {
             properties = "auto.offset.reset=latest")
     public Mono<Void> entrega(ConsumerRecord<String, String> registro) {
         return Mono.justOrEmpty(
-                        leer(registro, VERSION_ENTREGA, CAMPOS_ENTREGA)
+                        leer(registro, VERSIONES_ENTREGA, CAMPOS_ENTREGA)
                                 .filter(datos -> esNuevo(registro)))
                 .flatMap(datos -> empuje.entrega(vehiculoDe(datos), datos));
     }
@@ -114,7 +118,7 @@ public class CambiosDelNegocioConsumer {
      * mensaje no sirve.
      */
     Optional<Map<String, Object>> leer(
-            ConsumerRecord<String, String> registro, int versionEsperada, List<String> campos) {
+            ConsumerRecord<String, String> registro, Set<Integer> versiones, List<String> campos) {
         Map<String, Object> mensaje;
         try {
             mensaje = json.readValue(registro.value(), MAPA);
@@ -123,7 +127,7 @@ public class CambiosDelNegocioConsumer {
             return Optional.empty();
         }
         if (!(mensaje.get("schemaVersion") instanceof Integer version)
-                || version != versionEsperada) {
+                || !versiones.contains(version)) {
             LOG.warn(
                     "{}: versión de esquema no soportada: {}",
                     registro.topic(),
