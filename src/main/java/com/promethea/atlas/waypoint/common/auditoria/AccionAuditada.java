@@ -42,15 +42,23 @@ public record AccionAuditada(
         if (segmentos.length == 0 || !RAICES.contains(segmentos[0])) {
             return Optional.empty();
         }
+        // En /alert-rules/custom/{id}, "custom" es una subcolección: la entidad va un segmento más
+        // adentro.
+        int posicion =
+                segmentos.length > 1
+                                && "alert-rules".equals(segmentos[0])
+                                && "custom".equals(segmentos[1])
+                        ? 2
+                        : 1;
         UUID id = null;
-        String referencia = null;
-        if (segmentos.length > 1) {
-            id = comoUuid(segmentos[1]);
-            if (id == null && segmentos[1].matches("[A-Za-z0-9_-]{1,60}")) {
-                referencia = segmentos[1];
+        String referencia = posicion == 2 ? segmentos[1] : null;
+        if (segmentos.length > posicion) {
+            id = comoUuid(segmentos[posicion]);
+            if (id == null && segmentos[posicion].matches("[A-Za-z0-9_-]{1,60}")) {
+                referencia = segmentos[posicion];
             }
         }
-        String sufijo = segmentos.length > 2 ? segmentos[2] : null;
+        String sufijo = segmentos.length > posicion + 1 ? segmentos[posicion + 1] : null;
         return Optional.of(
                 new AccionAuditada(accion(metodo, sufijo), segmentos[0], id, referencia));
     }

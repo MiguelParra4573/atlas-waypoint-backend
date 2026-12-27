@@ -1,0 +1,57 @@
+# P18: reglas de alerta propias por tipo de vehiculo. No se edita ningun changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 020-01-reglas-propias
+      author: miguel
+      comment: >-
+        P18. alert_rule_config pasa a clave id: hay una regla de fabrica por tipo de alerta y ademas
+        reglas propias con nombre, cada una para unos tipos de vehiculo. Las cinco filas sembradas se
+        conservan como de fabrica. El rollback borra las reglas propias.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE alert_rule_config
+                ADD COLUMN id uuid NOT NULL DEFAULT gen_random_uuid(),
+                ADD COLUMN name varchar(120),
+                ADD COLUMN de_fabrica boolean NOT NULL DEFAULT false;
+              UPDATE alert_rule_config SET de_fabrica = true;
+
+              ALTER TABLE alert_rule_config DROP CONSTRAINT pk_alert_rule_config;
+              ALTER TABLE alert_rule_config
+                ADD CONSTRAINT pk_alert_rule_config PRIMARY KEY (id),
+                ADD CONSTRAINT uk_alert_rule_config_id_type UNIQUE (id, type),
+                ADD CONSTRAINT ck_alert_rule_config_nombre CHECK (de_fabrica = (name IS NULL)),
+                ADD CONSTRAINT ck_alert_rule_config_propia
+                  CHECK (de_fabrica OR type IN ('SPEEDING','LONG_STOP','NO_SIGNAL'));
+              CREATE UNIQUE INDEX uk_alert_rule_config_fabrica
+                ON alert_rule_config (type) WHERE de_fabrica;
+
+              -- La clave primaria es la unicidad de (condicion, tipo de vehiculo); type se repite aqui
+              -- para poder exigirla, y la FK compuesta impide que difiera del de la regla.
+              CREATE TABLE alert_rule_vehicle_type (
+                type varchar(20) NOT NULL,
+                vehicle_type varchar(20) NOT NULL,
+                rule_id uuid NOT NULL,
+                CONSTRAINT pk_alert_rule_vehicle_type PRIMARY KEY (type, vehicle_type),
+                CONSTRAINT fk_alert_rule_vehicle_type_rule FOREIGN KEY (rule_id, type)
+                  REFERENCES alert_rule_config (id, type) ON DELETE CASCADE,
+                CONSTRAINT fk_alert_rule_vehicle_type_vehicle_type FOREIGN KEY (vehicle_type)
+                  REFERENCES vehicle_type (code)
+              );
+              CREATE INDEX ix_alert_rule_vehicle_type_rule ON alert_rule_vehicle_type (rule_id);
+      rollback:
+        - sql:
+            sql: |
+              DROP TABLE alert_rule_vehicle_type;
+              DELETE FROM alert_rule_config WHERE NOT de_fabrica;
+              DROP INDEX uk_alert_rule_config_fabrica;
+              ALTER TABLE alert_rule_config
+                DROP CONSTRAINT ck_alert_rule_config_propia,
+                DROP CONSTRAINT ck_alert_rule_config_nombre,
+                DROP CONSTRAINT uk_alert_rule_config_id_type,
+                DROP CONSTRAINT pk_alert_rule_config;
+              ALTER TABLE alert_rule_config ADD CONSTRAINT pk_alert_rule_config PRIMARY KEY (type);
+              ALTER TABLE alert_rule_config
+                DROP COLUMN id,
+                DROP COLUMN name,
+                DROP COLUMN de_fabrica;

@@ -37,7 +37,7 @@ public class LongStopRule implements AlertRule {
 
     @Override
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
-        return reglas.de(AlertType.LONG_STOP)
+        return reglas.vigente(AlertType.LONG_STOP, posicion.vehicleId())
                 .flatMap(
                         regla -> {
                             Integer segundos = regla.paradaMinimaS();

@@ -82,12 +82,12 @@ public class DeteccionDeAlertas {
      * llegan a la vez, la segunda choca con el índice único, no deja nada y se trata como
      * repetición de la que ganó.
      *
-     * <p>P18: la severidad sale de la regla vigente, y un tipo desactivado no crea alertas (las
-     * abiertas siguen su ciclo).
+     * <p>P18: la severidad sale de la regla vigente para el vehículo, y una regla desactivada no
+     * crea alertas (las abiertas siguen su ciclo).
      */
     private Mono<Void> crear(Candidata candidata) {
         return reglasDeAlerta
-                .de(candidata.type())
+                .vigente(candidata.type(), candidata.vehicleId())
                 .filter(ReglaDeAlerta::enabled)
                 .flatMap(regla -> crear(candidata, regla.severity()));
     }

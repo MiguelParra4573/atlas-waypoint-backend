@@ -1,7 +1,9 @@
 package com.promethea.atlas.waypoint.alert.application;
 
+import com.promethea.atlas.waypoint.alert.application.UltimasSenales.UltimaSenal;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -34,26 +36,33 @@ public class DeteccionDeSinSenal {
         this.reloj = reloj;
     }
 
-    /** Una pasada: vacío cuando terminó de registrar a todos los vehículos callados. */
+    /**
+     * Una pasada: vacío cuando terminó de registrar a todos los vehículos callados. El umbral es el
+     * de la regla vigente para cada vehículo, así que una propia vale aunque la de fábrica esté
+     * apagada.
+     */
     public Mono<Void> barrer() {
-        return reglas.de(AlertType.NO_SIGNAL)
+        return Mono.defer(
+                () -> {
+                    OffsetDateTime ahora = OffsetDateTime.now(reloj);
+                    return senales.deVehiculosOperativos()
+                            .concatMap(senal -> revisar(senal, ahora))
+                            .then();
+                });
+    }
+
+    private Mono<Void> revisar(UltimaSenal senal, OffsetDateTime ahora) {
+        return reglas.vigente(AlertType.NO_SIGNAL, senal.vehicleId())
+                .filter(regla -> callado(regla, senal.ts(), ahora))
                 .flatMap(
-                        regla -> {
-                            Integer segundos = regla.sinSenalS();
-                            if (!regla.enabled() || segundos == null) {
-                                return Mono.<Void>empty();
-                            }
-                            OffsetDateTime limite =
-                                    OffsetDateTime.now(reloj).minusSeconds(segundos);
-                            return senales.deVehiculosOperativos()
-                                    .filter(senal -> senal.ts().isBefore(limite))
-                                    .concatMap(
-                                            senal ->
-                                                    deteccion.registrar(
-                                                            Candidata.de(
-                                                                    senal.vehicleId(),
-                                                                    AlertType.NO_SIGNAL)))
-                                    .then();
-                        });
+                        regla ->
+                                deteccion.registrar(
+                                        Candidata.de(senal.vehicleId(), AlertType.NO_SIGNAL)));
+    }
+
+    private static boolean callado(
+            ReglaDeAlerta regla, OffsetDateTime ultima, OffsetDateTime ahora) {
+        Integer segundos = regla.sinSenalS();
+        return regla.enabled() && segundos != null && ultima.isBefore(ahora.minusSeconds(segundos));
     }
 }

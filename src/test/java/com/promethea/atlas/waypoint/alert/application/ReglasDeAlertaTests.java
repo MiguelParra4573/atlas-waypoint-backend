@@ -69,7 +69,8 @@ class ReglasDeAlertaTests {
                 }
             };
 
-    private final ReglasDeAlerta reglas = new ReglasDeAlerta(store, reloj);
+    private final ReglasDeAlerta reglas =
+            new ReglasDeAlerta(store, ReglasDePrueba.sinTipos(), reloj);
 
     private static CambioDeRegla speeding(Integer lecturas, Integer limite) {
         return new CambioDeRegla(true, "HIGH", lecturas, null, limite, null);

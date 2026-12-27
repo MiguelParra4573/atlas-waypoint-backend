@@ -7,8 +7,9 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 /**
- * Regla {@code SPEEDING}: sobre el límite en N lecturas seguidas. El límite es el de la geocerca
- * donde está el vehículo o, si no tiene, el global. El conteo vive en Redis.
+ * Regla {@code SPEEDING}: sobre el límite en N lecturas seguidas. El límite sale de la geocerca
+ * donde está el vehículo y de la regla vigente para él ({@link ReglaDeAlerta#limiteDeVelocidad}).
+ * El conteo vive en Redis.
  *
  * <p>Reevaluar la misma lectura suma dos veces: la regla no es idempotente (G-WPT-019).
  */
@@ -37,16 +38,15 @@ public class SpeedingRule implements AlertRule {
         if (velocidad == null) {
             return Mono.just(false);
         }
-        return reglas.de(AlertType.SPEEDING)
+        return reglas.vigente(AlertType.SPEEDING, posicion.vehicleId())
                 .flatMap(
                         regla ->
                                 zonas.situacion(posicion.vehicleId(), posicion.punto())
                                         .map(
                                                 situacion -> {
-                                                    Integer limite = situacion.limiteKmh();
-                                                    if (limite == null) {
-                                                        limite = regla.limiteGlobalKmh();
-                                                    }
+                                                    Integer limite =
+                                                            regla.limiteDeVelocidad(
+                                                                    situacion.limiteKmh());
                                                     return limite != null && velocidad <= limite;
                                                 }));
     }
@@ -57,7 +57,8 @@ public class SpeedingRule implements AlertRule {
         if (velocidad == null) {
             return Mono.empty();
         }
-        return reglas.de(AlertType.SPEEDING).flatMap(regla -> evaluar(posicion, velocidad, regla));
+        return reglas.vigente(AlertType.SPEEDING, posicion.vehicleId())
+                .flatMap(regla -> evaluar(posicion, velocidad, regla));
     }
 
     private Mono<Candidata> evaluar(
@@ -70,11 +71,8 @@ public class SpeedingRule implements AlertRule {
         return zonas.situacion(posicion.vehicleId(), posicion.punto())
                 .flatMap(
                         situacion -> {
-                            Integer limite = situacion.limiteKmh();
-                            if (limite == null) {
-                                // G-WPT-006: sin límite global configurado no hay con qué comparar.
-                                limite = regla.limiteGlobalKmh();
-                            }
+                            Integer limite = regla.limiteDeVelocidad(situacion.limiteKmh());
+                            // G-WPT-006: sin límite global configurado no hay con qué comparar.
                             if (limite == null) {
                                 return Mono.empty();
                             }

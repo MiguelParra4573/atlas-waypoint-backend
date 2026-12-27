@@ -4,6 +4,8 @@ import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -27,7 +29,23 @@ final class ReglasDePrueba {
                         return Mono.just(regla);
                     }
                 },
+                sinTipos(),
                 Clock.systemUTC());
+    }
+
+    /** Sin reglas propias el tipo del vehículo no se consulta: este puerto no responde nada. */
+    static TiposDeVehiculo sinTipos() {
+        return new TiposDeVehiculo() {
+            @Override
+            public Mono<String> delVehiculo(UUID vehicleId) {
+                return Mono.error(new AssertionError("no debe consultarse el tipo"));
+            }
+
+            @Override
+            public Mono<Boolean> existe(String codigo) {
+                return Mono.just(false);
+            }
+        };
     }
 
     static ReglaDeAlerta speeding(@Nullable Integer lecturas, @Nullable Integer limiteKmh) {
@@ -40,7 +58,10 @@ final class ReglasDePrueba {
                 limiteKmh,
                 null,
                 null,
-                null);
+                null,
+                null,
+                null,
+                List.of());
     }
 
     static ReglaDeAlerta longStop(@Nullable Integer segundos) {
@@ -53,7 +74,10 @@ final class ReglasDePrueba {
                 null,
                 null,
                 null,
-                null);
+                null,
+                null,
+                null,
+                List.of());
     }
 
     /** Una regla de ese tipo con severidad dada y la activación indicada. */
@@ -68,12 +92,26 @@ final class ReglasDePrueba {
                 base.limiteGlobalKmh(),
                 base.sinSenalS(),
                 null,
-                null);
+                null,
+                null,
+                null,
+                List.of());
     }
 
     static ReglaDeAlerta sinSenal(int segundos) {
         var base = ReglaDeAlerta.porDefecto(AlertType.NO_SIGNAL);
         return new ReglaDeAlerta(
-                AlertType.NO_SIGNAL, true, base.severity(), null, null, null, segundos, null, null);
+                AlertType.NO_SIGNAL,
+                true,
+                base.severity(),
+                null,
+                null,
+                null,
+                segundos,
+                null,
+                null,
+                null,
+                null,
+                List.of());
     }
 }

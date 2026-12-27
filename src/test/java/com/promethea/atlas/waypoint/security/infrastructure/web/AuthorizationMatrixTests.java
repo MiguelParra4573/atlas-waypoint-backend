@@ -157,6 +157,9 @@ class AuthorizationMatrixTests {
                 new Regla(PATCH, "/delivery-window-templates/{id}", GESTIONAR_ENTREGAS),
                 new Regla(GET, "/alert-rules", GESTIONAR_ALERTAS),
                 new Regla(PUT, "/alert-rules/{type}", GESTIONAR_ALERTAS),
+                new Regla(POST, "/alert-rules/custom", GESTIONAR_ALERTAS),
+                new Regla(PUT, "/alert-rules/custom/{id}", GESTIONAR_ALERTAS),
+                new Regla(DELETE, "/alert-rules/custom/{id}", GESTIONAR_ALERTAS),
                 new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS));
     }
 
