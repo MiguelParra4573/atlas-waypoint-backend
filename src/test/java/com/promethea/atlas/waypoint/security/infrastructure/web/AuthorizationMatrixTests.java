@@ -141,6 +141,7 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/vehicle-types/{code}", GESTIONAR_FLOTA),
                 new Regla(PATCH, "/vehicle-types/{code}", GESTIONAR_FLOTA),
                 new Regla(GET, "/gps-devices", GESTIONAR_FLOTA),
+                new Regla(GET, "/gps-devices/connection-guide", GESTIONAR_FLOTA),
                 new Regla(POST, "/gps-devices", GESTIONAR_FLOTA),
                 new Regla(PUT, "/gps-devices/{id}", GESTIONAR_FLOTA),
                 new Regla(PATCH, "/gps-devices/{id}", GESTIONAR_FLOTA),
