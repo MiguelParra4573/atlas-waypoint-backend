@@ -9,8 +9,19 @@ public class ReglaDeAlertaDuplicadaException extends ConflictException {
     public ReglaDeAlertaDuplicadaException(AlertType condicion, List<String> vehicleTypes) {
         super(
                 "Ya existe una regla propia de "
-                        + condicion
+                        + nombreDe(condicion)
                         + " para alguno de estos tipos de vehículo: "
                         + String.join(", ", vehicleTypes));
+    }
+
+    private static String nombreDe(AlertType condicion) {
+        return switch (condicion) {
+            case SPEEDING -> "exceso de velocidad";
+            case GEOFENCE_EXIT -> "salida de zona";
+            case LONG_STOP -> "parada prolongada";
+            case NO_SIGNAL -> "falta de señal";
+            case DELIVERY_DELAYED -> "entrega retrasada";
+            case PICO_Y_PLACA -> "pico y placa";
+        };
     }
 }

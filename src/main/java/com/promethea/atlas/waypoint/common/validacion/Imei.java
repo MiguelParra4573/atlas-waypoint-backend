@@ -24,7 +24,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface Imei {
 
-    String message() default "IMEI: ingrese 15 dígitos con verificador válido";
+    String message() default "IMEI: ingresa 15 dígitos con verificador válido";
 
     Class<?>[] groups() default {};
 

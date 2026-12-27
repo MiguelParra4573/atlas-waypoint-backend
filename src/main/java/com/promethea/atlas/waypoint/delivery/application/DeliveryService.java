@@ -97,35 +97,38 @@ public class DeliveryService {
     private static void validarCombinaciones(NuevaEntrega d) {
         if (d.originLocationId() != null && d.originCenterId() != null) {
             throw new InvalidDeliveryOriginException(
-                    "originCenterId", "Indique el origen como punto o como centro, no ambos");
+                    "originCenterId",
+                    "Elige un punto de entrega o un centro como origen, no los dos.");
         }
         if (d.originLocationId() == null && d.originCenterId() == null) {
             throw new InvalidDeliveryOriginException(
-                    "originLocationId", "Falta el origen: originLocationId u originCenterId");
+                    "originLocationId",
+                    "Elige el origen: un punto de entrega o un centro de distribución.");
         }
         boolean explicita = d.plannedStart() != null || d.plannedEnd() != null;
         if (d.windowTemplateId() != null) {
             if (explicita) {
                 throw new InvalidDeliveryOriginException(
                         "windowTemplateId",
-                        "Indique la ventana con una plantilla o con plannedStart y plannedEnd,"
-                                + " no ambas");
+                        "Indica la ventana con una plantilla o con las horas de inicio y fin, no"
+                                + " con ambas.");
             }
             if (d.date() == null) {
                 throw new InvalidDeliveryOriginException(
-                        "date", "Con una plantilla de ventana la fecha es obligatoria");
+                        "date", "Elige la fecha para usar la plantilla de ventana.");
             }
         } else {
             if (d.date() != null) {
                 throw new InvalidDeliveryOriginException(
-                        "date", "La fecha solo se usa junto con windowTemplateId");
+                        "date", "La fecha solo se usa junto con una plantilla de ventana.");
             }
             if (d.plannedStart() == null) {
                 throw new InvalidDeliveryOriginException(
-                        "plannedStart", "Falta plannedStart o windowTemplateId con date");
+                        "plannedStart",
+                        "Indica la hora de inicio, o elige una plantilla y una fecha.");
             }
             if (d.plannedEnd() == null) {
-                throw new InvalidDeliveryOriginException("plannedEnd", "Falta plannedEnd");
+                throw new InvalidDeliveryOriginException("plannedEnd", "Indica la hora de fin.");
             }
         }
     }
@@ -148,9 +151,8 @@ public class DeliveryService {
                                 () ->
                                         new InvalidDeliveryOriginException(
                                                 "windowTemplateId",
-                                                "La plantilla de ventana "
-                                                        + plantillaId
-                                                        + " no existe o está dada de baja")))
+                                                "La plantilla de ventana elegida no existe o está"
+                                                        + " dada de baja.")))
                 .map(p -> new Ventana(p.inicioEn(fecha), p.finEn(fecha)));
     }
 
@@ -171,9 +173,8 @@ public class DeliveryService {
                                 () ->
                                         new InvalidDeliveryOriginException(
                                                 "originCenterId",
-                                                "El centro de distribución "
-                                                        + centroId
-                                                        + " no existe o está dado de baja")))
+                                                "El centro de distribución elegido no existe o está"
+                                                        + " dado de baja.")))
                 .flatMap(
                         centro ->
                                 puntos.buscarActivoPorCoordenadas(

@@ -12,10 +12,9 @@ public class DeliveryNotConfirmableException extends ConflictException {
 
     public DeliveryNotConfirmableException(UUID id, DeliveryStatus estado) {
         super(
-                "La entrega "
-                        + id
-                        + " está en estado "
-                        + estado
-                        + ": solo se confirma una entrega IN_TRANSIT o DELAYED");
+                "Solo se puede confirmar una entrega en tránsito o retrasada. Esta entrega está "
+                        + NombresDeEstado.de(estado)
+                        + ".",
+                id);
     }
 }

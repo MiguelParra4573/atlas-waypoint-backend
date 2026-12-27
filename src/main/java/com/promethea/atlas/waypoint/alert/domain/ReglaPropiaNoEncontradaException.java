@@ -7,6 +7,6 @@ import java.util.UUID;
 public class ReglaPropiaNoEncontradaException extends NotFoundException {
 
     public ReglaPropiaNoEncontradaException(UUID id) {
-        super("No existe la regla propia " + id);
+        super("Esta regla no existe o fue eliminada.", id);
     }
 }

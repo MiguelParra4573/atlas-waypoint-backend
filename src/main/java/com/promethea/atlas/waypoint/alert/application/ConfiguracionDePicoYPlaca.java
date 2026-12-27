@@ -182,7 +182,7 @@ public class ConfiguracionDePicoYPlaca {
 
     private static LocalTime horaDe(String texto) {
         if (!HORA.matcher(texto).matches()) {
-            throw new PicoYPlacaInvalidaException("timeRanges", "Las horas van como HH:mm");
+            throw new PicoYPlacaInvalidaException("timeRanges", "Escribe las horas así: 07:30.");
         }
         return LocalTime.parse(texto);
     }
@@ -199,7 +199,7 @@ public class ConfiguracionDePicoYPlaca {
                                             () ->
                                                     new PicoYPlacaInvalidaException(
                                                             "digitsByDay",
-                                                            "El día va de MONDAY a SUNDAY"));
+                                                            "Elige un día de lunes a domingo."));
                     var unicos = new HashSet<>(digitos);
                     if (unicos.size() != digitos.size()) {
                         throw new PicoYPlacaInvalidaException(

@@ -6,6 +6,10 @@ import java.util.UUID;
 public class VehicleAlreadyHasDeviceException extends ConflictException {
 
     public VehicleAlreadyHasDeviceException(UUID vehicleId) {
-        super("El vehículo " + vehicleId + " ya tiene otro dispositivo GPS activo");
+        super("Este vehículo ya tiene otro GPS activo.", vehicleId);
+    }
+
+    public VehicleAlreadyHasDeviceException(UUID vehicleId, String placa) {
+        super("El vehículo " + placa + " ya tiene otro GPS activo.", vehicleId);
     }
 }

@@ -6,9 +6,9 @@ public class RoleInUseException extends ConflictException {
 
     public RoleInUseException(String code) {
         super(
-                "No se puede borrar el rol '"
+                "El rol «"
                         + code
-                        + "' porque algún usuario lo tiene. Cambia el rol de esos usuarios antes de"
-                        + " borrarlo.");
+                        + "» no se puede borrar porque hay usuarios que lo tienen. Cambia su rol"
+                        + " antes de borrarlo.");
     }
 }

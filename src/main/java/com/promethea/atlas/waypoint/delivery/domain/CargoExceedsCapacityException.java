@@ -10,9 +10,9 @@ public class CargoExceedsCapacityException extends BusinessRuleException {
         super(
                 "La carga de la entrega ("
                         + cargaKg
-                        + " kg) excede la capacidad del vehículo ("
+                        + " kg) supera la capacidad del vehículo ("
                         + capacidadKg
-                        + " kg)");
+                        + " kg). Elige otro vehículo.");
     }
 
     @Override

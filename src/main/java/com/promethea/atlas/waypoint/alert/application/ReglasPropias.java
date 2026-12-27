@@ -147,8 +147,8 @@ public class ReglasPropias {
                         () ->
                                 new ReglaDeAlertaInvalidaException(
                                         "type",
-                                        "Una regla propia solo admite SPEEDING, LONG_STOP o"
-                                                + " NO_SIGNAL"));
+                                        "Una regla propia solo puede ser de exceso de velocidad,"
+                                                + " parada prolongada o sin señal."));
     }
 
     private static String nombreDe(@Nullable String nombre) {
@@ -165,7 +165,7 @@ public class ReglasPropias {
     /** Sin repetidos y ordenados: dos altas simultáneas insertan en el mismo orden. */
     private static List<String> codigosDe(@Nullable List<@Nullable String> codigos) {
         if (codigos == null || codigos.isEmpty() || codigos.stream().anyMatch(Objects::isNull)) {
-            throw tiposInvalidos("Elija al menos un tipo de vehículo");
+            throw tiposInvalidos("Elige al menos un tipo de vehículo.");
         }
         return codigos.stream().map(Objects::requireNonNull).distinct().sorted().toList();
     }

@@ -9,7 +9,7 @@ public class InvalidDeliveryLocationException extends BusinessRuleException {
     private final String campo;
 
     public InvalidDeliveryLocationException(String campo, UUID id) {
-        super("El punto de entrega " + id + " no existe, no es un punto de entrega válido");
+        super("El punto de entrega elegido no existe o está desactivado.", id);
         this.campo = campo;
     }
 

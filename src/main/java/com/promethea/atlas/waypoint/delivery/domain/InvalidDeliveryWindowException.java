@@ -7,7 +7,9 @@ import java.util.Optional;
 public class InvalidDeliveryWindowException extends BusinessRuleException {
 
     public InvalidDeliveryWindowException(OffsetDateTime inicio, OffsetDateTime fin) {
-        super("Ventana de entrega inválida: inicio " + inicio + ", fin " + fin);
+        super(
+                "El fin de la ventana de entrega debe ser posterior al inicio.",
+                inicio + " / " + fin);
     }
 
     @Override

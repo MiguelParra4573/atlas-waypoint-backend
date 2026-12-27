@@ -8,10 +8,12 @@ import com.promethea.atlas.waypoint.fleet.domain.DeviceAssignedToOtherVehicleExc
 import com.promethea.atlas.waypoint.fleet.domain.GpsDevice;
 import com.promethea.atlas.waypoint.fleet.domain.GpsDeviceInactiveException;
 import com.promethea.atlas.waypoint.fleet.domain.GpsDeviceNotFoundException;
+import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleAlreadyHasDeviceException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleDecommissionedException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -59,39 +61,42 @@ public class GpsDeviceService {
                         d -> {
                             if (!d.active()) {
                                 return Mono.<GpsDevice>error(
-                                        () -> new GpsDeviceInactiveException(id));
+                                        () -> new GpsDeviceInactiveException(id, d.imei()));
                             }
                             if (vehicleId.equals(d.vehicleId())) {
                                 return Mono.just(d);
                             }
                             if (d.vehicleId() != null) {
                                 return Mono.<GpsDevice>error(
-                                        () -> new DeviceAssignedToOtherVehicleException(id));
+                                        () ->
+                                                new DeviceAssignedToOtherVehicleException(
+                                                        id, d.imei()));
                             }
                             return vehiculos
                                     .buscarPorId(vehicleId)
                                     .switchIfEmpty(
                                             Mono.error(
                                                     () -> new VehicleNotFoundException(vehicleId)))
-                                    .flatMap(
-                                            v ->
-                                                    v.status() == VehicleStatus.DECOMMISSIONED
-                                                            ? Mono.<Boolean>error(
-                                                                    () ->
-                                                                            new VehicleDecommissionedException(
-                                                                                    vehicleId))
-                                                            : dispositivos.vehiculoTieneOtroActivo(
-                                                                    vehicleId, id))
-                                    .flatMap(
-                                            ocupado ->
-                                                    ocupado
-                                                            ? Mono.<GpsDevice>error(
-                                                                    () ->
-                                                                            new VehicleAlreadyHasDeviceException(
-                                                                                    vehicleId))
-                                                            : dispositivos.guardar(
-                                                                    d.conVehiculo(vehicleId)));
+                                    .flatMap(v -> asignarA(d, v));
                         });
+    }
+
+    private Mono<GpsDevice> asignarA(GpsDevice dispositivo, Vehicle vehiculo) {
+        UUID vehicleId = Objects.requireNonNull(vehiculo.id());
+        if (vehiculo.status() == VehicleStatus.DECOMMISSIONED) {
+            return Mono.error(
+                    () -> new VehicleDecommissionedException(vehicleId, vehiculo.plate()));
+        }
+        return dispositivos
+                .vehiculoTieneOtroActivo(vehicleId, Objects.requireNonNull(dispositivo.id()))
+                .flatMap(
+                        ocupado ->
+                                ocupado
+                                        ? Mono.<GpsDevice>error(
+                                                () ->
+                                                        new VehicleAlreadyHasDeviceException(
+                                                                vehicleId, vehiculo.plate()))
+                                        : dispositivos.guardar(dispositivo.conVehiculo(vehicleId)));
     }
 
     /** Idempotente: liberar uno ya libre lo devuelve igual. */
@@ -113,7 +118,8 @@ public class GpsDeviceService {
                 .flatMap(
                         d -> {
                             if (!d.active()) {
-                                return Mono.<String>error(() -> new GpsDeviceInactiveException(id));
+                                return Mono.<String>error(
+                                        () -> new GpsDeviceInactiveException(id, d.imei()));
                             }
                             String token = TokenDeIngesta.generar();
                             return dispositivos

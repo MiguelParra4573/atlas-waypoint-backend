@@ -6,6 +6,6 @@ import java.util.UUID;
 public class DeliveryNotFoundException extends NotFoundException {
 
     public DeliveryNotFoundException(UUID id) {
-        super("La entrega " + id + " no existe");
+        super("Esta entrega no existe o fue eliminada.", id);
     }
 }

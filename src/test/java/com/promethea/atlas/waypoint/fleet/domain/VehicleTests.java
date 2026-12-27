@@ -94,8 +94,8 @@ class VehicleTests {
 
         assertThatThrownBy(() -> vehicle.cambiarEstado(VehicleStatus.IDLE))
                 .isInstanceOf(InvalidVehicleTransitionException.class)
-                .hasMessageContaining("DECOMMISSIONED")
-                .hasMessageContaining("IDLE");
+                .hasMessageContaining("De baja")
+                .hasMessageContaining("Disponible");
     }
 
     // Prueba 3

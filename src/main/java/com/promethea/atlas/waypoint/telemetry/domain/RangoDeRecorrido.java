@@ -24,10 +24,11 @@ public record RangoDeRecorrido(OffsetDateTime desde, OffsetDateTime hasta) {
         OffsetDateTime fin = hasta != null ? hasta : ahora;
         OffsetDateTime inicio = desde != null ? desde : fin.minus(porDefecto);
         if (!fin.isAfter(inicio)) {
-            throw new RangoInvalidoException("hasta debe ser posterior a desde");
+            throw new RangoInvalidoException("La fecha final debe ser posterior a la inicial.");
         }
         if (maximo != null && Duration.between(inicio, fin).compareTo(maximo) > 0) {
-            throw new RangoInvalidoException("Reduce el rango: el máximo es " + maximo);
+            throw new RangoInvalidoException(
+                    "Elige un rango más corto: el máximo es de " + maximo.toHours() + " horas.");
         }
         return new RangoDeRecorrido(inicio, fin);
     }

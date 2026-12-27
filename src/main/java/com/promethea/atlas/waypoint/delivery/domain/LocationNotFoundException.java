@@ -5,6 +5,6 @@ import java.util.UUID;
 
 public class LocationNotFoundException extends NotFoundException {
     public LocationNotFoundException(UUID id) {
-        super("No existe el punto de entrega con id " + id);
+        super("Este punto de entrega no existe o fue eliminado.", id);
     }
 }

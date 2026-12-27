@@ -184,13 +184,13 @@ public class CalendarioDeFeriados {
         if (Arrays.stream(AlExistir.values()).noneMatch(v -> v.name().equals(siExiste))) {
             errores.add(
                     new ValidacionMultipleException.ErrorDeCampo(
-                            "onExisting", "Debe ser SKIP o UPDATE"));
+                            "onExisting", "Elige si conservar o actualizar."));
         }
         List<Feriado> validos = new ArrayList<>();
         if (filas.isEmpty() || filas.size() > CARGA_MAXIMA) {
             errores.add(
                     new ValidacionMultipleException.ErrorDeCampo(
-                            "holidays", "Envíe entre 1 y " + CARGA_MAXIMA + " días"));
+                            "holidays", "Carga entre 1 y " + CARGA_MAXIMA + " días."));
         } else {
             Set<LocalDate> fechas = new HashSet<>();
             for (int i = 0; i < filas.size(); i++) {
@@ -201,7 +201,7 @@ public class CalendarioDeFeriados {
                 if (fecha != null && !fechas.add(fecha)) {
                     errores.add(
                             new ValidacionMultipleException.ErrorDeCampo(
-                                    prefijo + "date", "La fecha está repetida en el envío"));
+                                    prefijo + "date", "Esta fecha está repetida."));
                 }
                 String nombre = campo(prefijo, errores, () -> Feriado.nombreValido(fila.name()));
                 ClaseDeFeriado clase = campo(prefijo, errores, () -> claseDe(fila.kind()));
@@ -279,7 +279,7 @@ public class CalendarioDeFeriados {
         try {
             return LocalDate.parse(texto);
         } catch (DateTimeException e) {
-            throw new FeriadoInvalidoException("date", "La fecha debe ser AAAA-MM-DD y existir");
+            throw new FeriadoInvalidoException("date", "Escribe una fecha válida.");
         }
     }
 
@@ -290,6 +290,6 @@ public class CalendarioDeFeriados {
                 .orElseThrow(
                         () ->
                                 new FeriadoInvalidoException(
-                                        "kind", "La clase debe ser FERIADO o SUSPENSION"));
+                                        "kind", "Elige la clase: Feriado o Suspensión."));
     }
 }

@@ -7,7 +7,7 @@ import java.util.Optional;
 public class InvalidLocationFilterException extends BusinessRuleException {
 
     public InvalidLocationFilterException(String valor) {
-        super("Filtro active inválido: " + valor + ". Use true, false o all.");
+        super("El filtro de activos no es válido.", valor);
     }
 
     @Override

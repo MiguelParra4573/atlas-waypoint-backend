@@ -48,6 +48,6 @@ public record ExemptionDto(
         }
         throw new InvalidExemptionException(
                 "picoPlacaExemption.validUntil",
-                "La fecha debe ser AAAA-MM-DD, existir y estar entre 2000 y 2100");
+                "Escribe una fecha válida entre los años 2000 y 2100.");
     }
 }

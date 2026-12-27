@@ -6,6 +6,6 @@ import com.promethea.atlas.waypoint.common.NotFoundException;
 public class ReglaDeAlertaNoEncontradaException extends NotFoundException {
 
     public ReglaDeAlertaNoEncontradaException(String tipo) {
-        super("No existe el tipo de alerta '" + tipo + "'");
+        super("Este tipo de alerta no existe.", tipo);
     }
 }
