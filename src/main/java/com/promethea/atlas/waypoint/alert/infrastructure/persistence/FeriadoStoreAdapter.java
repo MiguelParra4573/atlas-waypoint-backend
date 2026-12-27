@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.alert.domain.Feriado;
 import com.promethea.atlas.waypoint.alert.domain.FeriadoDuplicadoException;
 import com.promethea.atlas.waypoint.common.AuditInfo;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -37,6 +38,11 @@ public class FeriadoStoreAdapter implements FeriadoStore {
     @Override
     public Mono<Feriado> buscarPorFecha(LocalDate fecha) {
         return repositorio.findByDate(fecha).map(FeriadoStoreAdapter::aDominio);
+    }
+
+    @Override
+    public Flux<Feriado> enFechas(Collection<LocalDate> fechas) {
+        return repositorio.findByDateIn(fechas).map(FeriadoStoreAdapter::aDominio);
     }
 
     @Override

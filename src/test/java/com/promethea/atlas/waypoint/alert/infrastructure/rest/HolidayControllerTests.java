@@ -8,12 +8,19 @@ import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.alert.application.CalendarioDeFeriados;
+import io.r2dbc.spi.Connection;
+import io.r2dbc.spi.ConnectionFactory;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +30,7 @@ import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTest
 import org.springframework.context.annotation.Import;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.core.publisher.Mono;
 
 /** P22 por HTTP, con Postgres. */
 @Import(TestcontainersConfiguration.class)
@@ -34,6 +42,7 @@ class HolidayControllerTests {
     @Autowired TokensDePrueba tokens;
     @Autowired DatabaseCleaner limpiador;
     @Autowired DatabaseClient db;
+    @Autowired ConnectionFactory conexiones;
     @Autowired CalendarioDeFeriados calendario;
 
     UUID admin;
@@ -259,6 +268,198 @@ class HolidayControllerTests {
                 .exchange()
                 .expectStatus()
                 .isNotFound();
+    }
+
+    private static Map<String, Object> carga(String onExisting, List<Map<String, String>> dias) {
+        return Map.of("holidays", dias, "onExisting", onExisting);
+    }
+
+    private WebTestClient.ResponseSpec cargar(Object cuerpo) {
+        return client.post()
+                .uri("/holidays/bulk")
+                .headers(c -> c.setBearerAuth(token()))
+                .bodyValue(cuerpo)
+                .exchange();
+    }
+
+    private static List<Map<String, String>> diasDesde(LocalDate primero, int cuantos) {
+        return IntStream.range(0, cuantos)
+                .mapToObj(i -> cuerpo(primero.plusDays(i).toString(), "Día " + i, "FERIADO"))
+                .toList();
+    }
+
+    private void esperarResumen(
+            WebTestClient.ResponseSpec respuesta, int creados, int cambiados, int omitidos) {
+        respuesta
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.created")
+                .isEqualTo(creados)
+                .jsonPath("$.updated")
+                .isEqualTo(cambiados)
+                .jsonPath("$.skipped")
+                .isEqualTo(omitidos);
+    }
+
+    private String texto(String sql) {
+        return Objects.requireNonNull(
+                db.sql(sql).map(fila -> fila.get(0, String.class)).one().block());
+    }
+
+    private String filasDe(int anio) {
+        return texto("SELECT count(*)::text FROM holiday WHERE extract(year FROM date) = " + anio);
+    }
+
+    private String navidad() {
+        return texto(
+                "SELECT concat_ws('|', id, name, kind) FROM holiday WHERE date = '2027-12-25'");
+    }
+
+    @Test
+    void cargaCreaYConSkipNoTocaLoQueYaEsta() {
+        String antes = navidad();
+
+        esperarResumen(
+                cargar(
+                        carga(
+                                "SKIP",
+                                List.of(
+                                        cuerpo("2027-12-25", "Otra", "SUSPENSION"),
+                                        cuerpo("2029-01-01", "  Año Nuevo  ", "FERIADO")))),
+                1,
+                0,
+                1);
+
+        assertThat(navidad()).isEqualTo(antes);
+        assertThat(
+                        texto(
+                                "SELECT name FROM holiday WHERE date = '2029-01-01' AND created_by"
+                                        + " = '"
+                                        + admin
+                                        + "'"))
+                .isEqualTo("Año Nuevo");
+    }
+
+    @Test
+    void cargaConUpdateCambiaConservandoElIdYCuentaLoIdenticoComoOmitido() {
+        String id = texto("SELECT id::text FROM holiday WHERE date = '2027-12-25'");
+        var envio =
+                carga(
+                        "UPDATE",
+                        List.of(
+                                cuerpo("2027-12-25", "Puente", "SUSPENSION"),
+                                cuerpo("2027-01-01", "Año Nuevo", "FERIADO")));
+
+        esperarResumen(cargar(envio), 0, 1, 1);
+        assertThat(navidad()).isEqualTo(id + "|Puente|SUSPENSION");
+        esperarResumen(cargar(envio), 0, 0, 2);
+    }
+
+    @Test
+    void cargaConVariasFilasInvalidasLasDevuelveTodasYNoGuardaNinguna() {
+        Map<String, Object> envio = new HashMap<>();
+        envio.put(
+                "holidays",
+                Arrays.asList(
+                        cuerpo("2029-05-01", "Bien", "FERIADO"),
+                        cuerpo("2029-02-29", "", "OTRA"),
+                        null,
+                        cuerpo("2029-05-01", "Repetida", "FERIADO")));
+
+        cargar(envio)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.errors[*].field")
+                .value(
+                        campos ->
+                                assertThat(campos)
+                                        .isEqualTo(
+                                                List.of(
+                                                        "onExisting",
+                                                        "holidays[1].date",
+                                                        "holidays[1].name",
+                                                        "holidays[1].kind",
+                                                        "holidays[2].date",
+                                                        "holidays[2].name",
+                                                        "holidays[2].kind",
+                                                        "holidays[3].date")))
+                .jsonPath("$.errors[0].message")
+                .isNotEmpty();
+        assertThat(filasDe(2029)).isEqualTo("0");
+    }
+
+    @Test
+    void cargaAdmite366DiasPeroNo367() {
+        LocalDate primero = LocalDate.of(2028, 1, 1);
+
+        cargar(carga("SKIP", diasDesde(primero, 367)))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.errors[0].field")
+                .isEqualTo("holidays");
+        assertThat(filasDe(2028)).isEqualTo("0");
+
+        esperarResumen(cargar(carga("SKIP", diasDesde(primero, 366))), 366, 0, 0);
+        assertThat(filasDe(2028)).isEqualTo("366");
+
+        cargar(carga("SKIP", List.of()))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.errors[0].field")
+                .isEqualTo("holidays");
+    }
+
+    /** Otra conexión ocupa la segunda fecha y confirma cuando la carga ya la está insertando. */
+    @Test
+    void unaInsercionSimultaneaDa409YNoQuedaNadaDeLaCarga() {
+        Connection otra = Objects.requireNonNull(Mono.from(conexiones.create()).block());
+        try {
+            Mono.from(otra.beginTransaction()).block();
+            Mono.from(
+                            otra.createStatement(
+                                            "INSERT INTO holiday (date, name, kind) VALUES"
+                                                    + " ('2029-06-02', 'Antes', 'FERIADO')")
+                                    .execute())
+                    .flatMap(r -> Mono.from(r.getRowsUpdated()))
+                    .block();
+            var respuesta =
+                    CompletableFuture.supplyAsync(
+                            () ->
+                                    cargar(carga("SKIP", diasDesde(LocalDate.of(2029, 6, 1), 2)))
+                                            .returnResult(Void.class)
+                                            .getStatus()
+                                            .value());
+            esperarBloqueo();
+            Mono.from(otra.commitTransaction()).block();
+
+            assertThat(respuesta.join()).isEqualTo(409);
+        } finally {
+            Mono.from(otra.close()).block();
+        }
+        assertThat(texto("SELECT string_agg(name, ',') FROM holiday WHERE date >= '2029-06-01'"))
+                .isEqualTo("Antes");
+    }
+
+    private void esperarBloqueo() {
+        long limite = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        String sql = "SELECT count(*)::text FROM pg_locks WHERE NOT granted";
+        while ("0".equals(texto(sql)) && System.nanoTime() < limite) {
+            Thread.onSpinWait();
+        }
+        assertThat(texto(sql)).isNotEqualTo("0");
+    }
+
+    @Test
+    void cargaQuedaAuditadaComoCargaMasiva() {
+        esperarResumen(cargar(carga("SKIP", diasDesde(LocalDate.of(2029, 1, 1), 2))), 2, 0, 0);
+
+        esperarAuditadas(1);
+        assertThat(texto("SELECT action FROM audit_log WHERE entity_type = 'holidays'"))
+                .isEqualTo("CARGA_MASIVA");
     }
 
     @Test

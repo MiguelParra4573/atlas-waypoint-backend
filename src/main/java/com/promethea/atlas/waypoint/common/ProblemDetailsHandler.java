@@ -54,6 +54,15 @@ public class ProblemDetailsHandler extends ResponseEntityExceptionHandler {
         return problemDetail;
     }
 
+    @ExceptionHandler(ValidacionMultipleException.class)
+    public ProblemDetail handleValidacionMultiple(ValidacionMultipleException excepcion) {
+        ProblemDetail problemDetail =
+                ProblemDetail.forStatusAndDetail(
+                        HttpStatus.UNPROCESSABLE_CONTENT, excepcion.getMessage());
+        problemDetail.setProperty("errors", excepcion.errores());
+        return problemDetail;
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     public ProblemDetail handleUnauthorized(
             UnauthorizedException excepcion, ServerWebExchange exchange) {
