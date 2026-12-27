@@ -82,7 +82,20 @@ class VehiculoSimuladoTests {
         assertThat(lectura.speedKmh()).isGreaterThan(90);
     }
 
+    @Test
+    void laSalidaNoCambiaElRuidoDeLaSemilla() {
+        ConfiguracionDeRuido ruido = new ConfiguracionDeRuido(0.2, 0.1, 0.1, 0.1, 90, 3, 3);
+        VehiculoSimulado delInicio = new VehiculoSimulado(id, RUTA, 0, 42, ruido);
+        VehiculoSimulado deLaMitad = new VehiculoSimulado(id, RUTA, 0.5, 42, ruido);
+
+        for (int i = 0; i < 200; i++) {
+            Instant ahora = INICIO.plusSeconds(3L * i);
+            assertThat(deLaMitad.paso(ahora, TRES_SEGUNDOS).ruido())
+                    .isEqualTo(delInicio.paso(ahora, TRES_SEGUNDOS).ruido());
+        }
+    }
+
     private VehiculoSimulado vehiculo(ConfiguracionDeRuido config) {
-        return new VehiculoSimulado(id, RUTA, 42, config);
+        return new VehiculoSimulado(id, RUTA, 0, 42, config);
     }
 }

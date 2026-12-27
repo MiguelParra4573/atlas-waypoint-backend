@@ -87,6 +87,15 @@ class SimulacionTests {
         assertThat(Duration.ofNanos(System.nanoTime() - inicio)).isLessThan(Duration.ofSeconds(3));
     }
 
+    @Test
+    void losQueCompartenRutaSalenRepartidos() {
+        Ruta otra = new Ruta("sur", List.of(new PuntoDeRuta(0, 0), new PuntoDeRuta(-1, 0)));
+        List<VehiculoEnRuta> flota = new ArrayList<>(TRES);
+        flota.add(1, new VehiculoEnRuta(UUID.randomUUID(), otra));
+
+        assertThat(Simulacion.salidas(flota)).containsExactly(0, 0, 1.0 / 3, 2.0 / 3);
+    }
+
     private Simulacion conTres() {
         return new Simulacion(cuantos -> TRES, publicador, Clock.systemUTC());
     }

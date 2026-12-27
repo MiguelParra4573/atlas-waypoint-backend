@@ -15,9 +15,14 @@ import org.springframework.stereotype.Component;
 
 /**
  * Los vehículos operativos ({@code IDLE} o {@code ACTIVE}) y las rutas activas con sus puntos en
- * orden de {@code seq}. El vehículo {@code i} recorre la ruta {@code i % rutas}: si hay menos rutas
- * que vehículos, se repiten. Una ruta con menos de dos puntos se descarta, porque el vehículo se
+ * orden de {@code seq}. Una ruta con menos de dos puntos se descarta, porque el vehículo se
  * quedaría quieto.
+ *
+ * <p>Las rutas se reparten por grupos de vehículos seguidos: con 100 operativos y 30 rutas, los
+ * tres primeros por placa van a la primera, los tres siguientes a la segunda, y al acabarse las
+ * rutas se vuelve a empezar. Así las placas que comparten geocerca recorren rutas de la misma zona.
+ * El tamaño del grupo sale de toda la flota operativa y no de cuántos se piden, para que un
+ * vehículo tenga siempre la misma ruta aunque la corrida sea más corta.
  */
 @Component
 public class FuenteDeFlotaPostgres implements FuenteDeFlota {
@@ -29,6 +34,9 @@ public class FuenteDeFlotaPostgres implements FuenteDeFlota {
             ORDER BY plate
             LIMIT :cuantos
             """;
+
+    private static final String OPERATIVOS =
+            "SELECT count(*) FROM vehicle WHERE status IN ('IDLE', 'ACTIVE')";
 
     private static final String PUNTOS =
             """
@@ -52,8 +60,13 @@ public class FuenteDeFlotaPostgres implements FuenteDeFlota {
         if (vehiculos.isEmpty() || rutas.isEmpty()) {
             return List.of();
         }
+        int operativos = jdbc.sql(OPERATIVOS).query(Integer.class).single();
+        int porRuta = Math.max(1, operativos / rutas.size());
         return IntStream.range(0, vehiculos.size())
-                .mapToObj(i -> new VehiculoEnRuta(vehiculos.get(i), rutas.get(i % rutas.size())))
+                .mapToObj(
+                        i ->
+                                new VehiculoEnRuta(
+                                        vehiculos.get(i), rutas.get(i / porRuta % rutas.size())))
                 .toList();
     }
 
