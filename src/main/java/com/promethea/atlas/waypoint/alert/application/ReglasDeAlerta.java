@@ -94,6 +94,16 @@ public class ReglasDeAlerta {
                                                 actual.propias().toArray(ReglaDeAlerta[]::new)));
     }
 
+    /** Las propias activas de las condiciones sin regla de fábrica, con la caché. */
+    public Mono<List<ReglaDeAlerta>> activasSinFabrica() {
+        return vigentes()
+                .map(
+                        actual ->
+                                actual.propias().stream()
+                                        .filter(r -> r.enabled() && r.type().soloDeReglaPropia())
+                                        .toList());
+    }
+
     private Mono<ReglaDeAlerta> propiaDe(UUID vehicleId, List<ReglaDeAlerta> activas) {
         return tipos.delVehiculo(vehicleId)
                 .flatMap(

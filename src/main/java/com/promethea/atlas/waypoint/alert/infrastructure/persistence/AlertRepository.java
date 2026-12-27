@@ -26,6 +26,19 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
             """)
     Mono<Alert> findAbierta(UUID vehicleId, AlertType type);
 
+    /** Las no resueltas de reglas propias de zona u horario de un vehículo. */
+    @Query(
+            """
+            SELECT * FROM alert
+            WHERE vehicle_id = :vehicleId AND rule_id IS NOT NULL AND status <> 'RESOLVED'
+            """)
+    Flux<Alert> findAbiertasDeRegla(UUID vehicleId);
+
+    /** Solo toca {@code last_seen_at}: un save completo podría reabrir una recién resuelta. */
+    @Modifying
+    @Query("UPDATE alert SET last_seen_at = :momento WHERE id = :id AND status <> 'RESOLVED'")
+    Mono<Integer> refrescar(UUID id, OffsetDateTime momento);
+
     @Query(
             "SELECT * FROM alert WHERE status <> 'RESOLVED' ORDER BY triggered_at DESC LIMIT :size"
                     + " OFFSET :offset")

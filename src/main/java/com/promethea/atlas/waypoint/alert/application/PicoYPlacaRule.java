@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import com.promethea.atlas.waypoint.alert.domain.Feriado;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -87,7 +88,7 @@ public class PicoYPlacaRule implements AlertRule {
      */
     @Override
     public Mono<Boolean> cesa(PosicionEvaluada posicion) {
-        if (posicion.ts().toInstant().isBefore(reloj.instant().minus(ATRASO_TOLERADO))) {
+        if (atrasada(posicion, reloj.instant())) {
             return Mono.just(false);
         }
         return configuracion
@@ -115,6 +116,11 @@ public class PicoYPlacaRule implements AlertRule {
                             sinDato(error);
                             return Mono.just(false);
                         });
+    }
+
+    /** Si la posición es tan vieja que no puede cerrar ninguna alerta. */
+    static boolean atrasada(PosicionEvaluada posicion, Instant ahora) {
+        return posicion.ts().toInstant().isBefore(ahora.minus(ATRASO_TOLERADO));
     }
 
     private static ZonedDateTime momentoDe(PosicionEvaluada posicion) {

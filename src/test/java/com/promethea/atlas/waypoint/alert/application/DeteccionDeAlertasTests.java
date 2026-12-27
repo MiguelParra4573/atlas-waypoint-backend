@@ -39,6 +39,7 @@ class DeteccionDeAlertasTests {
                     vehicleId, OffsetDateTime.parse("2026-12-15T10:00:00Z"), -12.05, -77.04, 100d);
 
     private final AlertRule regla = mock(AlertRule.class);
+    private final DeteccionPorRegla porRegla = mock(DeteccionPorRegla.class);
     private final AlertStore alertas = mock(AlertStore.class);
     private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
     private final AlertService servicio =
@@ -54,10 +55,12 @@ class DeteccionDeAlertasTests {
         when(notificador.cambio(any())).thenReturn(Mono.empty());
         when(regla.tipo()).thenReturn(AlertType.SPEEDING);
         when(regla.cesa(any())).thenReturn(Mono.just(false));
+        when(porRegla.evaluar(any())).thenReturn(Mono.empty());
     }
 
     private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
-        return new DeteccionDeAlertas(List.of(regla), alertas, servicio, reglasCon(severidades));
+        return new DeteccionDeAlertas(
+                List.of(regla), alertas, servicio, reglasCon(severidades), porRegla);
     }
 
     private static ReglasDeAlerta reglasCon(Map<AlertType, AlertSeverity> severidades) {
@@ -117,7 +120,7 @@ class DeteccionDeAlertasTests {
                                         List.of("MOTORCYCLE"))));
 
         StepVerifier.create(
-                        new DeteccionDeAlertas(List.of(regla), alertas, servicio, propias)
+                        new DeteccionDeAlertas(List.of(regla), alertas, servicio, propias, porRegla)
                                 .evaluar(posicion))
                 .verifyComplete();
 
@@ -175,7 +178,8 @@ class DeteccionDeAlertasTests {
                         reglasCon(
                                 Map.of(
                                         AlertType.SPEEDING, AlertSeverity.HIGH,
-                                        AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM)));
+                                        AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM)),
+                        porRegla);
 
         StepVerifier.create(deteccion.evaluar(posicion)).verifyComplete();
 
@@ -199,7 +203,8 @@ class DeteccionDeAlertasTests {
                         alertas,
                         servicio,
                         ReglasDePrueba.con(
-                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)));
+                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)),
+                        porRegla);
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
 
@@ -220,7 +225,8 @@ class DeteccionDeAlertasTests {
                         alertas,
                         servicio,
                         ReglasDePrueba.con(
-                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)));
+                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)),
+                        porRegla);
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
 

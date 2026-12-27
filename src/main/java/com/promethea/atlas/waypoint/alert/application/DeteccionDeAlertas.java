@@ -23,16 +23,19 @@ public class DeteccionDeAlertas {
     private final AlertStore alertas;
     private final AlertService servicio;
     private final ReglasDeAlerta reglasDeAlerta;
+    private final DeteccionPorRegla porRegla;
 
     public DeteccionDeAlertas(
             List<AlertRule> reglas,
             AlertStore alertas,
             AlertService servicio,
-            ReglasDeAlerta reglasDeAlerta) {
+            ReglasDeAlerta reglasDeAlerta,
+            DeteccionPorRegla porRegla) {
         this.reglas = reglas;
         this.alertas = alertas;
         this.servicio = servicio;
         this.reglasDeAlerta = reglasDeAlerta;
+        this.porRegla = porRegla;
     }
 
     /**
@@ -42,9 +45,13 @@ public class DeteccionDeAlertas {
      *
      * <p>{@code NO_SIGNAL} no nace aquí sino del barrido periódico ({@link DeteccionDeSinSenal},
      * G-WPT-036); aquí solo cesa, cuando llega cualquier posición.
+     *
+     * <p>Después van las reglas propias de zona y fuera de horario ({@link DeteccionPorRegla}).
      */
     public Mono<Void> evaluar(PosicionEvaluada posicion) {
-        return Flux.fromIterable(reglas).concatMap(regla -> aplicar(regla, posicion)).then();
+        return Flux.fromIterable(reglas)
+                .concatMap(regla -> aplicar(regla, posicion))
+                .then(Mono.defer(() -> porRegla.evaluar(posicion)));
     }
 
     private Mono<Void> aplicar(AlertRule regla, PosicionEvaluada posicion) {
