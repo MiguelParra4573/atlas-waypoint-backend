@@ -62,7 +62,13 @@ class RoleControllerTests {
                 .jsonPath("$.total")
                 .isEqualTo(3)
                 .jsonPath("$.items[0].code")
-                .isEqualTo("ADMIN");
+                .isEqualTo("ADMIN")
+                .jsonPath("$.items[0].name")
+                .isEqualTo("Administrador")
+                .jsonPath("$.items[1].name")
+                .isEqualTo("Despachador")
+                .jsonPath("$.items[2].name")
+                .isEqualTo("Supervisor");
     }
 
     @Test
@@ -75,6 +81,8 @@ class RoleControllerTests {
                 .expectBody()
                 .jsonPath("$.code")
                 .isEqualTo("AUDITOR")
+                .jsonPath("$.name")
+                .isEqualTo("Auditor")
                 .jsonPath("$.permissions[0]")
                 .isEqualTo("VER_OPERACION");
 
@@ -120,12 +128,56 @@ class RoleControllerTests {
     }
 
     @Test
+    void nombreVacioSinLetrasODe61CaracteresDevuelve422EnName() {
+        for (String malo : new String[] {"", "   ", "123", "a".repeat(61)}) {
+            altaConNombre("AUDITOR", malo, List.of("VER_OPERACION"))
+                    .expectStatus()
+                    .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                    .expectBody()
+                    .jsonPath("$.errors.length()")
+                    .isEqualTo(1)
+                    .jsonPath("$.errors[0].field")
+                    .isEqualTo("name");
+        }
+        assertThat(roles.contar().block()).isEqualTo(3);
+    }
+
+    @Test
+    void faltaElNombreAlEditarDevuelve422EnName() {
+        alta("AUDITOR", List.of("VER_OPERACION")).expectStatus().isCreated();
+
+        client.put()
+                .uri("/roles/{code}", "AUDITOR")
+                .bodyValue(Map.of("description", "Nueva", "permissions", List.of("VER_OPERACION")))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.errors[0].field")
+                .isEqualTo("name");
+
+        assertThat(enBase("AUDITOR").name()).isEqualTo("Auditor");
+    }
+
+    @Test
+    void elNombreSeRecortaYAdmiteSesentaCaracteres() {
+        altaConNombre("AUDITOR", "  " + "a".repeat(60) + "  ", List.of("VER_OPERACION"))
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.name")
+                .isEqualTo("a".repeat(60));
+    }
+
+    @Test
     void datosVaciosDevuelven422() {
         client.post()
                 .uri("/roles")
                 .bodyValue(
                         Map.of(
                                 "code",
+                                "",
+                                "name",
                                 "",
                                 "description",
                                 "",
@@ -138,7 +190,7 @@ class RoleControllerTests {
                 .jsonPath("$.errors[*].field")
                 .value(
                         new ParameterizedTypeReference<List<String>>() {},
-                        campos -> assertThat(campos).contains("code", "description"));
+                        campos -> assertThat(campos).contains("code", "name", "description"));
     }
 
     /** Demuestra la transacción de {@code editar}: sin ella, ADMIN quedaría con un solo permiso. */
@@ -161,8 +213,12 @@ class RoleControllerTests {
                 .expectStatus()
                 .isOk()
                 .expectBody()
+                .jsonPath("$.name")
+                .isEqualTo("Revisor")
                 .jsonPath("$.description")
                 .isEqualTo("Nueva");
+
+        assertThat(enBase("AUDITOR").name()).isEqualTo("Revisor");
 
         assertThat(enBase("AUDITOR").permissions())
                 .containsExactlyInAnyOrder(
@@ -193,16 +249,31 @@ class RoleControllerTests {
     }
 
     private WebTestClient.ResponseSpec alta(String code, List<String> permisos) {
+        return altaConNombre(code, "Auditor", permisos);
+    }
+
+    private WebTestClient.ResponseSpec altaConNombre(
+            String code, String nombre, List<String> permisos) {
         return client.post()
                 .uri("/roles")
-                .bodyValue(Map.of("code", code, "description", "Audita", "permissions", permisos))
+                .bodyValue(
+                        Map.of(
+                                "code",
+                                code,
+                                "name",
+                                nombre,
+                                "description",
+                                "Audita",
+                                "permissions",
+                                permisos))
                 .exchange();
     }
 
     private WebTestClient.ResponseSpec edicion(String code, List<String> permisos) {
         return client.put()
                 .uri("/roles/{code}", code)
-                .bodyValue(Map.of("description", "Nueva", "permissions", permisos))
+                .bodyValue(
+                        Map.of("name", "Revisor", "description", "Nueva", "permissions", permisos))
                 .exchange();
     }
 

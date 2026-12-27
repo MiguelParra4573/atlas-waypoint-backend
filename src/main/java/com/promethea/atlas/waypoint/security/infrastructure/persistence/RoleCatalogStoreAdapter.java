@@ -35,6 +35,7 @@ public class RoleCatalogStoreAdapter implements RoleCatalogStore {
     private static Role aRol(Readable fila) {
         return new Role(
                 texto(fila, "code"),
+                texto(fila, "name"),
                 texto(fila, "description"),
                 Set.of(Objects.requireNonNull(fila.get("permisos", String[].class))).stream()
                         .map(Permission::desde)
@@ -62,18 +63,18 @@ public class RoleCatalogStoreAdapter implements RoleCatalogStore {
     @Override
     public Mono<Role> buscarPorCodigo(String code) {
         String sql =
-                "SELECT r.code, r.description, array_agg(rp.permission_code) AS permisos FROM role"
-                        + " r JOIN role_permission rp on rp.role_code = r.code WHERE r.code = :code"
-                        + " GROUP BY r.code";
+                "SELECT r.code, r.name, r.description, array_agg(rp.permission_code) AS permisos"
+                    + " FROM role r JOIN role_permission rp on rp.role_code = r.code WHERE r.code ="
+                    + " :code GROUP BY r.code";
         return client.sql(sql).bind("code", code).map(RoleCatalogStoreAdapter::aRol).one();
     }
 
     @Override
     public Flux<Role> listar(PageParams pagina) {
         String sql =
-                "SELECT r.code, r.description, array_agg(rp.permission_code) AS permisos FROM role"
-                    + " r JOIN role_permission rp on rp.role_code = r.code GROUP BY r.code ORDER BY"
-                    + " r.code LIMIT :size OFFSET :offset";
+                "SELECT r.code, r.name, r.description, array_agg(rp.permission_code) AS permisos"
+                        + " FROM role r JOIN role_permission rp on rp.role_code = r.code GROUP BY"
+                        + " r.code ORDER BY r.code LIMIT :size OFFSET :offset";
         return client.sql(sql)
                 .bind("size", pagina.size())
                 .bind("offset", pagina.desplazamiento())
@@ -98,6 +99,7 @@ public class RoleCatalogStoreAdapter implements RoleCatalogStore {
                             var consulta =
                                     client.sql(sql)
                                             .bind("code", rol.code())
+                                            .bind("name", rol.name())
                                             .bind("description", rol.description());
                             if (autor.isPresent()) {
                                 consulta = consulta.bind("autor", autor.get());
@@ -129,8 +131,8 @@ public class RoleCatalogStoreAdapter implements RoleCatalogStore {
     @Override
     public Mono<Role> insertar(Role rol) {
         String sql =
-                "INSERT INTO role (code, description, created_by) VALUES (:code, :description,"
-                        + " :autor)";
+                "INSERT INTO role (code, name, description, created_by) VALUES (:code, :name,"
+                        + " :description, :autor)";
         return conAutor(sql, rol)
                 .then(Mono.defer(() -> insertarPermisos(rol)))
                 .onErrorMap(
@@ -141,8 +143,8 @@ public class RoleCatalogStoreAdapter implements RoleCatalogStore {
     @Override
     public Mono<Role> actualizar(Role rol) {
         String sql =
-                "UPDATE role SET description = :description, updated_at = now(), updated_by ="
-                        + " :autor WHERE code = :code";
+                "UPDATE role SET name = :name, description = :description, updated_at = now(),"
+                        + " updated_by = :autor WHERE code = :code";
         return conAutor(sql, rol)
                 .then(borrarPermisos(rol.code()))
                 .then(Mono.defer(() -> insertarPermisos(rol)));

@@ -54,7 +54,11 @@ public class RoleController {
     @ApiResponse(responseCode = "409", description = "El código del rol ya existe.")
     @ApiResponse(responseCode = "422", description = "Datos de entrada inválidos.")
     public Mono<ResponseEntity<RoleResponse>> crear(@Valid @RequestBody RoleRequest request) {
-        return service.crear(request.code(), request.description(), request.permissions())
+        return service.crear(
+                        request.code(),
+                        request.name(),
+                        request.description(),
+                        request.permissions())
                 .map(
                         rol ->
                                 ResponseEntity.created(URI.create("/roles/" + rol.code()))
@@ -74,7 +78,7 @@ public class RoleController {
     public ResponseEntity<Mono<RoleResponse>> editar(
             @PathVariable String code, @Valid @RequestBody RoleUpdateRequest request) {
         return ResponseEntity.ok(
-                service.editar(code, request.description(), request.permissions())
+                service.editar(code, request.name(), request.description(), request.permissions())
                         .map(RoleResponse::desde));
     }
 
