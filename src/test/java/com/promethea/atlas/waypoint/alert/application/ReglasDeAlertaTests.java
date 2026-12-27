@@ -130,7 +130,10 @@ class ReglasDeAlertaTests {
     @Test
     void losTiposQueFaltanEnLaBaseTomanElSembrado() {
         StepVerifier.create(reglas.todas().map(ReglaDeAlerta::type).collectList())
-                .expectNext(java.util.List.of(AlertType.values()))
+                .expectNext(
+                        java.util.Arrays.stream(AlertType.values())
+                                .filter(tipo -> !tipo.soloDeReglaPropia())
+                                .toList())
                 .verifyComplete();
     }
 

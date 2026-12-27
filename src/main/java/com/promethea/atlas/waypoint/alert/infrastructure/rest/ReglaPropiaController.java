@@ -34,7 +34,10 @@ public class ReglaPropiaController {
     @PostMapping
     @Operation(
             summary = "Crear una regla propia",
-            description = "Reemplaza a la de fábrica para los tipos de vehículo indicados.")
+            description =
+                    "SPEEDING, LONG_STOP y NO_SIGNAL reemplazan a la de fábrica para los tipos de"
+                            + " vehículo indicados. ZONE_ENTRY (con geofenceId y horario opcional)"
+                            + " y OFF_HOURS (con horario) se suman: puede haber varias.")
     @ApiResponse(responseCode = "201", description = "Regla creada.")
     @ApiResponse(responseCode = "409", description = "Ya hay una para esa condición y tipo.")
     @ApiResponse(responseCode = "422", description = "Datos inválidos.")

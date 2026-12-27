@@ -28,10 +28,20 @@ public class PuntoEnGeocerca {
 
     /** True solo si la geocerca está activa y su polígono contiene el punto. */
     public Mono<Boolean> contiene(UUID geofenceId, double lat, double lon) {
+        return perimetro(geofenceId)
+                .map(perimetro -> perimetro.contiene(lat, lon))
+                .defaultIfEmpty(false);
+    }
+
+    /** El perímetro de la geocerca; vacío si no existe o está desactivada. */
+    public Mono<Perimetro> perimetro(UUID geofenceId) {
         return geocercas
                 .buscarPorId(geofenceId)
                 .filter(Geofence::active)
-                .map(geocerca -> formato.leer(geocerca.polygon()).contiene(new Vertex(lat, lon)))
-                .defaultIfEmpty(false);
+                .map(
+                        geocerca -> {
+                            var poligono = formato.leer(geocerca.polygon());
+                            return (lat, lon) -> poligono.contiene(new Vertex(lat, lon));
+                        });
     }
 }

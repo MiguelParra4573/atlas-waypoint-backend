@@ -4,24 +4,19 @@ import com.promethea.atlas.waypoint.alert.application.BarridoPicoYPlacaPropertie
 import com.promethea.atlas.waypoint.alert.application.CierreDePicoYPlaca;
 import jakarta.annotation.PreDestroy;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import reactor.core.Disposable;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 import reactor.core.scheduler.Schedulers;
 
 /**
  * El disparador periódico del cierre de {@code PICO_Y_PLACA} (P22): arranca con la app y repite el
  * barrido cada {@code waypoint.alertas.pico-y-placa.barrido}. Se apaga con {@code
- * waypoint.alertas.pico-y-placa.activo=false}. Un barrido que falla se registra y el siguiente
- * sigue; si uno tarda más que el periodo, los disparos que se acumulan se descartan.
+ * waypoint.alertas.pico-y-placa.activo=false}. Cómo se repite, en {@link RepeticionPeriodica}.
  */
 @Component
 @ConditionalOnProperty(
@@ -29,8 +24,6 @@ import reactor.core.scheduler.Schedulers;
         havingValue = "true",
         matchIfMissing = true)
 public class BarridoDePicoYPlaca {
-
-    private static final Logger LOG = LoggerFactory.getLogger(BarridoDePicoYPlaca.class);
 
     private final CierreDePicoYPlaca cierre;
     private final BarridoPicoYPlacaProperties propiedades;
@@ -57,21 +50,8 @@ public class BarridoDePicoYPlaca {
             return;
         }
         suscripcion =
-                Flux.interval(propiedades.barrido(), planificador)
-                        .onBackpressureDrop()
-                        .concatMap(
-                                tic ->
-                                        cierre.barrer()
-                                                .onErrorResume(
-                                                        error -> {
-                                                            LOG.warn(
-                                                                    "Barrido de PICO_Y_PLACA"
-                                                                            + " fallido",
-                                                                    error);
-                                                            return Mono.empty();
-                                                        }),
-                                1)
-                        .subscribe();
+                RepeticionPeriodica.iniciar(
+                        propiedades.barrido(), planificador, "PICO_Y_PLACA", cierre::barrer);
     }
 
     @PreDestroy

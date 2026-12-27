@@ -22,6 +22,8 @@ public class ReglaDeAlertaDuplicadaException extends ConflictException {
             case NO_SIGNAL -> "falta de señal";
             case DELIVERY_DELAYED -> "entrega retrasada";
             case PICO_Y_PLACA -> "pico y placa";
+            case ZONE_ENTRY -> "entrada a una zona";
+            case OFF_HOURS -> "movimiento fuera de horario";
         };
     }
 }

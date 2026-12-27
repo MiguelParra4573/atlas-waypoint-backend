@@ -29,6 +29,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DuplicateKeyException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import reactor.test.publisher.PublisherProbe;
 
 class DeteccionDeAlertasTests {
 
@@ -39,6 +40,7 @@ class DeteccionDeAlertasTests {
                     vehicleId, OffsetDateTime.parse("2026-12-15T10:00:00Z"), -12.05, -77.04, 100d);
 
     private final AlertRule regla = mock(AlertRule.class);
+    private final DeteccionPorRegla porRegla = mock(DeteccionPorRegla.class);
     private final AlertStore alertas = mock(AlertStore.class);
     private final AlertChangeNotifier notificador = mock(AlertChangeNotifier.class);
     private final AlertService servicio =
@@ -54,10 +56,12 @@ class DeteccionDeAlertasTests {
         when(notificador.cambio(any())).thenReturn(Mono.empty());
         when(regla.tipo()).thenReturn(AlertType.SPEEDING);
         when(regla.cesa(any())).thenReturn(Mono.just(false));
+        when(porRegla.evaluar(any())).thenReturn(Mono.empty());
     }
 
     private DeteccionDeAlertas deteccion(Map<AlertType, AlertSeverity> severidades) {
-        return new DeteccionDeAlertas(List.of(regla), alertas, servicio, reglasCon(severidades));
+        return new DeteccionDeAlertas(
+                List.of(regla), alertas, servicio, reglasCon(severidades), porRegla);
     }
 
     private static ReglasDeAlerta reglasCon(Map<AlertType, AlertSeverity> severidades) {
@@ -91,6 +95,41 @@ class DeteccionDeAlertasTests {
         assertThat(captor.getValue().status()).isEqualTo(AlertStatus.ACTIVE);
         assertThat(captor.getValue().severity()).isEqualTo(AlertSeverity.HIGH);
         verify(notificador).cambio(captor.getValue());
+    }
+
+    @Test
+    void laAlertaDeUnaReglaPropiaDeVelocidadGuardaSuNombreSinRegla() {
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+        var propias = mock(ReglasDeAlerta.class);
+        when(propias.vigente(AlertType.SPEEDING, vehicleId))
+                .thenReturn(
+                        Mono.just(
+                                new ReglaDeAlerta(
+                                        AlertType.SPEEDING,
+                                        true,
+                                        AlertSeverity.HIGH,
+                                        3,
+                                        null,
+                                        60,
+                                        null,
+                                        null,
+                                        null,
+                                        UUID.randomUUID(),
+                                        "Motos",
+                                        List.of("MOTORCYCLE"))));
+
+        StepVerifier.create(
+                        new DeteccionDeAlertas(List.of(regla), alertas, servicio, propias, porRegla)
+                                .evaluar(posicion))
+                .verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().ruleName()).isEqualTo("Motos");
+        // Sin ruleId: sigue habiendo una abierta por vehículo y tipo.
+        assertThat(captor.getValue().ruleId()).isNull();
     }
 
     @Test
@@ -140,7 +179,8 @@ class DeteccionDeAlertasTests {
                         reglasCon(
                                 Map.of(
                                         AlertType.SPEEDING, AlertSeverity.HIGH,
-                                        AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM)));
+                                        AlertType.DELIVERY_DELAYED, AlertSeverity.MEDIUM)),
+                        porRegla);
 
         StepVerifier.create(deteccion.evaluar(posicion)).verifyComplete();
 
@@ -164,7 +204,8 @@ class DeteccionDeAlertasTests {
                         alertas,
                         servicio,
                         ReglasDePrueba.con(
-                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)));
+                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)),
+                        porRegla);
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
 
@@ -185,7 +226,8 @@ class DeteccionDeAlertasTests {
                         alertas,
                         servicio,
                         ReglasDePrueba.con(
-                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)));
+                                ReglasDePrueba.de(AlertType.SPEEDING, AlertSeverity.HIGH, false)),
+                        porRegla);
 
         StepVerifier.create(desactivada.evaluar(posicion)).verifyComplete();
 
@@ -210,6 +252,30 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(conSeveridades().evaluar(posicion))
                 .expectError(IllegalStateException.class)
                 .verify();
+    }
+
+    @Test
+    void unFalloDeUnaReglaDeFabricaNoImpideLasPropiasYSigueSaliendo() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.error(new IllegalStateException("redis")));
+        var propias = PublisherProbe.<Void>empty();
+        when(porRegla.evaluar(posicion)).thenReturn(propias.mono());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion))
+                .expectErrorMessage("redis")
+                .verify();
+
+        propias.assertWasSubscribed();
+    }
+
+    @Test
+    void sinFallosLasPropiasSeEvaluanUnaSolaVez() {
+        when(regla.evaluar(posicion)).thenReturn(Mono.empty());
+        var propias = PublisherProbe.<Void>empty();
+        when(porRegla.evaluar(posicion)).thenReturn(propias.mono());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        verify(porRegla).evaluar(posicion);
     }
 
     @Test

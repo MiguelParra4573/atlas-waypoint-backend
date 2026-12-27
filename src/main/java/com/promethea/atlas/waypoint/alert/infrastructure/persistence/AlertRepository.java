@@ -14,13 +14,30 @@ import reactor.core.publisher.Mono;
 @Repository
 public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
 
-    /** La alerta abierta de ese vehículo y tipo, si existe. Es la base de la deduplicación. */
+    /**
+     * La alerta abierta sin regla de ese vehículo y tipo, si existe. Es la base de la
+     * deduplicación; las de una regla propia no entran aquí.
+     */
     @Query(
             """
             SELECT * FROM alert
-            WHERE vehicle_id = :vehicleId AND type = :type AND status <> 'RESOLVED'
+            WHERE vehicle_id = :vehicleId AND type = :type AND rule_id IS NULL
+                AND status <> 'RESOLVED'
             """)
     Mono<Alert> findAbierta(UUID vehicleId, AlertType type);
+
+    /** Las no resueltas de reglas propias de zona u horario de un vehículo. */
+    @Query(
+            """
+            SELECT * FROM alert
+            WHERE vehicle_id = :vehicleId AND rule_id IS NOT NULL AND status <> 'RESOLVED'
+            """)
+    Flux<Alert> findAbiertasDeRegla(UUID vehicleId);
+
+    /** Solo toca {@code last_seen_at}: un save completo podría reabrir una recién resuelta. */
+    @Modifying
+    @Query("UPDATE alert SET last_seen_at = :momento WHERE id = :id AND status <> 'RESOLVED'")
+    Mono<Integer> refrescar(UUID id, OffsetDateTime momento);
 
     @Query(
             "SELECT * FROM alert WHERE status <> 'RESOLVED' ORDER BY triggered_at DESC LIMIT :size"

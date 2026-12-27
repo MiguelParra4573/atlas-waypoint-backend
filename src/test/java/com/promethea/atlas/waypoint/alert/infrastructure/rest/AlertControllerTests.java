@@ -82,6 +82,42 @@ class AlertControllerTests {
     }
 
     @Test
+    void elPanelLlevaLaReglaDeCadaAlertaYNuloEnLasDeFabrica() {
+        UUID regla = UUID.randomUUID();
+        alertas.save(
+                        Alert.deRegla(
+                                vehiculo.id(),
+                                AlertType.ZONE_ENTRY,
+                                AlertSeverity.LOW,
+                                regla,
+                                "Puerto"))
+                .block();
+
+        client.get()
+                .uri("/alerts")
+                .headers(c -> c.setBearerAuth(tokens.con(EnumSet.of(VER_OPERACION))))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.items[?(@.type == 'ZONE_ENTRY')].ruleId")
+                .isEqualTo(regla.toString())
+                .jsonPath("$.items[?(@.type == 'ZONE_ENTRY')].ruleName")
+                .isEqualTo("Puerto")
+                .jsonPath("$.items[?(@.type == 'SPEEDING' && @.ruleId == null)].length()")
+                .isNotEmpty();
+        client.get()
+                .uri("/vehicles/{id}/alerts", vehiculo.id())
+                .headers(c -> c.setBearerAuth(tokens.con(EnumSet.of(VER_OPERACION))))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[?(@.type == 'ZONE_ENTRY')].ruleName")
+                .isEqualTo("Puerto");
+    }
+
+    @Test
     void supervisorRecibe403() {
         client.post()
                 .uri("/alerts/{id}/acknowledge", alerta.id())

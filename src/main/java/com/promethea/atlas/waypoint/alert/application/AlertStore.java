@@ -14,12 +14,21 @@ import reactor.core.publisher.Mono;
  */
 public interface AlertStore {
 
-    /** La alerta no {@code RESOLVED} de ese vehículo y tipo, o vacío. */
+    /** La alerta sin regla no {@code RESOLVED} de ese vehículo y tipo, o vacío. */
     Mono<Alert> buscarAbierta(UUID vehicleId, AlertType type);
 
+    /** Las no {@code RESOLVED} de una regla propia de ese vehículo. */
+    Flux<Alert> abiertasDeRegla(UUID vehicleId);
+
     /**
-     * La alerta guardada, con id y fechas. Si es nueva y ya hay una abierta del mismo vehículo y
-     * tipo, falla con {@code DuplicateKeyException} (índice único parcial).
+     * Anota en {@code lastSeenAt} que el episodio sigue; no toca una alerta ya resuelta, para no
+     * reabrirla si el barrido la cerró entretanto.
+     */
+    Mono<Void> refrescar(UUID id, OffsetDateTime momento);
+
+    /**
+     * La alerta guardada, con id y fechas. Si es nueva y ya hay una abierta del mismo vehículo,
+     * tipo y regla, falla con {@code DuplicateKeyException} (índice único parcial).
      */
     Mono<Alert> guardar(Alert alerta);
 

@@ -11,12 +11,17 @@ import org.springframework.data.relational.core.mapping.Table;
 /**
  * Alerta operativa.
  *
- * <p>No puede haber dos abiertas del mismo tipo para el mismo vehículo: lo impide el índice único
- * parcial {@code uk_alert_abierta_por_vehiculo_tipo}, así que la deduplicación es del esquema y no
- * depende de que el motor de reglas se acuerde de comprobarla.
+ * <p>No puede haber dos abiertas del mismo vehículo, tipo y regla: lo impide el índice único
+ * parcial {@code uk_alert_abierta_por_vehiculo_tipo_regla}, así que la deduplicación es del esquema
+ * y no depende de que el motor de reglas se acuerde de comprobarla. Solo {@code ZONE_ENTRY} y
+ * {@code OFF_HOURS} llevan regla; en los demás tipos es nula y queda una abierta por vehículo y
+ * tipo.
  *
  * @param lastSeenAt se actualiza en cada repetición del episodio
  * @param acknowledgedBy id de {@code app_user}; sin clave foránea hasta la Fase 2
+ * @param ruleId la regla propia de una alerta {@code ZONE_ENTRY} u {@code OFF_HOURS}; sin clave
+ *     foránea, para que borrar la regla no toque el historial
+ * @param ruleName el nombre que tenía la regla propia que la causó; nulo si fue una de fábrica
  */
 @Table("alert")
 public record Alert(
@@ -30,7 +35,9 @@ public record Alert(
         @LastModifiedDate @Nullable OffsetDateTime lastSeenAt,
         @Nullable UUID acknowledgedBy,
         @Nullable OffsetDateTime acknowledgedAt,
-        @Nullable OffsetDateTime resolvedAt) {
+        @Nullable OffsetDateTime resolvedAt,
+        @Nullable UUID ruleId,
+        @Nullable String ruleName) {
 
     public static Alert nueva(UUID vehicleId, AlertType type, AlertSeverity severity) {
         return new Alert(
@@ -40,6 +47,8 @@ public record Alert(
                 type,
                 severity,
                 AlertStatus.ACTIVE,
+                null,
+                null,
                 null,
                 null,
                 null,
@@ -59,7 +68,46 @@ public record Alert(
                 null,
                 null,
                 null,
+                null,
+                null,
                 null);
+    }
+
+    /** La de una regla propia de {@code ZONE_ENTRY} u {@code OFF_HOURS}. */
+    public static Alert deRegla(
+            UUID vehicleId, AlertType type, AlertSeverity severity, UUID ruleId, String ruleName) {
+        return new Alert(
+                null,
+                vehicleId,
+                null,
+                type,
+                severity,
+                AlertStatus.ACTIVE,
+                null,
+                null,
+                null,
+                null,
+                null,
+                ruleId,
+                ruleName);
+    }
+
+    /** La misma, con el nombre de la regla propia que la causó; no cambia la deduplicación. */
+    public Alert conNombreDeRegla(@Nullable String nombre) {
+        return new Alert(
+                id,
+                vehicleId,
+                deliveryId,
+                type,
+                severity,
+                status,
+                triggeredAt,
+                lastSeenAt,
+                acknowledgedBy,
+                acknowledgedAt,
+                resolvedAt,
+                ruleId,
+                nombre);
     }
 
     /** Reconocimiento humano: no resuelve la alerta, solo deja constancia de quién la vio. */
@@ -75,7 +123,9 @@ public record Alert(
                 lastSeenAt,
                 usuario,
                 momento,
-                resolvedAt);
+                resolvedAt,
+                ruleId,
+                ruleName);
     }
 
     /** Cierre automático al cesar la condición; libera la deduplicación. */
@@ -91,6 +141,8 @@ public record Alert(
                 lastSeenAt,
                 acknowledgedBy,
                 acknowledgedAt,
-                momento);
+                momento,
+                ruleId,
+                ruleName);
     }
 }
