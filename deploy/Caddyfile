@@ -21,8 +21,3 @@ api.{$DOMINIO} {
 		flush_interval -1
 	}
 }
-
-# Web de administracion de Traccar (login propio de Traccar). Solo para dar de alta equipos.
-traccar.{$DOMINIO} {
-	reverse_proxy traccar:8082
-}

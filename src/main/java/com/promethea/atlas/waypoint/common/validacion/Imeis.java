@@ -12,6 +12,12 @@ public final class Imeis {
         return imei.replaceAll("[\\s-]", "");
     }
 
+    /** Para el log: solo se ven los cuatro últimos caracteres. */
+    public static String enmascarar(String imei) {
+        int visibles = Math.min(4, imei.length());
+        return "***********" + imei.substring(imei.length() - visibles).replaceAll("[^0-9]", "?");
+    }
+
     public static boolean esValido(@Nullable String imei) {
         if (imei == null) {
             return false;

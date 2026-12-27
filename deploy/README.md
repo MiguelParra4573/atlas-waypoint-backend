@@ -12,7 +12,7 @@ Un solo VPS con Docker. Caddy publica 80/443 y saca los certificados HTTPS solo;
 ## Pasos
 
 1. **VPS**: Linux con 4 GB de RAM como minimo (Kafka 512 MB, Postgres, Redis y dos JVM). Instala Docker y el plugin compose. Abre 80/tcp, 443/tcp y 443/udp en el firewall (y los puertos de GPS, ver "GPS de hardware").
-2. **DNS**: tres registros A (o AAAA) hacia la IP del VPS: `DOMINIO`, `api.DOMINIO` y `traccar.DOMINIO`. Sin ellos Caddy no obtiene certificados.
+2. **DNS**: dos registros A (o AAAA) hacia la IP del VPS: `DOMINIO` y `api.DOMINIO`. Sin ellos Caddy no obtiene certificados.
 3. **Clonar** los dos repos uno al lado del otro:
    ```bash
    git clone https://github.com/MiguelParra4573/atlas-waypoint-backend
@@ -59,16 +59,17 @@ El servicio `traccar` (imagen `traccar/traccar:6.18.1`, base H2 en el volumen `t
 | 5027 | Teltonika |
 | 5023 | GT06 |
 | 5013 | H02 |
-| 5055 | OsmAnd (Traccar Client) |
 
-La web de Traccar (8082) no se publica: Caddy la sirve en `https://traccar.DOMINIO`. **Al crearla, el primer usuario que se registre es administrador**: registrate de inmediato y luego desactiva el registro publico (Configuracion > Servidor > Registro).
+Otra marca: publica su puerto en `compose.prod.yaml`, abrelo en el firewall y anade su codigo a `WAYPOINT_GPS_MARCAS_ABIERTAS` (los codigos y puertos estan en `application.properties`, `waypoint.gps.marcas.*`).
+
+La web de Traccar (8082) no se publica en internet y no hace falta para dar de alta equipos. Para diagnosticar: `ssh -L 8082:127.0.0.1:8082 usuario@servidor` y abre `http://localhost:8082`. **El primer usuario que se registre es administrador**.
 
 **Alta de un equipo**
 
 1. En Atlas, pantalla **Dispositivos GPS**: registra el IMEI y asignalo a un vehiculo.
-2. En `https://traccar.DOMINIO`: **Dispositivos > +**, con el **mismo IMEI** como identificador (Traccar descarta los equipos que no conoce).
+2. En la misma pantalla, **Conectar dispositivo** muestra el servidor, el puerto y la lista de seguridad. Traccar da de alta solo el equipo con su primer mensaje; Atlas descarta los que no tenga registrados.
 3. Configura el equipo (SMS o software del fabricante): APN del operador de la SIM, servidor `DOMINIO` (o la IP del VPS), el puerto de su protocolo y el intervalo de reporte (30 s en movimiento es un buen punto de partida).
-4. Verifica: `docker compose -f compose.prod.yaml logs -f traccar` (conexion del equipo y reenvio sin errores), la metrica `ingesta_http_total` del backend sube (desde la red interna; `/actuator/prometheus` no sale por Caddy) y el vehiculo se mueve en la torre.
+4. Verifica con **Probar conexion** en esa pantalla. Si no llega nada: `docker compose -f compose.prod.yaml logs -f traccar` (conexion del equipo y reenvio sin errores), la metrica `ingesta_http_total` del backend sube (desde la red interna; `/actuator/prometheus` no sale por Caddy) y el vehiculo se mueve en la torre.
 
 ## Celular con Traccar Client
 

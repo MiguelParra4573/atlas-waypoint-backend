@@ -17,17 +17,22 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
-/** El 429 por dispositivo de {@code /ingesta/osmand}, con Redis real y un tope de 2 por minuto. */
+/**
+ * El 429 por dispositivo de {@code /ingesta/osmand} y {@code /ingesta/traccar}, con Redis real y un
+ * tope de 2 por minuto.
+ */
 @Import({TestcontainersConfiguration.class, RedisDePrueba.class})
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "waypoint.rate-limit.activo=true",
-            "waypoint.ingesta.limite-por-dispositivo=2"
+            "waypoint.ingesta.limite-por-dispositivo=2",
+            "waypoint.ingesta.traccar-secreto=secreto-de-las-pruebas"
         })
 @AutoConfigureWebTestClient
 class IngestaHttpLimiteTests {
@@ -68,5 +73,33 @@ class IngestaHttpLimiteTests {
         enviar().expectStatus().isOk();
 
         enviar().expectStatus().isEqualTo(429).expectHeader().exists("Retry-After");
+        client.get()
+                .uri("/gps-devices/{id}/connection", dispositivo.id())
+                .exchange()
+                .expectBody()
+                .jsonPath("$.lastRejection.reason")
+                .isEqualTo("DEMASIADAS_LECTURAS")
+                .jsonPath("$.lastSignal.source")
+                .isEqualTo("CELULAR");
+    }
+
+    @Test
+    void laPasarelaTambienRecibe429ParaQueReintente() {
+        enviar().expectStatus().isOk();
+        enviar().expectStatus().isOk();
+
+        dispositivoClient
+                .post()
+                .uri("/ingesta/traccar")
+                .header("X-Waypoint-Secreto", "secreto-de-las-pruebas")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(
+                        """
+                        {"position":{"latitude":1,"longitude":2},"device":{"uniqueId":"%s"}}
+                        """
+                                .formatted(IMEI))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(429);
     }
 }
