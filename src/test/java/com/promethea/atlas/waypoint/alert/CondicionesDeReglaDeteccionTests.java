@@ -18,6 +18,8 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import com.promethea.atlas.waypoint.alert.infrastructure.persistence.AlertRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -227,6 +229,10 @@ class CondicionesDeReglaDeteccionTests {
                             assertThat(a.ruleId()).isEqualTo(regla);
                             assertThat(a.ruleName()).isEqualTo("Puerto");
                             assertThat(a.severity()).isEqualTo(AlertSeverity.HIGH);
+                            assertThat(a.motivo())
+                                    .isEqualTo(
+                                            MotivoDeAlerta.en(new PuntoGeo(DENTRO, -78.50))
+                                                    .conZona("Puerto"));
                         });
 
         pasan(Duration.ofSeconds(30));

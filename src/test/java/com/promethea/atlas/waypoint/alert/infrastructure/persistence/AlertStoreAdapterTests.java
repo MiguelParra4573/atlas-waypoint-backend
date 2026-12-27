@@ -8,6 +8,8 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
@@ -152,5 +154,37 @@ class AlertStoreAdapterTests {
                         .map(fila -> fila.get("id", UUID.class))
                         .one()
                         .block());
+    }
+
+    private static final MotivoDeAlerta MOTIVO =
+            MotivoDeAlerta.en(new PuntoGeo(-0.18, -78.48)).conMedida(100, 80d).conZona("Centro");
+
+    private Alert conMotivo(AlertType tipo, MotivoDeAlerta motivo) {
+        return Objects.requireNonNull(
+                repositorio
+                        .save(
+                                Alert.nueva(vehiculo.id(), tipo, AlertSeverity.HIGH)
+                                        .conMotivo(motivo))
+                        .block());
+    }
+
+    private Alert leida(Alert alerta) {
+        return Objects.requireNonNull(repositorio.findById(alerta.id()).block());
+    }
+
+    @Test
+    void elMotivoVaYVuelveDeLaBaseConYSinDatos() {
+        Alert completa = conMotivo(AlertType.SPEEDING, MOTIVO);
+        Alert vacia = guardar(AlertType.LONG_STOP);
+
+        assertThat(leida(completa).motivo()).isEqualTo(MOTIVO);
+        assertThat(leida(vacia).motivo()).isEqualTo(MotivoDeAlerta.vacio());
+        StepVerifier.create(adaptador.historialDe(vehiculo.id()).collectList())
+                .assertNext(
+                        lista ->
+                                assertThat(lista)
+                                        .extracting(Alert::motivo)
+                                        .containsExactlyInAnyOrder(MOTIVO, MotivoDeAlerta.vacio()))
+                .verifyComplete();
     }
 }

@@ -29,7 +29,7 @@ class ZonasDeVehiculosTests {
         when(geocercas.vigentesPara(vehicleId)).thenReturn(Flux.empty());
 
         StepVerifier.create(zonas.situacion(vehicleId, -11.995, -76.995))
-                .expectNext(new SituacionEnZonas(false, false, null))
+                .expectNext(new SituacionEnZonas(false, false, null, null))
                 .verifyComplete();
     }
 
@@ -39,7 +39,7 @@ class ZonasDeVehiculosTests {
                 .thenReturn(Flux.just(Geofence.nueva("Centro", CUADRADO, 60)));
 
         StepVerifier.create(zonas.situacion(vehicleId, -11.995, -76.995))
-                .expectNext(new SituacionEnZonas(true, true, 60))
+                .expectNext(new SituacionEnZonas(true, true, 60, "Centro"))
                 .verifyComplete();
     }
 
@@ -49,7 +49,7 @@ class ZonasDeVehiculosTests {
                 .thenReturn(Flux.just(Geofence.nueva("Centro", CUADRADO, 60)));
 
         StepVerifier.create(zonas.situacion(vehicleId, -10.995, -75.995))
-                .expectNext(new SituacionEnZonas(true, false, null))
+                .expectNext(new SituacionEnZonas(true, false, null, "Centro"))
                 .verifyComplete();
     }
 
@@ -60,6 +60,19 @@ class ZonasDeVehiculosTests {
 
         StepVerifier.create(zonas.situacion(vehicleId, -11.995, -76.995))
                 .expectNextMatches(situacion -> situacion.tieneZonas() && situacion.dentro())
+                .verifyComplete();
+    }
+
+    @Test
+    void fueraDeVariasNoSeSabeDeCualSalio() {
+        when(geocercas.vigentesPara(vehicleId))
+                .thenReturn(
+                        Flux.just(
+                                Geofence.nueva("Centro", CUADRADO, 60),
+                                Geofence.nueva("Norte", CUADRADO, null)));
+
+        StepVerifier.create(zonas.situacion(vehicleId, -10.995, -75.995))
+                .expectNext(new SituacionEnZonas(true, false, null, null))
                 .verifyComplete();
     }
 }

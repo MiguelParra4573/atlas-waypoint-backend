@@ -109,7 +109,7 @@ public class DeteccionDeAlertas {
                 entrega != null
                         ? Alert.deEntrega(candidata.vehicleId(), entrega, regla.severity())
                         : Alert.nueva(candidata.vehicleId(), candidata.type(), regla.severity());
-        Alert nueva = sinNombre.conNombreDeRegla(regla.name());
+        Alert nueva = sinNombre.conNombreDeRegla(regla.name()).conMotivo(candidata.motivo());
         return servicio.crear(nueva)
                 .then()
                 .onErrorResume(

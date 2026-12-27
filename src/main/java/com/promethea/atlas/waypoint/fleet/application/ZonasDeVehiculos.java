@@ -23,8 +23,9 @@ public class ZonasDeVehiculos {
     }
 
     /**
-     * Sin geocercas vigentes: {@code (false, false, null)}. Con ellas, dentro si alguna contiene el
-     * punto, con el límite de la primera que lo contiene.
+     * Sin geocercas vigentes: {@code (false, false, null, null)}. Con ellas, dentro si alguna
+     * contiene el punto, con el límite y el nombre de la primera que lo contiene. Fuera de todas,
+     * el nombre solo va si hay una única: con varias no se sabe de cuál salió.
      *
      * <p>Sin decidir R6 de P14: el motor no debe consultar Postgres por mensaje; estas geocercas
      * irán a una caché en Redis que P03 invalida al escribir. Hasta entonces cada llamada consulta
@@ -39,12 +40,16 @@ public class ZonasDeVehiculos {
 
     private SituacionEnZonas situacionEn(List<Geofence> vigentes, Vertex punto) {
         if (vigentes.isEmpty()) {
-            return new SituacionEnZonas(false, false, null);
+            return new SituacionEnZonas(false, false, null, null);
         }
+        String unica = vigentes.size() == 1 ? vigentes.get(0).name() : null;
         return vigentes.stream()
                 .filter(geocerca -> formato.leer(geocerca.polygon()).contiene(punto))
                 .findFirst()
-                .map(geocerca -> new SituacionEnZonas(true, true, geocerca.speedLimitKmh()))
-                .orElseGet(() -> new SituacionEnZonas(true, false, null));
+                .map(
+                        geocerca ->
+                                new SituacionEnZonas(
+                                        true, true, geocerca.speedLimitKmh(), geocerca.name()))
+                .orElseGet(() -> new SituacionEnZonas(true, false, null, unica));
     }
 }

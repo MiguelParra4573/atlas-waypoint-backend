@@ -1,9 +1,11 @@
 package com.promethea.atlas.waypoint.alert.application;
 
 import static com.promethea.atlas.waypoint.alert.domain.AlertType.DELIVERY_DELAYED;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -58,5 +60,20 @@ class DeliveryDelayedRuleTests {
     @Test
     void noCesaPorPosicionLaCierraLaEntrega() {
         StepVerifier.create(regla.cesa(posicion)).expectNext(false).verifyComplete();
+    }
+
+    @Test
+    void elMotivoLlevaLosMinutosDeRetrasoSinLimite() {
+        when(entregas.activaDe(vehicleId))
+                .thenReturn(Mono.just(new EntregaVigilada(deliveryId, TS.minusMinutes(90), false)));
+
+        StepVerifier.create(regla.evaluar(posicion))
+                .assertNext(
+                        c ->
+                                assertThat(c.motivo())
+                                        .isEqualTo(
+                                                MotivoDeAlerta.en(posicion.punto())
+                                                        .conMedida(90, null)))
+                .verifyComplete();
     }
 }

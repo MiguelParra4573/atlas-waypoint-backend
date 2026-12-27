@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.alert.application;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import com.promethea.atlas.waypoint.alert.domain.Feriado;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,15 +67,22 @@ public class PicoYPlacaRule implements AlertRule {
                             return restriccion
                                     .rige(c, posicion.vehicleId(), momentoDe(posicion))
                                     .filter(rige -> rige)
-                                    .flatMap(rige -> zona.contiene(geocerca, posicion.punto()))
-                                    .filter(dentro -> dentro)
-                                    .map(dentro -> Candidata.de(posicion.vehicleId(), tipo()));
+                                    .flatMap(
+                                            rige ->
+                                                    zona.zonaQueContiene(
+                                                            geocerca, posicion.punto()))
+                                    .map(nombre -> candidata(posicion, nombre));
                         })
                 .onErrorResume(
                         error -> {
                             sinDato(error);
                             return Mono.empty();
                         });
+    }
+
+    private Candidata candidata(PosicionEvaluada posicion, String zonaActual) {
+        return Candidata.de(posicion.vehicleId(), tipo())
+                .conMotivo(MotivoDeAlerta.en(posicion.punto()).conZona(zonaActual));
     }
 
     /**
@@ -104,9 +112,10 @@ public class PicoYPlacaRule implements AlertRule {
                                     .flatMap(
                                             rige ->
                                                     rige
-                                                            ? zona.contiene(
+                                                            ? zona.zonaQueContiene(
                                                                             geocerca,
                                                                             posicion.punto())
+                                                                    .hasElement()
                                                                     .map(dentro -> !dentro)
                                                             : Mono.just(true));
                         })

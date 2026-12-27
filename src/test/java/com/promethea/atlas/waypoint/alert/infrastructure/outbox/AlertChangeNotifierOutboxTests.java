@@ -11,6 +11,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.common.outbox.OutboxMensaje;
 import com.promethea.atlas.waypoint.common.outbox.OutboxStore;
 import java.nio.file.Files;
@@ -49,7 +50,8 @@ class AlertChangeNotifierOutboxTests {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    MotivoDeAlerta.vacio());
 
     private OutboxMensaje registrada(Alert alerta) {
         when(outbox.registrar(any())).thenReturn(Mono.empty());
@@ -118,7 +120,8 @@ class AlertChangeNotifierOutboxTests {
                         null,
                         null,
                         deZona.ruleId(),
-                        deZona.ruleName());
+                        deZona.ruleName(),
+                        MotivoDeAlerta.vacio());
 
         JsonNode nodo = json.readTree(registrada(guardada).payload());
 

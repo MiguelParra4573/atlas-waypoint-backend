@@ -11,6 +11,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
 import java.time.Duration;
@@ -43,7 +44,8 @@ class CierreDeReglasPropiasTests {
                     null,
                     null,
                     reglaId,
-                    "Puerto");
+                    "Puerto",
+                    MotivoDeAlerta.vacio());
 
     private final AlertStore alertas = mock(AlertStore.class);
     private final AlertService servicio = mock(AlertService.class);

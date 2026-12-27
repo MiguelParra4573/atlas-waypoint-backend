@@ -11,4 +11,7 @@ import reactor.core.publisher.Mono;
 public interface ZonasDeReglas {
 
     Mono<Boolean> contiene(UUID geofenceId, PuntoGeo punto);
+
+    /** El nombre de la geocerca; vacío si no existe o está desactivada. */
+    Mono<String> nombre(UUID geofenceId);
 }

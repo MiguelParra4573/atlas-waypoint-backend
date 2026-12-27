@@ -74,8 +74,10 @@ class ConsultasParaOtrosModulosTests {
     void distingueDentroDeFuera() {
         var punto = puntoEn(true);
 
-        StepVerifier.create(punto.contiene(id, 5, 5)).expectNext(true).verifyComplete();
-        StepVerifier.create(punto.contiene(id, 20, 5)).expectNext(false).verifyComplete();
+        StepVerifier.create(punto.nombreSiContiene(id, 5, 5))
+                .expectNext("Perímetro")
+                .verifyComplete();
+        StepVerifier.create(punto.nombreSiContiene(id, 20, 5)).verifyComplete();
         StepVerifier.create(punto.activa(id)).expectNext(true).verifyComplete();
     }
 
@@ -83,7 +85,7 @@ class ConsultasParaOtrosModulosTests {
     void laDesactivadaNoCuentaComoZona() {
         var punto = puntoEn(false);
 
-        StepVerifier.create(punto.contiene(id, 5, 5)).expectNext(false).verifyComplete();
+        StepVerifier.create(punto.nombreSiContiene(id, 5, 5)).verifyComplete();
         StepVerifier.create(punto.activa(id)).expectNext(false).verifyComplete();
     }
 
@@ -92,7 +94,7 @@ class ConsultasParaOtrosModulosTests {
         when(geocercas.buscarPorId(id)).thenReturn(Mono.empty());
         var punto = new PuntoEnGeocerca(geocercas, formato);
 
-        StepVerifier.create(punto.contiene(id, 5, 5)).expectNext(false).verifyComplete();
+        StepVerifier.create(punto.nombreSiContiene(id, 5, 5)).verifyComplete();
         StepVerifier.create(punto.activa(id)).expectNext(false).verifyComplete();
     }
 }

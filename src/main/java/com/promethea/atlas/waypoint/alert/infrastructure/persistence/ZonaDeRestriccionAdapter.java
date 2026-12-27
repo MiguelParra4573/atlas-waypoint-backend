@@ -23,7 +23,7 @@ public class ZonaDeRestriccionAdapter implements ZonaDeRestriccion {
     }
 
     @Override
-    public Mono<Boolean> contiene(UUID geofenceId, PuntoGeo punto) {
-        return geocercas.contiene(geofenceId, punto.lat(), punto.lon());
+    public Mono<String> zonaQueContiene(UUID geofenceId, PuntoGeo punto) {
+        return geocercas.nombreSiContiene(geofenceId, punto.lat(), punto.lon());
     }
 }

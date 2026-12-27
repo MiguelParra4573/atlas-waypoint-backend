@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -34,6 +35,11 @@ public class GeofenceExitRule implements AlertRule {
     public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
         return zonas.situacion(posicion.vehicleId(), posicion.punto())
                 .filter(situacion -> situacion.tieneZonas() && !situacion.dentro())
-                .map(situacion -> Candidata.de(posicion.vehicleId(), tipo()));
+                .map(
+                        situacion ->
+                                Candidata.de(posicion.vehicleId(), tipo())
+                                        .conMotivo(
+                                                MotivoDeAlerta.en(posicion.punto())
+                                                        .conZona(situacion.zona())));
     }
 }

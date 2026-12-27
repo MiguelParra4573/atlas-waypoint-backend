@@ -25,6 +25,6 @@ public class ZonasDelVehiculoAdapter implements ZonasDelVehiculo {
     @Override
     public Mono<SituacionEnZona> situacion(UUID vehicleId, PuntoGeo punto) {
         return zonas.situacion(vehicleId, punto.lat(), punto.lon())
-                .map(s -> new SituacionEnZona(s.tieneZonas(), s.dentro(), s.limiteKmh()));
+                .map(s -> new SituacionEnZona(s.tieneZonas(), s.dentro(), s.limiteKmh(), s.zona()));
     }
 }

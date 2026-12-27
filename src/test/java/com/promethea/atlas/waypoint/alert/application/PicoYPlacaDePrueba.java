@@ -103,7 +103,8 @@ final class PicoYPlacaDePrueba {
     }
 
     void estaDentro(boolean dentro) {
-        when(zona.contiene(any(), any())).thenReturn(Mono.just(dentro));
+        when(zona.zonaQueContiene(any(), any()))
+                .thenReturn(dentro ? Mono.just("Centro") : Mono.empty());
     }
 
     void esFeriado(Feriado feriado) {
@@ -115,7 +116,7 @@ final class PicoYPlacaDePrueba {
         when(store.leer()).thenReturn(Mono.error(caida));
         when(feriadoStore.buscarPorFecha(any(LocalDate.class))).thenReturn(Mono.error(caida));
         when(flota.porId(id)).thenReturn(Mono.error(caida));
-        when(zona.contiene(any(), any())).thenReturn(Mono.error(caida));
+        when(zona.zonaQueContiene(any(), any())).thenReturn(Mono.error(caida));
         when(zona.activa(any())).thenReturn(Mono.error(caida));
     }
 

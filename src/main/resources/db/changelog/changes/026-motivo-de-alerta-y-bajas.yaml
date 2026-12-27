@@ -1,0 +1,28 @@
+# Motivo de la alerta (P14, P15). No se edita ningún changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 026-01-motivo-de-alerta
+      author: miguel
+      comment: >-
+        Por qué y dónde se abrió la alerta. Todo es opcional: las alertas anteriores quedan sin
+        motivo. La posición va con las dos coordenadas o con ninguna.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE alert
+                ADD COLUMN measured_value double precision,
+                ADD COLUMN threshold_value double precision,
+                ADD COLUMN zone_name varchar(100),
+                ADD COLUMN lat double precision,
+                ADD COLUMN lon double precision,
+                ADD CONSTRAINT ck_alert_posicion CHECK ((lat IS NULL) = (lon IS NULL));
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE alert
+                DROP CONSTRAINT ck_alert_posicion,
+                DROP COLUMN measured_value,
+                DROP COLUMN threshold_value,
+                DROP COLUMN zone_name,
+                DROP COLUMN lat,
+                DROP COLUMN lon;

@@ -13,6 +13,7 @@ import com.promethea.atlas.waypoint.alert.domain.AlertNotFoundException;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -50,7 +51,8 @@ class AlertServiceTests {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    MotivoDeAlerta.vacio());
 
     {
         when(notificador.cambio(any())).thenReturn(Mono.empty());

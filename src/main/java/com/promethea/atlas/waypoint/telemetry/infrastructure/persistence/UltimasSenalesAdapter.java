@@ -1,6 +1,8 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.alert.application.UltimasSenales;
+import io.r2dbc.spi.Readable;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -28,18 +30,25 @@ public class UltimasSenalesAdapter implements UltimasSenales {
     public Flux<UltimaSenal> deVehiculosOperativos() {
         return db.sql(
                         """
-                        SELECT v.id, u.ts
+                        SELECT v.id, u.ts, u.lat, u.lon
                         FROM vehicle v
                         CROSS JOIN LATERAL (
-                            SELECT max(p.ts) AS ts FROM position p WHERE p.vehicle_id = v.id) u
-                        WHERE v.status = 'ACTIVE' AND u.ts IS NOT NULL
+                            SELECT p.ts, p.lat, p.lon FROM position p
+                            WHERE p.vehicle_id = v.id ORDER BY p.ts DESC LIMIT 1) u
+                        WHERE v.status = 'ACTIVE'
                         """)
                 .map(
                         fila ->
                                 new UltimaSenal(
                                         Objects.requireNonNull(fila.get("id", UUID.class)),
                                         Objects.requireNonNull(
-                                                fila.get("ts", OffsetDateTime.class))))
+                                                fila.get("ts", OffsetDateTime.class)),
+                                        coordenada(fila, "lat"),
+                                        coordenada(fila, "lon")))
                 .all();
+    }
+
+    private static double coordenada(Readable fila, String columna) {
+        return Objects.requireNonNull(fila.get(columna, BigDecimal.class)).doubleValue();
     }
 }

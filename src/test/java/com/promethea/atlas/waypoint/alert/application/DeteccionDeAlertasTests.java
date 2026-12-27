@@ -15,6 +15,7 @@ import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.time.Clock;
 import java.time.Instant;
@@ -79,7 +80,21 @@ class DeteccionDeAlertasTests {
     }
 
     private static Alert abierta(UUID vehicleId) {
-        return Alert.nueva(vehicleId, AlertType.SPEEDING, AlertSeverity.HIGH);
+        return new Alert(
+                UUID.randomUUID(),
+                vehicleId,
+                null,
+                AlertType.SPEEDING,
+                AlertSeverity.HIGH,
+                AlertStatus.ACTIVE,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                MotivoDeAlerta.vacio());
     }
 
     @Test
@@ -325,5 +340,21 @@ class DeteccionDeAlertasTests {
         StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
 
         verify(regla, never()).cesa(any());
+    }
+
+    @Test
+    void laAlertaNuevaLlevaElMotivoDeLaCandidata() {
+        MotivoDeAlerta motivo =
+                MotivoDeAlerta.en(posicion.punto()).conMedida(100, 80d).conZona("Centro");
+        when(regla.evaluar(posicion))
+                .thenReturn(
+                        Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING).conMotivo(motivo)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+
+        StepVerifier.create(conSeveridades().evaluar(posicion)).verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().motivo()).isEqualTo(motivo);
     }
 }

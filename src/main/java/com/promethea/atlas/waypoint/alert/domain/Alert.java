@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.relational.core.mapping.Embedded;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
@@ -22,6 +23,7 @@ import org.springframework.data.relational.core.mapping.Table;
  * @param ruleId la regla propia de una alerta {@code ZONE_ENTRY} u {@code OFF_HOURS}; sin clave
  *     foránea, para que borrar la regla no toque el historial
  * @param ruleName el nombre que tenía la regla propia que la causó; nulo si fue una de fábrica
+ * @param motivo por qué y dónde se abrió; vacío en las alertas anteriores a guardarlo
  */
 @Table("alert")
 public record Alert(
@@ -37,49 +39,34 @@ public record Alert(
         @Nullable OffsetDateTime acknowledgedAt,
         @Nullable OffsetDateTime resolvedAt,
         @Nullable UUID ruleId,
-        @Nullable String ruleName) {
+        @Nullable String ruleName,
+        @Embedded(onEmpty = Embedded.OnEmpty.USE_EMPTY) MotivoDeAlerta motivo) {
 
     public static Alert nueva(UUID vehicleId, AlertType type, AlertSeverity severity) {
-        return new Alert(
-                null,
-                vehicleId,
-                null,
-                type,
-                severity,
-                AlertStatus.ACTIVE,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null);
+        return activa(vehicleId, null, type, severity, null, null);
     }
 
     public static Alert deEntrega(UUID vehicleId, UUID deliveryId, AlertSeverity severity) {
-        return new Alert(
-                null,
-                vehicleId,
-                deliveryId,
-                AlertType.DELIVERY_DELAYED,
-                severity,
-                AlertStatus.ACTIVE,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null);
+        return activa(vehicleId, deliveryId, AlertType.DELIVERY_DELAYED, severity, null, null);
     }
 
     /** La de una regla propia de {@code ZONE_ENTRY} u {@code OFF_HOURS}. */
     public static Alert deRegla(
             UUID vehicleId, AlertType type, AlertSeverity severity, UUID ruleId, String ruleName) {
+        return activa(vehicleId, null, type, severity, ruleId, ruleName);
+    }
+
+    private static Alert activa(
+            UUID vehicleId,
+            @Nullable UUID deliveryId,
+            AlertType type,
+            AlertSeverity severity,
+            @Nullable UUID ruleId,
+            @Nullable String ruleName) {
         return new Alert(
                 null,
                 vehicleId,
-                null,
+                deliveryId,
                 type,
                 severity,
                 AlertStatus.ACTIVE,
@@ -89,7 +76,26 @@ public record Alert(
                 null,
                 null,
                 ruleId,
-                ruleName);
+                ruleName,
+                MotivoDeAlerta.vacio());
+    }
+
+    public Alert conMotivo(MotivoDeAlerta nuevo) {
+        return new Alert(
+                id,
+                vehicleId,
+                deliveryId,
+                type,
+                severity,
+                status,
+                triggeredAt,
+                lastSeenAt,
+                acknowledgedBy,
+                acknowledgedAt,
+                resolvedAt,
+                ruleId,
+                ruleName,
+                nuevo);
     }
 
     /** La misma, con el nombre de la regla propia que la causó; no cambia la deduplicación. */
@@ -107,7 +113,8 @@ public record Alert(
                 acknowledgedAt,
                 resolvedAt,
                 ruleId,
-                nombre);
+                nombre,
+                motivo);
     }
 
     /** Reconocimiento humano: no resuelve la alerta, solo deja constancia de quién la vio. */
@@ -125,7 +132,8 @@ public record Alert(
                 momento,
                 resolvedAt,
                 ruleId,
-                ruleName);
+                ruleName,
+                motivo);
     }
 
     /** Cierre automático al cesar la condición; libera la deduplicación. */
@@ -143,6 +151,7 @@ public record Alert(
                 acknowledgedAt,
                 momento,
                 ruleId,
-                ruleName);
+                ruleName,
+                motivo);
     }
 }

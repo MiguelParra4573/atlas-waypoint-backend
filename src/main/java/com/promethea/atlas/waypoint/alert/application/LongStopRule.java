@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import java.time.Duration;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -61,6 +62,17 @@ public class LongStopRule implements AlertRule {
                         inicio ->
                                 Duration.between(inicio, posicion.ts()).compareTo(paradaMinima)
                                         >= 0)
-                .map(inicio -> Candidata.de(posicion.vehicleId(), tipo()));
+                .map(
+                        inicio ->
+                                Candidata.de(posicion.vehicleId(), tipo())
+                                        .conMotivo(
+                                                MotivoDeAlerta.en(posicion.punto())
+                                                        .conMedida(
+                                                                MotivoDeAlerta.minutos(
+                                                                        Duration.between(
+                                                                                inicio,
+                                                                                posicion.ts())),
+                                                                MotivoDeAlerta.minutos(
+                                                                        paradaMinima))));
     }
 }

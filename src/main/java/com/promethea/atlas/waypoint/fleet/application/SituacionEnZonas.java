@@ -11,5 +11,8 @@ import org.jspecify.annotations.Nullable;
  * @param dentro true si el punto cae en al menos una
  * @param limiteKmh el {@code speed_limit_kmh} de la geocerca donde está; nulo si no tiene o si está
  *     fuera de todas
+ * @param zona el nombre de la geocerca donde está; fuera de todas, el de la única que le aplica, y
+ *     nulo si le aplican varias
  */
-public record SituacionEnZonas(boolean tieneZonas, boolean dentro, @Nullable Integer limiteKmh) {}
+public record SituacionEnZonas(
+        boolean tieneZonas, boolean dentro, @Nullable Integer limiteKmh, @Nullable String zona) {}
