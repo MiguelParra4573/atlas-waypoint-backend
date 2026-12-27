@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param loginPorCorreo intentos de {@code POST /auth/login} por correo y ventana
  * @param streamPorUsuario aperturas de {@code GET /fleet/stream} por usuario y ventana
  * @param cambioDeContrasenaPorUsuario intentos de {@code POST /auth/password} por usuario y ventana
+ * @param lugaresPorUsuario búsquedas de {@code GET /places} por usuario y ventana
  * @param proxiesConfiables IP o CIDR de los proxies de los que se acepta {@code X-Forwarded-For};
  *     vacío, nunca se confía en esa cabecera
  */
@@ -24,4 +25,5 @@ public record RateLimitProperties(
         int loginPorCorreo,
         int streamPorUsuario,
         int cambioDeContrasenaPorUsuario,
+        int lugaresPorUsuario,
         List<String> proxiesConfiables) {}

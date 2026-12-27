@@ -20,7 +20,7 @@ import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-/** El 429 de POST /auth/login y de GET /fleet/stream, con Redis real. */
+/** El 429 de POST /auth/login, GET /fleet/stream y GET /places, con Redis real. */
 @Import({TestcontainersConfiguration.class, RedisDePrueba.class})
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -29,7 +29,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
             "waypoint.rate-limit.login-por-ip=4",
             "waypoint.rate-limit.login-por-correo=2",
             "waypoint.rate-limit.stream-por-usuario=2",
-            "waypoint.rate-limit.cambio-de-contrasena-por-usuario=2"
+            "waypoint.rate-limit.cambio-de-contrasena-por-usuario=2",
+            "waypoint.rate-limit.lugares-por-usuario=2"
         })
 @AutoConfigureWebTestClient
 class LimiteDeTasaHttpTests {
@@ -107,6 +108,31 @@ class LimiteDeTasaHttpTests {
                 .headers(h -> h.setBearerAuth(token))
                 .bodyValue(
                         Map.of("currentPassword", "Secreta2026xx", "newPassword", "OtraClave2026x"))
+                .exchange();
+    }
+
+    @Test
+    void laTerceraBusquedaDeLugaresDelMismoUsuarioDa429() {
+        UUID usuario = UUID.randomUUID();
+        buscarLugares(usuario).expectStatus().isOk();
+        buscarLugares(usuario).expectStatus().isOk();
+
+        buscarLugares(usuario)
+                .expectStatus()
+                .isEqualTo(429)
+                .expectHeader()
+                .exists("Retry-After")
+                .expectBody()
+                .jsonPath("$.code")
+                .isEqualTo("RATE_LIMITED");
+        buscarLugares(UUID.randomUUID()).expectStatus().isOk();
+    }
+
+    private WebTestClient.ResponseSpec buscarLugares(UUID usuario) {
+        String token = tokens.deUsuario(usuario, EnumSet.of(Permission.GESTIONAR_GEOCERCAS));
+        return client.get()
+                .uri("/places?q=carolina")
+                .headers(h -> h.setBearerAuth(token))
                 .exchange();
     }
 

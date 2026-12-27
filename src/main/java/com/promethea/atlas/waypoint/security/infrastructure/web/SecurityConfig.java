@@ -124,6 +124,10 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
                 .pathMatchers("/geofences/**", "/locations/**")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())
+                // Buscar un lugar es para quien crea centros, puntos o geocercas.
+                .pathMatchers(HttpMethod.GET, "/places")
+                .hasAnyAuthority(
+                        Permission.GESTIONAR_GEOCERCAS.name(), Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers(HttpMethod.POST, "/deliveries/{id}/confirm")
                 .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
                 .pathMatchers("/deliveries/**")
