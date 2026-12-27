@@ -9,6 +9,15 @@ import java.util.UUID;
  */
 public class AlertNotActiveException extends ConflictException {
     public AlertNotActiveException(UUID id, AlertStatus estado) {
-        super("La alerta " + id + " no se puede reconocer: está " + estado);
+        super(motivo(estado), id);
+    }
+
+    private static String motivo(AlertStatus estado) {
+        return switch (estado) {
+            case ACKNOWLEDGED -> "Esta alerta ya fue reconocida.";
+            case RESOLVED -> "Esta alerta ya está resuelta y no hace falta reconocerla.";
+            case ACTIVE ->
+                    "No se pudo reconocer la alerta. Actualiza la lista e inténtalo de nuevo.";
+        };
     }
 }

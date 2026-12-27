@@ -6,6 +6,6 @@ import java.util.UUID;
 /** La alerta no existe. Sale como 404. */
 public class AlertNotFoundException extends NotFoundException {
     public AlertNotFoundException(UUID id) {
-        super("No existe una alerta con el id " + id);
+        super("Esta alerta no existe o fue eliminada.", id);
     }
 }

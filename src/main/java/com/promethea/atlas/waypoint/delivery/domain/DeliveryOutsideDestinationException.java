@@ -12,9 +12,8 @@ public class DeliveryOutsideDestinationException extends ConflictException {
 
     public DeliveryOutsideDestinationException(UUID id) {
         super(
-                "El vehículo de la entrega "
-                        + id
-                        + " no está dentro del radio del destino: confirmar fuera del punto"
-                        + " requiere un motivo");
+                "El vehículo todavía no está en el destino. Para confirmar la entrega fuera del"
+                        + " punto, indica el motivo.",
+                id);
     }
 }

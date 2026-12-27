@@ -10,6 +10,6 @@ import java.util.UUID;
 public class VehiculoInexistenteException extends NotFoundException {
 
     public VehiculoInexistenteException(UUID vehicleId) {
-        super("No existe el vehículo " + vehicleId);
+        super("Este vehículo no existe o fue eliminado.", vehicleId);
     }
 }

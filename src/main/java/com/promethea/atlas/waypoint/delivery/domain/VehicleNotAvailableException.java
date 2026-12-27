@@ -6,6 +6,6 @@ import java.util.UUID;
 public class VehicleNotAvailableException extends ConflictException {
 
     public VehicleNotAvailableException(UUID vehicleId) {
-        super("El vehículo " + vehicleId + " no está disponible para asignación");
+        super("Este vehículo no está disponible para asignarle entregas.", vehicleId);
     }
 }

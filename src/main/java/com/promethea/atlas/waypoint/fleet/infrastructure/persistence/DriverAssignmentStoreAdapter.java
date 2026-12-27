@@ -36,7 +36,7 @@ public class DriverAssignmentStoreAdapter implements DriverAssignmentStore {
                                     && e.getMessage() != null
                                     && e.getMessage().contains("ck_driver_assignment_period")) {
                                 return new InvalidAssignmentPeriodException(
-                                        "CK driver_assignment_period already exists");
+                                        "El fin de la asignación debe ser posterior al inicio.");
                             }
                             return e;
                         });

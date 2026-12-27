@@ -7,7 +7,7 @@ import java.util.Optional;
 public class DuplicateNameException extends BusinessRuleException {
 
     public DuplicateNameException(String que, String nombre) {
-        super("Ya existe " + que + " con el nombre '" + nombre + "'");
+        super("Ya existe " + que + " con el nombre «" + nombre + "»");
     }
 
     @Override

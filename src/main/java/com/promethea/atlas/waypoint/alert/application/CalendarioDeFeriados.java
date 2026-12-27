@@ -157,7 +157,7 @@ public class CalendarioDeFeriados {
         try {
             return LocalDate.parse(texto);
         } catch (DateTimeException e) {
-            throw new FeriadoInvalidoException("date", "La fecha debe ser AAAA-MM-DD y existir");
+            throw new FeriadoInvalidoException("date", "Escribe una fecha válida.");
         }
     }
 
@@ -168,6 +168,6 @@ public class CalendarioDeFeriados {
                 .orElseThrow(
                         () ->
                                 new FeriadoInvalidoException(
-                                        "kind", "La clase debe ser FERIADO o SUSPENSION"));
+                                        "kind", "Elige la clase: Feriado o Suspensión."));
     }
 }

@@ -6,6 +6,6 @@ import java.util.UUID;
 public class GpsDeviceNotFoundException extends NotFoundException {
 
     public GpsDeviceNotFoundException(UUID id) {
-        super("No existe un dispositivo GPS con el id " + id);
+        super("Este GPS no existe o fue eliminado.", id);
     }
 }

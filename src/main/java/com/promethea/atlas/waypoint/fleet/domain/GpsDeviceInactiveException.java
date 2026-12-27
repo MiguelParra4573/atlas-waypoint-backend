@@ -5,7 +5,7 @@ import java.util.UUID;
 
 public class GpsDeviceInactiveException extends ConflictException {
 
-    public GpsDeviceInactiveException(UUID id) {
-        super("El dispositivo " + id + " está dado de baja y no se puede asignar");
+    public GpsDeviceInactiveException(UUID id, String imei) {
+        super("El GPS " + imei + " está dado de baja. Reactívalo para usarlo.", id);
     }
 }

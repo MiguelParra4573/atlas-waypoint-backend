@@ -203,7 +203,7 @@ class ReglaDeAlertaControllerTests {
                 .jsonPath("$.detail")
                 .value(
                         String.class,
-                        detalle -> assertThat(detalle).contains("/alert-rules/pico-y-placa"));
+                        detalle -> assertThat(detalle).contains("apartado Pico y placa"));
     }
 
     @Test

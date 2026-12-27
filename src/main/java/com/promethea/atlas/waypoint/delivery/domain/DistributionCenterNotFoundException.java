@@ -5,6 +5,6 @@ import java.util.UUID;
 
 public class DistributionCenterNotFoundException extends NotFoundException {
     public DistributionCenterNotFoundException(UUID id) {
-        super("No existe el centro de distribución con id " + id);
+        super("Este centro de distribución no existe o fue eliminado.", id);
     }
 }

@@ -5,6 +5,6 @@ import com.promethea.atlas.waypoint.common.ConflictException;
 public class DuplicateImeiException extends ConflictException {
 
     public DuplicateImeiException(String imei) {
-        super("Ya existe un dispositivo con el IMEI " + imei);
+        super("Ya existe un GPS con el IMEI " + imei);
     }
 }

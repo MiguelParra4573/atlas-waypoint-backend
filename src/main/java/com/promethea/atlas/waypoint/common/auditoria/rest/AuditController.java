@@ -42,7 +42,7 @@ public class AuditController {
             return Mono.error(
                     new ResponseStatusException(
                             HttpStatus.UNPROCESSABLE_CONTENT,
-                            "desde no puede ser mayor que hasta"));
+                            "La fecha inicial no puede ser posterior a la final."));
         }
         return consulta.buscar(
                         new ConsultaDeAuditoria.Filtro(entityType, entityId, actorId, desde, hasta),
