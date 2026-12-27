@@ -2,11 +2,15 @@ package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.Horario;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlertaInvalidaException;
 import com.promethea.atlas.waypoint.alert.domain.ReglaPropiaNoEncontradaException;
 import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -19,27 +23,38 @@ import reactor.core.publisher.Mono;
 
 /**
  * Casos de uso de las reglas propias (P18): crear, editar y borrar. Cada escritura invalida la
- * caché de {@link ReglasDeAlerta}. Que no haya dos de la misma condición para un tipo de vehículo
- * lo garantiza la base.
+ * caché de {@link ReglasDeAlerta}. Que no haya dos de velocidad, parada o señal para un tipo de
+ * vehículo lo garantiza la base; de zona y fuera de horario puede haber varias.
  */
 @Service
 public class ReglasPropias {
 
     private static final Set<AlertType> CONDICIONES =
-            EnumSet.of(AlertType.SPEEDING, AlertType.LONG_STOP, AlertType.NO_SIGNAL);
+            EnumSet.of(
+                    AlertType.SPEEDING,
+                    AlertType.LONG_STOP,
+                    AlertType.NO_SIGNAL,
+                    AlertType.ZONE_ENTRY,
+                    AlertType.OFF_HOURS);
 
     private static final int NOMBRE_MAXIMO = 120;
 
     private final ReglaPropiaStore store;
     private final TiposDeVehiculo tipos;
     private final ReglasDeAlerta reglas;
+    private final ZonaDeRestriccion zona;
     private final Clock reloj;
 
     public ReglasPropias(
-            ReglaPropiaStore store, TiposDeVehiculo tipos, ReglasDeAlerta reglas, Clock reloj) {
+            ReglaPropiaStore store,
+            TiposDeVehiculo tipos,
+            ReglasDeAlerta reglas,
+            ZonaDeRestriccion zona,
+            Clock reloj) {
         this.store = store;
         this.tipos = tipos;
         this.reglas = reglas;
+        this.zona = zona;
         this.reloj = reloj;
     }
 
@@ -110,6 +125,8 @@ public class ReglasPropias {
         AlertSeverity severidad = ReglasDeAlerta.severidadDe(valores.severity());
         ReglasDeAlerta.validarParametros(condicion, valores);
         List<String> codigos = codigosDe(cambio.vehicleTypes());
+        UUID geocerca = geocercaDe(condicion, cambio.geofenceId());
+        Horario horario = horarioDe(condicion, cambio.horario());
         var regla =
                 new ReglaDeAlerta(
                         condicion,
@@ -123,7 +140,9 @@ public class ReglasPropias {
                         usuario,
                         id,
                         nombre,
-                        codigos);
+                        codigos,
+                        geocerca,
+                        horario);
         return Flux.fromIterable(codigos)
                 .concatMap(
                         codigo ->
@@ -136,7 +155,86 @@ public class ReglasPropias {
                                                                         "No existe el tipo de"
                                                                                 + " vehículo "
                                                                                 + codigo))))
+                .then(exigirZonaActiva(geocerca))
                 .then(Mono.just(regla));
+    }
+
+    private Mono<Void> exigirZonaActiva(@Nullable UUID geocerca) {
+        if (geocerca == null) {
+            return Mono.empty();
+        }
+        return zona.activa(geocerca)
+                .filter(activa -> activa)
+                .switchIfEmpty(Mono.error(() -> zonaInexistente()))
+                .then();
+    }
+
+    private static @Nullable UUID geocercaDe(AlertType condicion, @Nullable String texto) {
+        if (condicion != AlertType.ZONE_ENTRY) {
+            if (texto != null) {
+                throw new ReglaDeAlertaInvalidaException(
+                        "geofenceId", "La geocerca solo aplica a ZONE_ENTRY");
+            }
+            return null;
+        }
+        if (texto == null) {
+            throw new ReglaDeAlertaInvalidaException("geofenceId", "Elija la geocerca de la zona");
+        }
+        try {
+            return UUID.fromString(texto);
+        } catch (IllegalArgumentException e) {
+            throw zonaInexistente();
+        }
+    }
+
+    private static ReglaDeAlertaInvalidaException zonaInexistente() {
+        return new ReglaDeAlertaInvalidaException(
+                "geofenceId", "La geocerca no existe o está desactivada");
+    }
+
+    private static @Nullable Horario horarioDe(
+            AlertType condicion, @Nullable CambioDeHorario horario) {
+        if (horario == null) {
+            if (condicion == AlertType.OFF_HOURS) {
+                throw new ReglaDeAlertaInvalidaException(
+                        "horario", "El horario es obligatorio para OFF_HOURS");
+            }
+            return null;
+        }
+        if (!condicion.soloDeReglaPropia()) {
+            throw new ReglaDeAlertaInvalidaException(
+                    "horario", "El horario solo aplica a ZONE_ENTRY y OFF_HOURS");
+        }
+        return new Horario(
+                diasDe(horario.days()),
+                horaDe("horario.start", horario.start()),
+                horaDe("horario.end", horario.end()));
+    }
+
+    private static Set<DayOfWeek> diasDe(@Nullable List<@Nullable String> nombres) {
+        Set<DayOfWeek> dias = EnumSet.noneOf(DayOfWeek.class);
+        if (nombres == null) {
+            return dias;
+        }
+        for (String nombre : nombres) {
+            dias.add(
+                    Arrays.stream(DayOfWeek.values())
+                            .filter(d -> d.name().equals(nombre))
+                            .findFirst()
+                            .orElseThrow(
+                                    () ->
+                                            new ReglaDeAlertaInvalidaException(
+                                                    "horario.days",
+                                                    "El día va de MONDAY a SUNDAY")));
+        }
+        return dias;
+    }
+
+    private static LocalTime horaDe(String campo, @Nullable String texto) {
+        if (texto == null || !ConfiguracionDePicoYPlaca.HORA.matcher(texto).matches()) {
+            throw new ReglaDeAlertaInvalidaException(campo, "La hora va como HH:mm");
+        }
+        return LocalTime.parse(texto);
     }
 
     private static AlertType condicionDe(@Nullable String tipo) {
@@ -147,8 +245,8 @@ public class ReglasPropias {
                         () ->
                                 new ReglaDeAlertaInvalidaException(
                                         "type",
-                                        "Una regla propia solo admite SPEEDING, LONG_STOP o"
-                                                + " NO_SIGNAL"));
+                                        "Una regla propia solo admite SPEEDING, LONG_STOP,"
+                                                + " NO_SIGNAL, ZONE_ENTRY u OFF_HOURS"));
     }
 
     private static String nombreDe(@Nullable String nombre) {

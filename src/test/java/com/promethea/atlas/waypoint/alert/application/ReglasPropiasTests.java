@@ -28,8 +28,9 @@ class ReglasPropiasTests {
     private final ReglaPropiaStore store = mock(ReglaPropiaStore.class);
     private final TiposDeVehiculo tipos = mock(TiposDeVehiculo.class);
     private final ReglasDeAlerta reglas = mock(ReglasDeAlerta.class);
+    private final ZonaDeRestriccion zona = mock(ZonaDeRestriccion.class);
     private final ReglasPropias propias =
-            new ReglasPropias(store, tipos, reglas, Clock.systemUTC());
+            new ReglasPropias(store, tipos, reglas, zona, Clock.systemUTC());
 
     private final UUID id = UUID.randomUUID();
 

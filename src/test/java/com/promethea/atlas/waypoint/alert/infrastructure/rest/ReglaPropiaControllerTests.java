@@ -9,6 +9,7 @@ import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.alert.application.ReglasDeAlerta;
 import java.time.Duration;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -438,6 +439,203 @@ class ReglaPropiaControllerTests {
                                         + admin
                                         + "'"))
                 .isEqualTo(3);
+    }
+
+    private UUID geocerca(boolean activa) {
+        return Objects.requireNonNull(
+                db.sql(
+                                "INSERT INTO geofence (name, polygon, active) VALUES (:nombre,"
+                                        + " '[]', :activa) RETURNING id")
+                        .bind("nombre", "Zona " + UUID.randomUUID())
+                        .bind("activa", activa)
+                        .map(fila -> fila.get("id", UUID.class))
+                        .one()
+                        .block());
+    }
+
+    private static Map<String, Object> horario(String inicio, String fin, String... dias) {
+        return Map.of("days", List.of(dias), "start", inicio, "end", fin);
+    }
+
+    /** Una regla de zona u horario; los campos nulos no viajan. */
+    private static Map<String, Object> condicion(
+            String tipo, Object geocerca, Object horario, String... vehiculos) {
+        var cuerpo = new HashMap<String, Object>();
+        cuerpo.put("type", tipo);
+        cuerpo.put("name", "Regla " + tipo);
+        cuerpo.put("enabled", true);
+        cuerpo.put("severity", "HIGH");
+        cuerpo.put("vehicleTypes", List.of(vehiculos));
+        if (geocerca != null) {
+            cuerpo.put("geofenceId", geocerca);
+        }
+        if (horario != null) {
+            cuerpo.put("horario", horario);
+        }
+        return cuerpo;
+    }
+
+    private void esperar422(Map<String, Object> cuerpo, String campo) {
+        crear(cuerpo)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo(campo);
+    }
+
+    @Test
+    void creaUnaReglaDeZonaSinHorarioYLaDevuelveEnElListado() {
+        UUID zona = geocerca(true);
+
+        crear(condicion("ZONE_ENTRY", zona, null, "CAR"))
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo("ZONE_ENTRY")
+                .jsonPath("$.geofenceId")
+                .isEqualTo(zona.toString())
+                .jsonPath("$.horario")
+                .isEmpty();
+
+        listar().jsonPath("$.length()")
+                .isEqualTo(7)
+                .jsonPath("$[6].geofenceId")
+                .isEqualTo(zona.toString())
+                .jsonPath("$[0].geofenceId")
+                .isEmpty()
+                .jsonPath("$[0].horario")
+                .isEmpty();
+    }
+
+    @Test
+    void creaUnaReglaFueraDeHorarioYLosDiasSalenOrdenadosSinRepetir() {
+        Map<String, Object> noches = horario("22:00", "05:00", "FRIDAY", "MONDAY", "FRIDAY");
+
+        crear(condicion("OFF_HOURS", null, noches, "CAR"))
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.geofenceId")
+                .isEmpty()
+                .jsonPath("$.horario.days.length()")
+                .isEqualTo(2)
+                .jsonPath("$.horario.days[0]")
+                .isEqualTo("MONDAY")
+                .jsonPath("$.horario.days[1]")
+                .isEqualTo("FRIDAY")
+                .jsonPath("$.horario.start")
+                .isEqualTo("22:00")
+                .jsonPath("$.horario.end")
+                .isEqualTo("05:00");
+
+        listar().jsonPath("$[6].horario.start")
+                .isEqualTo("22:00")
+                .jsonPath("$[6].horario.days[1]")
+                .isEqualTo("FRIDAY");
+    }
+
+    @Test
+    void puedeHaberVariasReglasDeZonaYDeHorarioParaElMismoTipoDeVehiculo() {
+        crear(condicion("ZONE_ENTRY", geocerca(true), null, "CAR")).expectStatus().isCreated();
+        crear(condicion("ZONE_ENTRY", geocerca(true), null, "CAR")).expectStatus().isCreated();
+        Map<String, Object> noches = horario("22:00", "05:00", "MONDAY");
+        crear(condicion("OFF_HOURS", null, noches, "CAR")).expectStatus().isCreated();
+        crear(condicion("OFF_HOURS", null, noches, "CAR")).expectStatus().isCreated();
+
+        assertThat(contar("SELECT count(*) FROM alert_rule_config WHERE NOT de_fabrica"))
+                .isEqualTo(4);
+    }
+
+    @Test
+    void laZonaYElHorarioMalPuestosDan422ConElCampoExacto() {
+        UUID zona = geocerca(true);
+        Map<String, Object> dia = horario("08:00", "18:00", "MONDAY");
+
+        esperar422(condicion("ZONE_ENTRY", null, null, "CAR"), "geofenceId");
+        esperar422(condicion("ZONE_ENTRY", "no-es-uuid", null, "CAR"), "geofenceId");
+        esperar422(condicion("ZONE_ENTRY", UUID.randomUUID(), null, "CAR"), "geofenceId");
+        esperar422(condicion("ZONE_ENTRY", geocerca(false), null, "CAR"), "geofenceId");
+        esperar422(condicion("OFF_HOURS", zona, dia, "CAR"), "geofenceId");
+        esperar422(condicion("OFF_HOURS", null, null, "CAR"), "horario");
+        esperar422(condicion("OFF_HOURS", null, horario("08:00", "18:00"), "CAR"), "horario.days");
+        esperar422(
+                condicion("OFF_HOURS", null, horario("08:00", "18:00", "LUNES"), "CAR"),
+                "horario.days");
+        esperar422(
+                condicion("OFF_HOURS", null, Map.of("days", List.of("MONDAY")), "CAR"),
+                "horario.start");
+        esperar422(
+                condicion("OFF_HOURS", null, horario("24:00", "18:00", "MONDAY"), "CAR"),
+                "horario.start");
+        esperar422(
+                condicion("ZONE_ENTRY", zona, horario("08:00", "8pm", "MONDAY"), "CAR"),
+                "horario.end");
+        esperar422(
+                condicion("ZONE_ENTRY", zona, horario("08:00", "08:00", "MONDAY"), "CAR"),
+                "horario.end");
+        esperar422(condicion("ZONE_ENTRY", zona, null), "vehicleTypes");
+
+        var conLimite = new HashMap<>(condicion("OFF_HOURS", null, dia, "CAR"));
+        conLimite.put("limiteGlobalKmh", 60);
+        esperar422(conLimite, "limiteGlobalKmh");
+        var velocidadConZona = new HashMap<>(velocidad("Motos", 60, "CAR"));
+        velocidadConZona.put("geofenceId", zona);
+        esperar422(velocidadConZona, "geofenceId");
+        var velocidadConHorario = new HashMap<>(velocidad("Motos", 60, "CAR"));
+        velocidadConHorario.put("horario", dia);
+        esperar422(velocidadConHorario, "horario");
+
+        assertThat(contar("SELECT count(*) FROM alert_rule_config WHERE NOT de_fabrica")).isZero();
+    }
+
+    @Test
+    void editarCambiaLaZonaYElHorarioYPermiteQuitarElDeZona() {
+        UUID id =
+                UUID.fromString(
+                        Objects.requireNonNull(
+                                        crear(
+                                                        condicion(
+                                                                "ZONE_ENTRY",
+                                                                geocerca(true),
+                                                                horario("08:00", "18:00", "MONDAY"),
+                                                                "CAR"))
+                                                .expectBody(Map.class)
+                                                .returnResult()
+                                                .getResponseBody())
+                                .get("id")
+                                .toString());
+        UUID otra = geocerca(true);
+
+        editar(id, condicion("ZONE_ENTRY", otra, null, "VAN"))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.geofenceId")
+                .isEqualTo(otra.toString())
+                .jsonPath("$.horario")
+                .isEmpty();
+
+        listar().jsonPath("$[6].geofenceId")
+                .isEqualTo(otra.toString())
+                .jsonPath("$[6].horario")
+                .isEmpty()
+                .jsonPath("$[6].vehicleTypes[0]")
+                .isEqualTo("VAN");
+    }
+
+    @Test
+    void lasCondicionesSinReglaDeFabricaNoSeEditanPorTipo() {
+        for (String tipo : List.of("ZONE_ENTRY", "OFF_HOURS")) {
+            client.put()
+                    .uri("/alert-rules/" + tipo)
+                    .headers(c -> c.setBearerAuth(token()))
+                    .bodyValue(Map.of("enabled", true, "severity", "LOW"))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound();
+        }
     }
 
     /** La escritura ocurre después de responder, así que se espera a que aparezca. */

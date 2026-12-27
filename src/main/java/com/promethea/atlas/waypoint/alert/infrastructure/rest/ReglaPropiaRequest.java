@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.alert.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.alert.application.CambioDeHorario;
 import com.promethea.atlas.waypoint.alert.application.CambioDeRegla;
 import com.promethea.atlas.waypoint.alert.application.CambioDeReglaPropia;
 import jakarta.validation.constraints.NotBlank;
@@ -20,7 +21,9 @@ public record ReglaPropiaRequest(
         @Nullable Integer paradaMinimaS,
         @Nullable Integer limiteGlobalKmh,
         @Nullable Integer sinSenalS,
-        @Nullable List<@Nullable String> vehicleTypes) {
+        @Nullable List<@Nullable String> vehicleTypes,
+        @Nullable String geofenceId,
+        @Nullable CambioDeHorario horario) {
 
     CambioDeReglaPropia aCambio() {
         return new CambioDeReglaPropia(
@@ -33,6 +36,8 @@ public record ReglaPropiaRequest(
                         lecturasDeExceso,
                         paradaMinimaS,
                         limiteGlobalKmh,
-                        sinSenalS));
+                        sinSenalS),
+                geofenceId,
+                horario);
     }
 }
