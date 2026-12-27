@@ -97,6 +97,9 @@ public record AccionAuditada(
             case "resolve" -> "RESOLVER";
             case "status" -> "CAMBIAR_ESTADO";
             case "role" -> "CAMBIAR_ROL";
+            case "reset-password" -> "RESTABLECER_CONTRASENA";
+            // Una sesión o todas: la ruta guardada dice cuál.
+            case "sessions" -> "CERRAR_SESION";
             case "permissions" -> "CAMBIAR_PERMISOS";
             case "token" -> "GENERAR_TOKEN";
             default ->
