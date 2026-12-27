@@ -18,7 +18,9 @@ public record AlertResponse(
         @Nullable OffsetDateTime lastSeenAt,
         @Nullable UUID acknowledgedBy,
         @Nullable OffsetDateTime acknowledgedAt,
-        @Nullable OffsetDateTime resolvedAt) {
+        @Nullable OffsetDateTime resolvedAt,
+        @Nullable UUID ruleId,
+        @Nullable String ruleName) {
 
     public static AlertResponse desde(Alert alerta) {
         return new AlertResponse(
@@ -32,6 +34,8 @@ public record AlertResponse(
                 alerta.lastSeenAt(),
                 alerta.acknowledgedBy(),
                 alerta.acknowledgedAt(),
-                alerta.resolvedAt());
+                alerta.resolvedAt(),
+                alerta.ruleId(),
+                alerta.ruleName());
     }
 }

@@ -14,4 +14,6 @@ public record AlertaDelVehiculo(
         String severity,
         String status,
         OffsetDateTime triggeredAt,
-        @Nullable OffsetDateTime resolvedAt) {}
+        @Nullable OffsetDateTime resolvedAt,
+        @Nullable UUID ruleId,
+        @Nullable String ruleName) {}

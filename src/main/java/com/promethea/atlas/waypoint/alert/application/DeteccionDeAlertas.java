@@ -1,7 +1,6 @@
 package com.promethea.atlas.waypoint.alert.application;
 
 import com.promethea.atlas.waypoint.alert.domain.Alert;
-import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import java.util.List;
@@ -83,21 +82,23 @@ public class DeteccionDeAlertas {
      * repetición de la que ganó.
      *
      * <p>P18: la severidad sale de la regla vigente para el vehículo, y una regla desactivada no
-     * crea alertas (las abiertas siguen su ciclo).
+     * crea alertas (las abiertas siguen su ciclo). Si la regla es propia, la alerta guarda su
+     * nombre; la deduplicación sigue siendo por vehículo y tipo.
      */
     private Mono<Void> crear(Candidata candidata) {
         return reglasDeAlerta
                 .vigente(candidata.type(), candidata.vehicleId())
                 .filter(ReglaDeAlerta::enabled)
-                .flatMap(regla -> crear(candidata, regla.severity()));
+                .flatMap(regla -> crear(candidata, regla));
     }
 
-    private Mono<Void> crear(Candidata candidata, AlertSeverity severidad) {
+    private Mono<Void> crear(Candidata candidata, ReglaDeAlerta regla) {
         UUID entrega = candidata.deliveryId();
-        Alert nueva =
+        Alert sinNombre =
                 entrega != null
-                        ? Alert.deEntrega(candidata.vehicleId(), entrega, severidad)
-                        : Alert.nueva(candidata.vehicleId(), candidata.type(), severidad);
+                        ? Alert.deEntrega(candidata.vehicleId(), entrega, regla.severity())
+                        : Alert.nueva(candidata.vehicleId(), candidata.type(), regla.severity());
+        Alert nueva = sinNombre.conNombreDeRegla(regla.name());
         return servicio.crear(nueva)
                 .then()
                 .onErrorResume(

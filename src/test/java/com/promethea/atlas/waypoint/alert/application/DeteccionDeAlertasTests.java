@@ -94,6 +94,41 @@ class DeteccionDeAlertasTests {
     }
 
     @Test
+    void laAlertaDeUnaReglaPropiaDeVelocidadGuardaSuNombreSinRegla() {
+        when(regla.evaluar(posicion))
+                .thenReturn(Mono.just(Candidata.de(vehicleId, AlertType.SPEEDING)));
+        when(alertas.buscarAbierta(vehicleId, AlertType.SPEEDING)).thenReturn(Mono.empty());
+        var propias = mock(ReglasDeAlerta.class);
+        when(propias.vigente(AlertType.SPEEDING, vehicleId))
+                .thenReturn(
+                        Mono.just(
+                                new ReglaDeAlerta(
+                                        AlertType.SPEEDING,
+                                        true,
+                                        AlertSeverity.HIGH,
+                                        3,
+                                        null,
+                                        60,
+                                        null,
+                                        null,
+                                        null,
+                                        UUID.randomUUID(),
+                                        "Motos",
+                                        List.of("MOTORCYCLE"))));
+
+        StepVerifier.create(
+                        new DeteccionDeAlertas(List.of(regla), alertas, servicio, propias)
+                                .evaluar(posicion))
+                .verifyComplete();
+
+        var captor = ArgumentCaptor.forClass(Alert.class);
+        verify(alertas).guardar(captor.capture());
+        assertThat(captor.getValue().ruleName()).isEqualTo("Motos");
+        // Sin ruleId: sigue habiendo una abierta por vehículo y tipo.
+        assertThat(captor.getValue().ruleId()).isNull();
+    }
+
+    @Test
     void conAlertaAbiertaActualizaYNoPublica() {
         Alert existente = abierta(vehicleId);
         when(regla.evaluar(posicion))

@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -135,6 +137,46 @@ class CambiosDelNegocioConsumerTests {
                 .verifyComplete();
 
         assertThat(datosEmpujados().get("type")).isEqualTo("PICO_Y_PLACA");
+    }
+
+    @Test
+    void laVersionCuatroLlevaLaRegla() {
+        when(empuje.alerta(any(), any())).thenReturn(Mono.empty());
+        UUID regla = UUID.randomUUID();
+        String mensaje =
+                mensajeDeAlerta(4, vehicleId.toString())
+                        .replace("SPEEDING", "ZONE_ENTRY")
+                        .replace(
+                                "\"resolvedAt\":null",
+                                "\"resolvedAt\":null,\"ruleId\":\"%s\",\"ruleName\":\"Puerto\""
+                                        .formatted(regla));
+
+        StepVerifier.create(consumidor.alerta(registro("alerts.events", mensaje, "e1")))
+                .verifyComplete();
+
+        Map<String, Object> datos = datosEmpujados();
+        assertThat(datos.get("type")).isEqualTo("ZONE_ENTRY");
+        assertThat(datos.get("ruleId")).isEqualTo(regla.toString());
+        assertThat(datos.get("ruleName")).isEqualTo("Puerto");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3})
+    void unMensajeAnteriorSaleConLaReglaNula(int version) {
+        when(empuje.alerta(any(), any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(
+                        consumidor.alerta(
+                                registro(
+                                        "alerts.events",
+                                        mensajeDeAlerta(version, vehicleId.toString()),
+                                        "e1")))
+                .verifyComplete();
+
+        Map<String, Object> datos = datosEmpujados();
+        assertThat(datos).containsKeys("ruleId", "ruleName");
+        assertThat(datos.get("ruleId")).isNull();
+        assertThat(datos.get("ruleName")).isNull();
     }
 
     @Test

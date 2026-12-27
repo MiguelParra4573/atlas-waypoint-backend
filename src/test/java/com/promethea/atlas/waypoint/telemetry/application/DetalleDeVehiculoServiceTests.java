@@ -122,7 +122,8 @@ class DetalleDeVehiculoServiceTests {
     @Test
     void lasAlertasSonLasDelPuerto() {
         AlertaDelVehiculo a =
-                new AlertaDelVehiculo(UUID.randomUUID(), "SPEEDING", "HIGH", "ACTIVE", AHORA, null);
+                new AlertaDelVehiculo(
+                        UUID.randomUUID(), "SPEEDING", "HIGH", "ACTIVE", AHORA, null, null, null);
         AlertaDelVehiculo b =
                 new AlertaDelVehiculo(
                         UUID.randomUUID(),
@@ -130,7 +131,9 @@ class DetalleDeVehiculoServiceTests {
                         "LOW",
                         "RESOLVED",
                         AHORA.minusHours(1),
-                        AHORA);
+                        AHORA,
+                        null,
+                        null);
         when(alertas.delVehiculo(id)).thenReturn(Flux.just(a, b));
 
         StepVerifier.create(service.alertas(id)).expectNext(a, b).verifyComplete();

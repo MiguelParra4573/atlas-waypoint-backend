@@ -13,7 +13,10 @@ import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.outbox.OutboxMensaje;
 import com.promethea.atlas.waypoint.common.outbox.OutboxStore;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -80,7 +83,7 @@ class AlertChangeNotifierOutboxTests {
         OutboxMensaje mensaje = registrada(activa.reconocida(usuario, T0.plusMinutes(1)));
 
         JsonNode nodo = json.readTree(mensaje.payload());
-        assertThat(nodo.get("schemaVersion").asInt()).isEqualTo(3);
+        assertThat(nodo.get("schemaVersion").asInt()).isEqualTo(4);
         assertThat(nodo.get("eventType").stringValue()).isEqualTo("ALERT_ACKNOWLEDGED");
         assertThat(nodo.get("id").stringValue()).isEqualTo(activa.id().toString());
         assertThat(nodo.get("vehicleId").stringValue()).isEqualTo(vehicleId.toString());
@@ -91,7 +94,54 @@ class AlertChangeNotifierOutboxTests {
         assertThat(nodo.get("deliveryId").isNull()).isTrue();
         assertThat(nodo.get("resolvedAt").isNull()).isTrue();
         assertThat(nodo.has("plate")).isFalse();
+        assertThat(nodo.get("ruleId").isNull()).isTrue();
+        assertThat(nodo.get("ruleName").isNull()).isTrue();
         assertThat(OffsetDateTime.parse(nodo.get("triggeredAt").stringValue())).isEqualTo(T0);
+    }
+
+    @Test
+    void laAlertaDeUnaReglaPropiaLlevaSuIdYSuNombre() {
+        UUID regla = UUID.randomUUID();
+        Alert deZona =
+                Alert.deRegla(vehicleId, AlertType.ZONE_ENTRY, AlertSeverity.LOW, regla, "Puerto");
+        Alert guardada =
+                new Alert(
+                        UUID.randomUUID(),
+                        vehicleId,
+                        null,
+                        deZona.type(),
+                        deZona.severity(),
+                        deZona.status(),
+                        T0,
+                        T0,
+                        null,
+                        null,
+                        null,
+                        deZona.ruleId(),
+                        deZona.ruleName());
+
+        JsonNode nodo = json.readTree(registrada(guardada).payload());
+
+        assertThat(nodo.get("type").stringValue()).isEqualTo("ZONE_ENTRY");
+        assertThat(nodo.get("ruleId").stringValue()).isEqualTo(regla.toString());
+        assertThat(nodo.get("ruleName").stringValue()).isEqualTo("Puerto");
+    }
+
+    @Test
+    void elContratoVersionadoDeclaraExactamenteLosCamposDelMensaje() throws Exception {
+        JsonNode contrato =
+                json.readTree(
+                        Files.readString(Path.of("contracts/events/alert/alerts.events.v4.json")));
+        JsonNode mensaje = json.readTree(registrada(activa).payload());
+
+        assertThat(mensaje.propertyNames())
+                .containsExactlyInAnyOrderElementsOf(contrato.get("properties").propertyNames());
+        assertThat(contrato.get("required").valueStream().map(JsonNode::stringValue))
+                .containsExactlyInAnyOrderElementsOf(mensaje.propertyNames());
+        assertThat(contrato.get("properties").get("type").get("enum").valueStream())
+                .extracting(JsonNode::stringValue)
+                .containsExactlyElementsOf(
+                        Arrays.stream(AlertType.values()).map(AlertType::name).toList());
     }
 
     @Test
