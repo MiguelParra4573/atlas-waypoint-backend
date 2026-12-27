@@ -38,7 +38,8 @@ class DetalleDeVehiculoServiceTests {
     private final ConsultaDePosiciones posiciones = mock(ConsultaDePosiciones.class);
     private final AlertasPorVehiculo alertas = mock(AlertasPorVehiculo.class);
     private final FichaDeVehiculo ficha =
-            new FichaDeVehiculo(id, "ABC123", "VAN", new BigDecimal("1000"), "IDLE", null, null);
+            new FichaDeVehiculo(
+                    id, "ABC123", "VAN", "Furgoneta", new BigDecimal("1000"), "IDLE", null, null);
     private DetalleDeVehiculoService service;
 
     @BeforeEach

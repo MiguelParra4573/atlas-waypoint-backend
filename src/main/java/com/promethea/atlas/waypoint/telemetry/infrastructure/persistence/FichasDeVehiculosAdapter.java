@@ -30,12 +30,13 @@ public class FichasDeVehiculosAdapter implements FichasDeVehiculos {
     public Mono<FichaDeVehiculo> buscar(UUID vehicleId) {
         return db.sql(
                         """
-                        SELECT v.id, v.plate, v.type, v.capacity_kg, v.status,
+                        SELECT v.id, v.plate, v.type, t.name AS type_name, v.capacity_kg, v.status,
                                v.pico_placa_motivo, v.pico_placa_exento_hasta,
                                d.id AS delivery_id, d.status AS delivery_status,
                                d.planned_start, d.planned_end,
                                r.id AS driver_id, r.full_name, a.started_at AS driver_since
                         FROM vehicle v
+                        JOIN vehicle_type t ON t.code = v.type
                         LEFT JOIN delivery d ON d.vehicle_id = v.id
                             AND d.status IN ('PENDING', 'IN_TRANSIT', 'DELAYED')
                         LEFT JOIN driver_assignment a ON a.vehicle_id = v.id AND a.ended_at IS NULL
@@ -79,6 +80,7 @@ public class FichasDeVehiculosAdapter implements FichasDeVehiculos {
                                     fila.get("id", UUID.class),
                                     fila.get("plate", String.class),
                                     fila.get("type", String.class),
+                                    fila.get("type_name", String.class),
                                     capacidad == null ? null : BigDecimal.valueOf(capacidad),
                                     fila.get("status", String.class),
                                     entrega,

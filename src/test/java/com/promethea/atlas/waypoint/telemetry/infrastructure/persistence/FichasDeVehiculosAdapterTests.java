@@ -101,6 +101,8 @@ class FichasDeVehiculosAdapterTests {
                 .assertNext(
                         f -> {
                             assertThat(f.vehicleId()).isEqualTo(vehiculo);
+                            assertThat(f.type()).isEqualTo("VAN");
+                            assertThat(f.typeName()).isEqualTo("Furgoneta");
                             assertThat(f.entrega()).isNull();
                             assertThat(f.conductor()).isNull();
                         })
