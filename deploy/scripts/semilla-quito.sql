@@ -1,6 +1,7 @@
 -- Datos de prueba centrados en Quito, Ecuador: 100 vehiculos (PBA-0001 a PBA-0100) con su GPS,
 -- 40 conductores con cedula valida, 30 rutas activas, 11 geocercas, 8 puntos de entrega y 20
--- entregas PENDING. Requiere las migraciones 014 y 015 (catalogo de tipos y dispositivos GPS).
+-- entregas PENDING. Requiere las migraciones 014 y 015 (catalogo de tipos y dispositivos GPS) y la 029 (proposito de
+-- las geocercas).
 -- Idempotente: lo que ya existe no se toca. Una base sembrada con las rutas en linea recta de antes
 -- se pasa a las nuevas con actualizar-mapa-quito.sql. No es una migracion.
 --
@@ -71,8 +72,8 @@ JOIN route ruta ON ruta.name = m.name
 CROSS JOIN LATERAL jsonb_array_elements(m.points) WITH ORDINALITY AS p (punto, seq)
 WHERE NOT EXISTS (SELECT 1 FROM route_point x WHERE x.route_id = ruta.id);
 
-INSERT INTO geofence (name, polygon, speed_limit_kmh, active, fleet_wide)
-SELECT name, polygon, speed_limit_kmh, true, false FROM mapa_zona ORDER BY name
+INSERT INTO geofence (name, polygon, speed_limit_kmh, active, fleet_wide, purpose)
+SELECT name, polygon, speed_limit_kmh, true, false, purpose FROM mapa_zona ORDER BY name
 ON CONFLICT (name) DO NOTHING;
 
 -- PBA-0001 a 0030 recorren las rutas 01 a 10, que no salen de Quito Norte, y PBA-0031 a 0060 las

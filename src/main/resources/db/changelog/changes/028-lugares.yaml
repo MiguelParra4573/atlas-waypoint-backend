@@ -1,0 +1,105 @@
+# Catálogo de lugares del buscador del mapa (P03, P04): barrios, calles, cruces, sitios y
+# direcciones de OpenStreetMap. La migración solo crea la tabla; las filas las carga
+# deploy/scripts/cargar-lugares.sql, para no alargar los arranques ni las pruebas.
+#
+# unaccent es STABLE, no IMMUTABLE (depende de un diccionario que se puede cambiar), así que no
+# puede ir en una columna generada ni en un índice de expresión. El texto para buscar se calcula al
+# escribir la fila, con un disparador, y el índice va sobre la columna ya calculada. La misma función
+# normaliza lo que se busca, así que las dos puntas no se pueden desalinear.
+#
+# pg_trgm y unaccent son extensiones "trusted" desde Postgres 13: las crea cualquier usuario con
+# CREATE sobre la base; en los dos compose el usuario además es el superusuario.
+databaseChangeLog:
+  - changeSet:
+      id: 028-01-extensiones-de-busqueda
+      author: miguel
+      comment: Trigramas para tolerar erratas y unaccent para ignorar tildes.
+      changes:
+        - sql:
+            sql: |
+              CREATE EXTENSION IF NOT EXISTS pg_trgm;
+              CREATE EXTENSION IF NOT EXISTS unaccent;
+      rollback:
+        - sql:
+            sql: |
+              DROP EXTENSION IF EXISTS unaccent;
+              DROP EXTENSION IF EXISTS pg_trgm;
+  - changeSet:
+      id: 028-02-texto-para-buscar
+      author: miguel
+      comment: >-
+        Minúsculas, sin tildes ni signos, y sin conectores ni tipos de vía ("y", "av.", "calle"),
+        para que no estorben. Si al quitarlos no queda ninguna palabra de tres letras o más, se
+        conservan ("calle a"). Al final se igualan las letras que se confunden al escribir (y/i,
+        v/b, z/s): los trigramas no perdonan "shiris" por "Shyris".
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE FUNCTION place_normalize(entrada text) RETURNS text
+              LANGUAGE sql STABLE PARALLEL SAFE AS $$
+                WITH limpio AS (
+                  SELECT btrim(regexp_replace(
+                    lower(public.unaccent('public.unaccent'::regdictionary, coalesce(entrada, ''))),
+                    '[^a-z0-9]+', ' ', 'g')) AS texto)
+                SELECT translate(coalesce(
+                  (SELECT string_agg(p.palabra, ' ' ORDER BY p.orden)
+                     FROM unnest(string_to_array(limpio.texto, ' '))
+                          WITH ORDINALITY AS p (palabra, orden)
+                    WHERE p.palabra <> ALL (ARRAY['y', 'e', 'de', 'del', 'la', 'el', 'los', 'las',
+                          'en', 'con', 'av', 'avda', 'ave', 'avenida', 'calle', 'esq', 'esquina',
+                          'entre'])
+                   HAVING max(length(p.palabra)) >= 3),
+                  limpio.texto), 'yvz', 'ibs')
+                FROM limpio
+              $$
+      rollback:
+        - sql:
+            sql: DROP FUNCTION place_normalize(text);
+  - changeSet:
+      id: 028-03-lugares
+      author: miguel
+      comment: >-
+        search_name es el nombre normalizado; search_text le suma el sector y empieza con un
+        espacio, para poder pedir "palabra que empieza por" con LIKE '% abc%' usando el índice.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE place (
+                id uuid NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_place PRIMARY KEY,
+                name varchar(150) NOT NULL,
+                kind varchar(20) NOT NULL,
+                sector varchar(80) NOT NULL,
+                lat double precision NOT NULL,
+                lon double precision NOT NULL,
+                min_lat double precision NOT NULL,
+                min_lon double precision NOT NULL,
+                max_lat double precision NOT NULL,
+                max_lon double precision NOT NULL,
+                rank smallint NOT NULL,
+                search_name text NOT NULL,
+                search_text text NOT NULL,
+                CONSTRAINT ck_place_kind CHECK (
+                  kind IN ('INTERSECTION', 'STREET', 'ADDRESS', 'POI', 'NEIGHBORHOOD')),
+                CONSTRAINT ck_place_rank CHECK (rank BETWEEN 1 AND 9)
+              );
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE FUNCTION place_fill_search() RETURNS trigger LANGUAGE plpgsql AS $$
+              BEGIN
+                NEW.search_name := place_normalize(NEW.name);
+                NEW.search_text := ' ' || NEW.search_name || ' ' || place_normalize(NEW.sector);
+                RETURN NEW;
+              END
+              $$
+        - sql:
+            sql: |
+              CREATE TRIGGER tg_place_search BEFORE INSERT OR UPDATE ON place
+                FOR EACH ROW EXECUTE FUNCTION place_fill_search();
+              CREATE INDEX ix_place_search ON place USING gin (search_text gin_trgm_ops);
+      rollback:
+        - sql:
+            sql: |
+              DROP TABLE place;
+              DROP FUNCTION place_fill_search();

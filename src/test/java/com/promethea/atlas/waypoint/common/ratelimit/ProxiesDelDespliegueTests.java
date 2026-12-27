@@ -40,7 +40,7 @@ class ProxiesDelDespliegueTests {
         IpDelCliente ips =
                 new IpDelCliente(
                         new RateLimitProperties(
-                                true, Duration.ofMinutes(1), 1, 1, 1, 1, List.of(proxy)));
+                                true, Duration.ofMinutes(1), 1, 1, 1, 1, 1, List.of(proxy)));
         assertThat(ips.de(peticion(proxy))).isEqualTo(CLIENTE);
         String otro = texto(red, "ip_range").replaceFirst("/.*", "");
         assertThat(ips.de(peticion(otro))).isEqualTo(otro);

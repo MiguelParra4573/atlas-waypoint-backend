@@ -11,6 +11,7 @@ import com.promethea.atlas.waypoint.common.AuditInfo;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicateGeofenceNameException;
 import com.promethea.atlas.waypoint.fleet.domain.Geofence;
 import com.promethea.atlas.waypoint.fleet.domain.GeofenceNotFoundException;
+import com.promethea.atlas.waypoint.fleet.domain.GeofencePurpose;
 import com.promethea.atlas.waypoint.fleet.domain.InvalidPolygonException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
@@ -87,7 +88,15 @@ class GeofenceServiceTests {
     @Test
     void desactivarDosVecesNoVuelveAGuardar() {
         Geofence inactiva =
-                new Geofence(geocercaId, "Centro", "X", null, true, null, false)
+                new Geofence(
+                                geocercaId,
+                                "Centro",
+                                "X",
+                                null,
+                                true,
+                                null,
+                                false,
+                                GeofencePurpose.OTHER)
                         .conActividad(false);
         when(geocercas.buscarPorId(geocercaId)).thenReturn(Mono.just(inactiva));
 
@@ -104,7 +113,15 @@ class GeofenceServiceTests {
         when(geocercas.buscarPorId(geocercaId))
                 .thenReturn(
                         Mono.just(
-                                new Geofence(geocercaId, "Centro", "X", null, true, null, false)));
+                                new Geofence(
+                                        geocercaId,
+                                        "Centro",
+                                        "X",
+                                        null,
+                                        true,
+                                        null,
+                                        false,
+                                        GeofencePurpose.OTHER)));
 
         StepVerifier.create(service.asignar(vehiculoId, geocercaId))
                 .expectError(VehicleNotFoundException.class)

@@ -12,7 +12,8 @@ class IpDelClienteTests {
 
     private static IpDelCliente con(String... proxies) {
         return new IpDelCliente(
-                new RateLimitProperties(true, Duration.ofMinutes(1), 1, 1, 1, 1, List.of(proxies)));
+                new RateLimitProperties(
+                        true, Duration.ofMinutes(1), 1, 1, 1, 1, 1, List.of(proxies)));
     }
 
     private static MockServerHttpRequest.BaseBuilder<?> desde(String ip) {

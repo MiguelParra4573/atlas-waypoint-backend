@@ -4,7 +4,9 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.application.GeofenceStore;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicateGeofenceNameException;
 import com.promethea.atlas.waypoint.fleet.domain.Geofence;
+import com.promethea.atlas.waypoint.fleet.domain.GeofencePurpose;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -52,13 +54,18 @@ public class GeofenceStoreAdapter implements GeofenceStore {
     }
 
     @Override
-    public Flux<Geofence> listar(PageParams pagina) {
-        return geofenceRepository.findPagina(pagina.size(), pagina.desplazamiento());
+    public Flux<Geofence> listar(PageParams pagina, @Nullable GeofencePurpose proposito) {
+        return proposito == null
+                ? geofenceRepository.findPagina(pagina.size(), pagina.desplazamiento())
+                : geofenceRepository.findPaginaPorProposito(
+                        proposito.name(), pagina.size(), pagina.desplazamiento());
     }
 
     @Override
-    public Mono<Long> contar() {
-        return geofenceRepository.count();
+    public Mono<Long> contar(@Nullable GeofencePurpose proposito) {
+        return proposito == null
+                ? geofenceRepository.count()
+                : geofenceRepository.countByPurpose(proposito);
     }
 
     @Override

@@ -231,8 +231,9 @@ def texto_sql():
         for r in leer("rutas.json")["routes"]
     ]
     zonas = [
-        "({}, {}, {})".format(
+        "({}, {}, {}, {})".format(
             literal(z["name"]),
+            literal(z["purpose"]),
             "NULL" if z["speedLimitKmh"] is None else int(z["speedLimitKmh"]),
             literal(json.dumps(z["polygon"], separators=(",", ":"))),
         )
@@ -240,17 +241,22 @@ def texto_sql():
     ]
     return f"""-- GENERADO por deploy/datos-mapa/generar.py: no se edita a mano.
 -- {FUENTE}.
--- Deja las rutas y las zonas en dos tablas temporales de la sesion. Lo incluyen semilla-quito.sql
--- y actualizar-mapa-quito.sql, que tienen que estar en esta misma carpeta.
+-- Deja las rutas y las zonas en dos tablas temporales de la sesion. Lo incluyen semilla-quito.sql,
+-- actualizar-mapa-quito.sql y zonas-de-ejemplo.sql, que tienen que estar en esta misma carpeta.
 
 DROP TABLE IF EXISTS pg_temp.mapa_ruta, pg_temp.mapa_zona;
 CREATE TEMP TABLE mapa_ruta (name varchar(100) PRIMARY KEY, points jsonb NOT NULL);
-CREATE TEMP TABLE mapa_zona (name varchar(100) PRIMARY KEY, speed_limit_kmh int, polygon text NOT NULL);
+CREATE TEMP TABLE mapa_zona (
+    name varchar(100) PRIMARY KEY,
+    purpose varchar(20) NOT NULL,
+    speed_limit_kmh int,
+    polygon text NOT NULL
+);
 
 INSERT INTO mapa_ruta (name, points) VALUES
 {(","+chr(10)).join(rutas)};
 
-INSERT INTO mapa_zona (name, speed_limit_kmh, polygon) VALUES
+INSERT INTO mapa_zona (name, purpose, speed_limit_kmh, polygon) VALUES
 {(","+chr(10)).join(zonas)};
 """
 

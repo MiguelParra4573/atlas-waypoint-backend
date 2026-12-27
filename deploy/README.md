@@ -39,7 +39,17 @@ Un solo VPS con Docker. Caddy publica 80/443 y saca los certificados HTTPS solo;
    Si la base ya tenia la semilla anterior, con rutas en linea recta y geocercas cuadradas, pasala a las
    nuevas con `-f /scripts/actualizar-mapa-quito.sql` y reinicia el simulador. Las dos necesitan
    `datos-mapa-quito.sql` en la misma carpeta; de donde sale esta en [`datos-mapa/`](datos-mapa/README.md).
-8. **Simulador (opcional, requiere la semilla)**:
+   En una base que ya existia, `-f /scripts/zonas-de-ejemplo.sql` crea las zonas de ejemplo que falten
+   y pone el proposito de «Quito Norte», «Quito Sur» y «Centro Historico», sin asignar vehiculos.
+8. **Lugares del buscador del mapa** (una vez, y al actualizar `datos-mapa/lugares.csv.gz`; unos
+   segundos, se puede repetir y no corta las busquedas):
+   ```bash
+   docker compose -f compose.prod.yaml cp datos-mapa/lugares.csv.gz postgres:/tmp/lugares.csv.gz
+   docker compose -f compose.prod.yaml exec postgres psql -U waypoint -d waypoint -f /scripts/cargar-lugares.sql
+   ```
+   Sin esta carga `GET /places` responde una lista vacia. El comando para la base local esta en la
+   cabecera de `scripts/cargar-lugares.sql`.
+9. **Simulador (opcional, requiere la semilla)**:
    ```bash
    docker compose -f compose.prod.yaml exec postgres psql -U waypoint -d waypoint -v clave="$SIMULADOR_DB_PASSWORD" -f /scripts/usuario-simulador.sql
    docker compose -f compose.prod.yaml --profile simulador up simulador

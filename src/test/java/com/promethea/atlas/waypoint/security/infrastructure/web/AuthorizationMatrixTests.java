@@ -123,6 +123,7 @@ class AuthorizationMatrixTests {
                         "/vehicles/{vehicleId}/geofences/{geofenceId}",
                         GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/kpis", VER_OPERACION),
+                new Regla(GET, "/places", GESTIONAR_GEOCERCAS, GESTIONAR_ENTREGAS),
                 new Regla(POST, "/locations", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/locations", VER_OPERACION),
                 new Regla(POST, "/locations/{id}/deactivate", GESTIONAR_GEOCERCAS),
