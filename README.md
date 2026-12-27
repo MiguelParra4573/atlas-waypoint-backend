@@ -50,7 +50,7 @@ Módulos: `fleet`, `delivery`, `telemetry`, `alert`, `kpi`, `security` y `common
 - **KPIs del día** con caché corta.
 - **Configuración completa:** vehículos, conductores, tipos, dispositivos GPS, zonas, geocercas, puntos de entrega, centros, entregas, plantillas de ventana, reglas de alerta, usuarios y roles.
 - **Validación ecuatoriana** en el backend: placa, cédula, IMEI y coordenadas dentro de Ecuador.
-- **Auditoría** de los cambios, **roles y permisos**, **cambio de contraseña obligatorio** en el primer acceso y **rate limiting** (ventana fija con script Lua en Redis; responde 429 `RATE_LIMITED` en login y en la apertura del stream).
+- **Auditoría** de los cambios, **roles y permisos**, **cambio de contraseña obligatorio** en el primer acceso y **rate limiting** (ventana fija con script Lua en Redis; responde 429 `RATE_LIMITED` en login, en el cambio de contraseña y en la apertura del stream).
 
 ## Calidad
 

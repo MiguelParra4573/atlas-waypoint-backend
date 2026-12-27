@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.RedisDePrueba;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.TokensDePrueba;
+import com.promethea.atlas.waypoint.security.domain.Permission;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +28,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
             "waypoint.rate-limit.activo=true",
             "waypoint.rate-limit.login-por-ip=4",
             "waypoint.rate-limit.login-por-correo=2",
-            "waypoint.rate-limit.stream-por-usuario=2"
+            "waypoint.rate-limit.stream-por-usuario=2",
+            "waypoint.rate-limit.cambio-de-contrasena-por-usuario=2"
         })
 @AutoConfigureWebTestClient
 class LimiteDeTasaHttpTests {
@@ -34,6 +38,7 @@ class LimiteDeTasaHttpTests {
 
     @Autowired DatabaseCleaner limpiador;
     @Autowired ReactiveStringRedisTemplate redis;
+    @Autowired TokensDePrueba tokens;
 
     @BeforeEach
     void limpiar() {
@@ -75,6 +80,34 @@ class LimiteDeTasaHttpTests {
         }
 
         login(UUID.randomUUID() + "@flota.com").expectStatus().isEqualTo(429);
+    }
+
+    /** Cada intento cuesta dos cálculos de BCrypt: se cuentan antes de hacerlos. */
+    @Test
+    void elTercerCambioDeContrasenaDelMismoUsuarioDa429() {
+        UUID usuario = UUID.randomUUID();
+        cambiarContrasena(usuario).expectStatus().isUnauthorized();
+        cambiarContrasena(usuario).expectStatus().isUnauthorized();
+
+        cambiarContrasena(usuario)
+                .expectStatus()
+                .isEqualTo(429)
+                .expectHeader()
+                .exists("Retry-After")
+                .expectBody()
+                .jsonPath("$.code")
+                .isEqualTo("RATE_LIMITED");
+        cambiarContrasena(UUID.randomUUID()).expectStatus().isUnauthorized();
+    }
+
+    private WebTestClient.ResponseSpec cambiarContrasena(UUID usuario) {
+        String token = tokens.deUsuario(usuario, EnumSet.noneOf(Permission.class));
+        return client.post()
+                .uri("/auth/password")
+                .headers(h -> h.setBearerAuth(token))
+                .bodyValue(
+                        Map.of("currentPassword", "Secreta2026xx", "newPassword", "OtraClave2026x"))
+                .exchange();
     }
 
     @Test

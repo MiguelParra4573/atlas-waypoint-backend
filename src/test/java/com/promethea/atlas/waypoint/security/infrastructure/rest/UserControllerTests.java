@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
+import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.infrastructure.persistence.AppUserRepository;
 import java.net.URI;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,10 +34,20 @@ class UserControllerTests {
     @Autowired WebTestClient client;
     @Autowired DatabaseCleaner limpiador;
     @Autowired AppUserRepository usuarios;
+    @Autowired TokensDePrueba tokens;
 
     @BeforeEach
     void limpiarBase() {
         limpiador.limpiar();
+        client =
+                client.mutate()
+                        .defaultHeaders(
+                                h ->
+                                        h.setBearerAuth(
+                                                tokens.deUsuario(
+                                                        UUID.randomUUID(),
+                                                        EnumSet.allOf(Permission.class))))
+                        .build();
     }
 
     @Test

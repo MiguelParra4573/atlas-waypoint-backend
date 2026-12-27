@@ -33,7 +33,21 @@ class JwtTokenIssuerTests {
 
     private final UUID id = UUID.randomUUID();
     private final AppUser usuario =
-            new AppUser(id, "ana@flota.com", "Ana", "hash", "SUPERVISOR", true, false, null, null);
+            new AppUser(
+                    id,
+                    "ana@flota.com",
+                    "Ana",
+                    "hash",
+                    "SUPERVISOR",
+                    true,
+                    false,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
 
     @Test
     void elTokenLlevaUsuarioRolYPermisos() {
@@ -75,6 +89,7 @@ class JwtTokenIssuerTests {
                 secreto,
                 Duration.ofMinutes(15),
                 Duration.ofDays(7),
+                Duration.ofHours(72),
                 true,
                 "http://localhost:15373",
                 List.of("127.0.0.1/32"));

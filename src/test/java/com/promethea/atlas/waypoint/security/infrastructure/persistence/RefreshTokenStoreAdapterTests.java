@@ -1,13 +1,16 @@
 package com.promethea.atlas.waypoint.security.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
+import com.promethea.atlas.waypoint.security.domain.OrigenDeSesion;
 import com.promethea.atlas.waypoint.security.domain.RefreshToken;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +35,8 @@ class RefreshTokenStoreAdapterTests {
     @Autowired AppUserRepository usuarios;
     @Autowired DatabaseCleaner limpiador;
 
+    private static final OrigenDeSesion ORIGEN = new OrigenDeSesion("10.0.0.7", "Firefox");
+
     private UUID ana;
 
     @BeforeEach
@@ -42,7 +47,8 @@ class RefreshTokenStoreAdapterTests {
 
     @Test
     void guardarYBuscarPorHuella() {
-        RefreshToken guardado = guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE));
+        RefreshToken guardado =
+                guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE, ORIGEN));
 
         assertThat(guardado.id()).isNotNull();
         StepVerifier.create(refreshTokens.buscarPorHuella("huella-uno"))
@@ -62,7 +68,7 @@ class RefreshTokenStoreAdapterTests {
 
     @Test
     void marcarUsadoSoloFuncionaUnaVez() {
-        UUID id = idDe(guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE)));
+        UUID id = idDe(guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE, ORIGEN)));
 
         StepVerifier.create(refreshTokens.marcarUsado(id)).expectNext(true).verifyComplete();
         StepVerifier.create(refreshTokens.marcarUsado(id)).expectNext(false).verifyComplete();
@@ -71,9 +77,10 @@ class RefreshTokenStoreAdapterTests {
 
     @Test
     void revocarFamiliaNoTocaLasOtras() {
-        RefreshToken primera = guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE));
+        RefreshToken primera =
+                guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE, ORIGEN));
         guardar(primera.siguiente("huella-uno-b", VENCE));
-        guardar(RefreshToken.deSesionNueva(ana, "huella-dos", VENCE));
+        guardar(RefreshToken.deSesionNueva(ana, "huella-dos", VENCE, ORIGEN));
 
         StepVerifier.create(refreshTokens.revocarFamilia(primera.familyId())).verifyComplete();
 
@@ -85,15 +92,41 @@ class RefreshTokenStoreAdapterTests {
     @Test
     void revocarDelUsuarioCierraTodasSusSesiones() {
         UUID beto = guardarUsuario("beto@flota.com");
-        guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE));
-        guardar(RefreshToken.deSesionNueva(ana, "huella-dos", VENCE));
-        guardar(RefreshToken.deSesionNueva(beto, "huella-beto", VENCE));
+        guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE, ORIGEN));
+        guardar(RefreshToken.deSesionNueva(ana, "huella-dos", VENCE, ORIGEN));
+        guardar(RefreshToken.deSesionNueva(beto, "huella-beto", VENCE, ORIGEN));
 
         StepVerifier.create(refreshTokens.revocarDelUsuario(ana)).verifyComplete();
 
         assertThat(buscar("huella-uno").revokedAt()).isNotNull();
         assertThat(buscar("huella-dos").revokedAt()).isNotNull();
         assertThat(buscar("huella-beto").revokedAt()).isNull();
+    }
+
+    @Test
+    void vigentesTraeUnaPorSesionAbiertaConLasFechasDeSuFamilia() {
+        RefreshToken primera =
+                guardar(RefreshToken.deSesionNueva(ana, "huella-uno", VENCE, ORIGEN));
+        refreshTokens.marcarUsado(idDe(primera)).block();
+        RefreshToken renovada = guardar(primera.siguiente("huella-uno-b", VENCE));
+        RefreshToken cerrada =
+                guardar(RefreshToken.deSesionNueva(ana, "huella-dos", VENCE, ORIGEN));
+        refreshTokens.revocarFamilia(cerrada.familyId()).block();
+        guardar(RefreshToken.deSesionNueva(ana, "huella-vencida", VENCE.minusYears(10), ORIGEN));
+
+        StepVerifier.create(refreshTokens.vigentesDe(ana, VENCE.minusDays(1)))
+                .assertNext(
+                        sesion -> {
+                            assertThat(sesion.id()).isEqualTo(primera.familyId());
+                            assertThat(sesion.startedAt())
+                                    .isBefore(sesion.lastActivityAt())
+                                    .isCloseTo(primera.createdAt(), within(1, ChronoUnit.MILLIS));
+                            assertThat(sesion.lastActivityAt())
+                                    .isCloseTo(renovada.createdAt(), within(1, ChronoUnit.MILLIS));
+                            assertThat(sesion.ip()).isEqualTo("10.0.0.7");
+                            assertThat(sesion.userAgent()).isEqualTo("Firefox");
+                        })
+                .verifyComplete();
     }
 
     private UUID guardarUsuario(String email) {

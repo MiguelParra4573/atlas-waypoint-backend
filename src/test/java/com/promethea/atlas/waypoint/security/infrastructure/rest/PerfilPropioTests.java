@@ -61,14 +61,27 @@ class PerfilPropioTests {
                                 .getResponseBody());
 
         assertThat(cuerpo)
-                .containsExactlyInAnyOrderEntriesOf(
-                        Map.of(
-                                "id", String.valueOf(ana.id()),
-                                "email", "ana@flota.com",
-                                "fullName", "Ana Núñez",
-                                "role", "DESPACHADOR",
-                                "roleName", "Despachador",
-                                "roleDescription", "Opera entregas y alertas"));
+                .containsOnlyKeys(
+                        "id",
+                        "email",
+                        "fullName",
+                        "role",
+                        "roleName",
+                        "roleDescription",
+                        "phone",
+                        "jobTitle",
+                        "document",
+                        "lastLoginAt")
+                .containsEntry("id", String.valueOf(ana.id()))
+                .containsEntry("email", "ana@flota.com")
+                .containsEntry("fullName", "Ana Núñez")
+                .containsEntry("role", "DESPACHADOR")
+                .containsEntry("roleName", "Despachador")
+                .containsEntry("roleDescription", "Opera entregas y alertas")
+                .containsEntry("phone", null)
+                .containsEntry("jobTitle", null)
+                .containsEntry("document", null)
+                .containsEntry("lastLoginAt", null);
     }
 
     /** El token de la prueba no trae ningún permiso: basta con estar autenticado. */
@@ -133,7 +146,7 @@ class PerfilPropioTests {
     void usuarioInactivoInexistenteOSinSujetoDa401() {
         AppUser ana = guardar("ana@flota.com", "Ana", "SUPERVISOR");
         String token = tokenDe(ana);
-        usuarios.save(ana.desactivado()).block();
+        usuarios.actualizarEstado(Objects.requireNonNull(ana.id()), false).block();
 
         rechazado(token);
         rechazado(tokens.deUsuario(UUID.randomUUID(), List.of()));

@@ -18,6 +18,11 @@ public record AppUser(
         String role,
         boolean active,
         boolean mustChangePassword,
+        @Nullable String phone,
+        @Nullable String jobTitle,
+        @Nullable String document,
+        @Nullable OffsetDateTime lastLoginAt,
+        @Nullable OffsetDateTime temporaryPasswordExpiresAt,
         @CreatedDate @Nullable OffsetDateTime createdAt,
         @LastModifiedDate @Nullable OffsetDateTime updatedAt) {
     public AppUser {
@@ -28,66 +33,64 @@ public record AppUser(
     }
 
     public static AppUser nuevo(String email, String fullName, String passwordHash, String role) {
-        return new AppUser(null, email, fullName, passwordHash, role, true, false, null, null);
-    }
-
-    /** Alta hecha por un gestor con contraseña temporal: debe cambiarla al primer acceso. */
-    public static AppUser nuevoConTemporal(
-            String email, String fullName, String passwordHash, String role) {
-        return new AppUser(null, email, fullName, passwordHash, role, true, true, null, null);
-    }
-
-    public AppUser conRol(String nuevo) {
         return new AppUser(
-                id,
-                email,
-                fullName,
-                passwordHash,
-                nuevo,
-                active,
-                mustChangePassword,
-                createdAt,
-                updatedAt);
-    }
-
-    public AppUser desactivado() {
-        return new AppUser(
-                id,
-                email,
-                fullName,
-                passwordHash,
-                role,
-                false,
-                mustChangePassword,
-                createdAt,
-                updatedAt);
-    }
-
-    public AppUser reactivado() {
-        return new AppUser(
-                id,
+                null,
                 email,
                 fullName,
                 passwordHash,
                 role,
                 true,
-                mustChangePassword,
-                createdAt,
-                updatedAt);
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
-    /** Contraseña temporal puesta por un gestor: obliga a cambiarla en el próximo acceso. */
-    public AppUser conContrasena(String passwordHash) {
+    /** Alta hecha por un gestor con contraseña temporal: debe cambiarla al primer acceso. */
+    public static AppUser nuevoConTemporal(
+            String email, String fullName, String passwordHash, String role) {
+        return alta(email, fullName, null, null, null, passwordHash, role, null);
+    }
+
+    /** Como {@link #nuevoConTemporal}, con los datos opcionales y el vencimiento de la temporal. */
+    public static AppUser alta(
+            String email,
+            String fullName,
+            @Nullable String phone,
+            @Nullable String jobTitle,
+            @Nullable String document,
+            String passwordHash,
+            String role,
+            @Nullable OffsetDateTime temporaryPasswordExpiresAt) {
         return new AppUser(
-                id, email, fullName, passwordHash, role, active, true, createdAt, updatedAt);
+                null,
+                email,
+                fullName,
+                passwordHash,
+                role,
+                true,
+                true,
+                phone,
+                jobTitle,
+                document,
+                null,
+                temporaryPasswordExpiresAt,
+                null,
+                null);
     }
 
-    /** Contraseña elegida por el propio usuario: levanta la obligación de cambiarla. */
-    public AppUser conContrasenaPropia(String passwordHash) {
-        return new AppUser(
-                id, email, fullName, passwordHash, role, active, false, createdAt, updatedAt);
+    /** Si la contraseña es una temporal que ya no sirve. Sin vencimiento, no vence. */
+    public boolean temporalVencida(OffsetDateTime ahora) {
+        return mustChangePassword
+                && temporaryPasswordExpiresAt != null
+                && !ahora.isBefore(temporaryPasswordExpiresAt);
     }
 
+    /** Sin el hash ni los datos personales, para que no terminen en un log. */
     @Override
     public String toString() {
         return "AppUser{"

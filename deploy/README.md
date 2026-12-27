@@ -8,6 +8,8 @@ Un solo VPS con Docker. Caddy publica 80/443 y saca los certificados HTTPS solo;
 - `https://api.DOMINIO` : backend. Subdominio y no `/api` porque el backend no tiene prefijo y sus rutas (`/vehicles`, `/alerts`...) chocan con las de la SPA. Al ser del mismo sitio, la cookie `SameSite=Strict` del refresh viaja bien; el CORS del backend ya permite `https://DOMINIO`.
 - El frontend recibe `VITE_API_URL=https://api.DOMINIO` **al construir la imagen**: si cambias el dominio, reconstruye (`--build`).
 - El stream SSE pasa sin buffer (`flush_interval -1` en el Caddyfile). `/actuator/prometheus` e `/info` no se exponen.
+- IP del cliente (limite de intentos y sesiones abiertas): el backend solo cree `X-Forwarded-For` si viene de Caddy, que tiene IP fija en la red interna (`10.213.0.2`, en `compose.prod.yaml`). Si pones una CDN u otro proxy delante de Caddy, declara sus rangos en `trusted_proxies` del Caddyfile. Si `10.213.0.0/24` ya esta en uso en el servidor, cambia la subred y la IP juntas.
+- Actualizar desde un despliegue anterior: la red cambia, asi que antes del `up` ejecuta `docker compose -f compose.prod.yaml down` (los volumenes se conservan).
 
 ## Pasos
 

@@ -115,6 +115,82 @@ class AuditoriaIntegracionTests {
     }
 
     @Test
+    void editarRestablecerYCerrarSesionesQuedanRegistradosSinDatosPersonales() {
+        UUID ana =
+                Objects.requireNonNull(
+                        db.sql(
+                                        "INSERT INTO app_user (email, full_name, password_hash,"
+                                                + " role) VALUES ('ana@flota.test', 'Ana', 'x',"
+                                                + " 'SUPERVISOR') RETURNING id")
+                                .map(fila -> fila.get("id", UUID.class))
+                                .one()
+                                .block());
+
+        client.put()
+                .uri("/users/{id}", ana)
+                .headers(c -> c.setBearerAuth(token()))
+                .bodyValue(
+                        Map.of(
+                                "email", "ana@flota.test",
+                                "fullName", "Ana",
+                                "role", "SUPERVISOR",
+                                "phone", "0991234567",
+                                "document", "1710034065"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        client.post()
+                .uri("/users/{id}/reset-password", ana)
+                .headers(c -> c.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isOk();
+        client.delete()
+                .uri("/users/{id}/sessions", ana)
+                .headers(c -> c.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+
+        String deAna = "entity_type = 'users' AND entity_id = '" + ana + "' AND action = ";
+        esperarFilas(deAna + "'EDITAR'", 1);
+        esperarFilas(deAna + "'RESTABLECER_CONTRASENA'", 1);
+        esperarFilas(deAna + "'CERRAR_SESION'", 1);
+        assertThat(filas("detail IS NOT NULL OR path LIKE '%1710034065%'")).isZero();
+    }
+
+    @Test
+    void editarCambiandoElRolSeRegistraComoCambioDeRolYEnUnaSolaFila() {
+        UUID ana =
+                Objects.requireNonNull(
+                        db.sql(
+                                        "INSERT INTO app_user (email, full_name, password_hash,"
+                                                + " role) VALUES ('ana@flota.test', 'Ana', 'x',"
+                                                + " 'SUPERVISOR') RETURNING id")
+                                .map(fila -> fila.get("id", UUID.class))
+                                .one()
+                                .block());
+
+        editar(ana, "SUPERVISOR");
+        editar(ana, "DESPACHADOR");
+
+        String deAna = "entity_type = 'users' AND entity_id = '" + ana + "'";
+        esperarFilas(deAna, 2);
+        esperarFilas(deAna + " AND action = 'EDITAR'", 1);
+        esperarFilas(deAna + " AND action = 'CAMBIAR_ROL'", 1);
+    }
+
+    private void editar(UUID id, String rol) {
+        client.put()
+                .uri("/users/{id}", id)
+                .headers(c -> c.setBearerAuth(token()))
+                .bodyValue(Map.of("email", "ana@flota.test", "fullName", "Ana", "role", rol))
+                .exchange()
+                .expectStatus()
+                .isOk();
+    }
+
+    @Test
     void createdByQuedaConElUsuarioAutenticado() {
         UUID id = crearVehiculo("ABC-124");
 

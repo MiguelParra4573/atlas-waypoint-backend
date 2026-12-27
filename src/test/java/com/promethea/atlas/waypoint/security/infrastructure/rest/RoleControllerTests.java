@@ -4,14 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.TokensDePrueba;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.domain.Role;
 import com.promethea.atlas.waypoint.security.infrastructure.persistence.AppUserRepository;
 import com.promethea.atlas.waypoint.security.infrastructure.persistence.RoleCatalogStoreAdapter;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +30,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @AutoConfigureWebTestClient
 class RoleControllerTests {
 
+    @Autowired TokensDePrueba tokens;
     @Autowired WebTestClient client;
     @Autowired DatabaseCleaner limpiador;
     @Autowired AppUserRepository usuarios;
@@ -89,6 +93,12 @@ class RoleControllerTests {
         AppUser ana = usuario("SUPERVISOR");
         client.put()
                 .uri("/users/{id}/role", ana.id())
+                .headers(
+                        h ->
+                                h.setBearerAuth(
+                                        tokens.deUsuario(
+                                                UUID.randomUUID(),
+                                                EnumSet.allOf(Permission.class))))
                 .bodyValue(Map.of("role", "AUDITOR"))
                 .exchange()
                 .expectStatus()
@@ -228,7 +238,9 @@ class RoleControllerTests {
     @Test
     void borrarRolDeUsuarioInactivoDevuelve409() {
         alta("AUDITOR", List.of("VER_OPERACION")).expectStatus().isCreated();
-        usuarios.save(usuario("AUDITOR").desactivado()).block();
+        usuarios.save(usuario("AUDITOR"))
+                .flatMap(u -> usuarios.actualizarEstado(Objects.requireNonNull(u.id()), false))
+                .block();
 
         borrado("AUDITOR").expectStatus().isEqualTo(HttpStatus.CONFLICT);
 

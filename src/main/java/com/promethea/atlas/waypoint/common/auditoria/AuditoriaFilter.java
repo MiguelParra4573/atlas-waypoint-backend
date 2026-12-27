@@ -47,7 +47,10 @@ public class AuditoriaFilter implements WebFilter {
         if (estado == null || !estado.is2xxSuccessful()) {
             return Mono.empty();
         }
-        AccionAuditada accion = AccionAuditada.derivar(metodo, ruta).orElseThrow();
+        AccionAuditada accion =
+                AccionAuditada.derivar(metodo, ruta)
+                        .orElseThrow()
+                        .precisada(exchange.getAttribute(AccionAuditada.ATRIBUTO));
         return ReactiveSecurityContextHolder.getContext()
                 .map(contexto -> actorDe(contexto.getAuthentication()))
                 .defaultIfEmpty(Optional.empty())

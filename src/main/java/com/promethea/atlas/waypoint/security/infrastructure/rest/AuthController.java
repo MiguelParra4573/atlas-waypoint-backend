@@ -8,6 +8,7 @@ import com.promethea.atlas.waypoint.security.application.ProfileService;
 import com.promethea.atlas.waypoint.security.application.SecurityProperties;
 import com.promethea.atlas.waypoint.security.application.SessionTokens;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
+import com.promethea.atlas.waypoint.security.domain.OrigenDeSesion;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -82,7 +83,11 @@ public class AuthController {
             summary = "Iniciar sesión",
             description = "Inicia sesión con correo electrónico y contraseña")
     @ApiResponse(responseCode = "200", description = "Inicio de sesión exitoso")
-    @ApiResponse(responseCode = "401", description = "Credenciales inválidas")
+    @ApiResponse(
+            responseCode = "401",
+            description =
+                    "Credenciales inválidas, o contraseña temporal vencida: code"
+                            + " TEMPORARY_PASSWORD_EXPIRED")
     @ApiResponse(responseCode = "422", description = "Datos de entrada inválidos")
     @ApiResponse(
             responseCode = "429",
@@ -90,14 +95,21 @@ public class AuthController {
     public Mono<ResponseEntity<AccessTokenResponse>> login(
             @Valid @RequestBody LoginRequest loginRequest, ServerHttpRequest peticion) {
         String correo = loginRequest.email().trim().toLowerCase(Locale.ROOT);
+        String ip = ips.de(peticion);
+        OrigenDeSesion origen =
+                new OrigenDeSesion(
+                        IpDelCliente.DESCONOCIDA.equals(ip) ? null : ip,
+                        peticion.getHeaders().getFirst(HttpHeaders.USER_AGENT));
         return limitador
-                .exigir("login:ip:" + ips.de(peticion), limites.loginPorIp())
+                .exigir("login:ip:" + ip, limites.loginPorIp())
                 .then(limitador.exigir("login:correo:" + correo, limites.loginPorCorreo()))
                 .then(
                         Mono.defer(
                                 () ->
                                         service.iniciarSesion(
-                                                loginRequest.email(), loginRequest.password())))
+                                                loginRequest.email(),
+                                                loginRequest.password(),
+                                                origen)))
                 .map(this::conCookies);
     }
 
@@ -142,7 +154,7 @@ public class AuthController {
     @Operation(
             summary = "Perfil propio",
             description =
-                    "Nombre, correo y rol del dueño del token, leídos de la base. No pide ningún"
+                    "Datos y rol del dueño del token, leídos de la base. No pide ningún"
                             + " permiso y no admite consultar a otro usuario.")
     @ApiResponse(responseCode = "200", description = "Perfil devuelto correctamente")
     @ApiResponse(
@@ -164,16 +176,29 @@ public class AuthController {
                             + " mayúscula, minúscula y dígito), baja la marca de cambio obligatorio"
                             + " y revoca los refresh tokens: hay que iniciar sesión de nuevo.")
     @ApiResponse(responseCode = "204", description = "Contraseña cambiada")
-    @ApiResponse(responseCode = "401", description = "Falta el token de acceso")
+    @ApiResponse(
+            responseCode = "401",
+            description =
+                    "Falta el token de acceso, o la contraseña temporal venció: code"
+                            + " TEMPORARY_PASSWORD_EXPIRED")
     @ApiResponse(
             responseCode = "422",
             description = "Actual incorrecta, política incumplida o igual a la actual")
+    @ApiResponse(
+            responseCode = "429",
+            description = "Demasiados intentos del mismo usuario: code RATE_LIMITED, Retry-After")
     public Mono<ResponseEntity<Void>> cambiarContrasena(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PasswordChangeRequest request) {
-        return service.cambiarContrasena(
-                        UUID.fromString(Objects.requireNonNull(jwt.getSubject())),
-                        request.currentPassword(),
-                        request.newPassword())
+        UUID usuario = UUID.fromString(Objects.requireNonNull(jwt.getSubject()));
+        return limitador
+                .exigir("password:usuario:" + usuario, limites.cambioDeContrasenaPorUsuario())
+                .then(
+                        Mono.defer(
+                                () ->
+                                        service.cambiarContrasena(
+                                                usuario,
+                                                request.currentPassword(),
+                                                request.newPassword())))
                 .then(
                         Mono.fromSupplier(
                                 () ->

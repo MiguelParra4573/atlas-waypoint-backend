@@ -10,19 +10,24 @@ import static org.mockito.Mockito.when;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.InvalidCredentialsException;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
+import com.promethea.atlas.waypoint.security.domain.OrigenDeSesion;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.domain.RefreshToken;
+import com.promethea.atlas.waypoint.security.domain.TemporaryPasswordExpiredException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -36,6 +41,8 @@ class AuthServiceTests {
     private static final OffsetDateTime AHORA_UTC = AHORA.atOffset(ZoneOffset.UTC);
     private static final AccessToken ACCESS =
             new AccessToken("access-fijo", AHORA_UTC.plusMinutes(15), false);
+
+    private static final OrigenDeSesion ORIGEN = new OrigenDeSesion("10.0.0.7", "Firefox");
 
     private final UUID id = UUID.randomUUID();
     private final UUID familia = UUID.randomUUID();
@@ -61,6 +68,7 @@ class AuthServiceTests {
                         "secreto-solo-para-pruebas-de-32-caracteres-o-mas",
                         Duration.ofMinutes(15),
                         Duration.ofDays(7),
+                        Duration.ofHours(72),
                         true,
                         "http://localhost:15373",
                         List.of("127.0.0.1/32"));
@@ -73,12 +81,15 @@ class AuthServiceTests {
                         secretos,
                         refreshTokens,
                         propiedades,
-                        Clock.fixed(AHORA, ZoneOffset.UTC));
+                        Clock.fixed(AHORA, ZoneOffset.UTC),
+                        sinTransaccion());
 
         when(secretos.generar()).thenReturn("token-nuevo");
         when(secretos.huella(any())).thenAnswer(inv -> "huella-" + inv.<String>getArgument(0));
         when(refreshTokens.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(refreshTokens.revocarFamilia(any())).thenReturn(Mono.empty());
+        when(usuarios.registrarAcceso(any(), any())).thenReturn(Mono.empty());
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(usuario(true)));
         when(roles.permisosDe(any())).thenReturn(Mono.just(Set.of(Permission.VER_OPERACION)));
         when(emisor.emitir(any(), any())).thenReturn(ACCESS);
     }
@@ -88,7 +99,7 @@ class AuthServiceTests {
         when(usuarios.buscarPorEmail("ana@flota.com")).thenReturn(Mono.just(usuario(true)));
         when(hasher.coincide("secreta", "hash")).thenReturn(Mono.just(true));
 
-        StepVerifier.create(service.iniciarSesion("Ana@Flota.com", "secreta"))
+        StepVerifier.create(service.iniciarSesion("Ana@Flota.com", "secreta", ORIGEN))
                 .assertNext(
                         tokens -> {
                             assertThat(tokens.access()).isEqualTo(ACCESS);
@@ -100,6 +111,9 @@ class AuthServiceTests {
         assertThat(guardado.tokenHash()).isEqualTo("huella-token-nuevo");
         assertThat(guardado.userId()).isEqualTo(id);
         assertThat(guardado.expiresAt()).isEqualTo(AHORA_UTC.plusDays(7));
+        assertThat(guardado.ip()).isEqualTo("10.0.0.7");
+        assertThat(guardado.userAgent()).isEqualTo("Firefox");
+        verify(usuarios).registrarAcceso(id, AHORA_UTC);
         verify(emisor).emitir(usuario(true), Set.of(Permission.VER_OPERACION));
     }
 
@@ -108,7 +122,7 @@ class AuthServiceTests {
         when(usuarios.buscarPorEmail(any())).thenReturn(Mono.just(usuario(true)));
         when(hasher.coincide(any(), any())).thenReturn(Mono.just(false));
 
-        StepVerifier.create(service.iniciarSesion("ana@flota.com", "mala"))
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "mala", ORIGEN))
                 .expectError(InvalidCredentialsException.class)
                 .verify();
 
@@ -120,7 +134,7 @@ class AuthServiceTests {
         when(usuarios.buscarPorEmail(any())).thenReturn(Mono.empty());
         when(hasher.coincide(any(), any())).thenReturn(Mono.just(false));
 
-        StepVerifier.create(service.iniciarSesion("nadie@flota.com", "mala"))
+        StepVerifier.create(service.iniciarSesion("nadie@flota.com", "mala", ORIGEN))
                 .expectError(InvalidCredentialsException.class)
                 .verify();
 
@@ -130,10 +144,64 @@ class AuthServiceTests {
 
     @Test
     void usuarioDesactivadoNoEntra() {
-        when(usuarios.buscarPorEmail(any())).thenReturn(Mono.just(usuario(false)));
-        when(hasher.coincide(any(), any())).thenReturn(Mono.just(true));
+        entraCon(usuario(false));
 
-        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta"))
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta", ORIGEN))
+                .expectError(InvalidCredentialsException.class)
+                .verify();
+
+        verify(refreshTokens, never()).guardar(any());
+    }
+
+    @Test
+    void conLaTemporalVencidaNoEntra() {
+        entraCon(conTemporal(AHORA_UTC.minusSeconds(1)));
+
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta", ORIGEN))
+                .expectError(TemporaryPasswordExpiredException.class)
+                .verify();
+
+        verify(refreshTokens, never()).guardar(any());
+    }
+
+    @Test
+    void laTemporalVenceEnElInstanteExacto() {
+        entraCon(conTemporal(AHORA_UTC));
+
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta", ORIGEN))
+                .expectError(TemporaryPasswordExpiredException.class)
+                .verify();
+    }
+
+    @Test
+    void conLaTemporalVigenteOSinVencimientoEntra() {
+        for (OffsetDateTime vence : Arrays.asList(AHORA_UTC.plusSeconds(1), null)) {
+            entraCon(conTemporal(vence));
+
+            StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta", ORIGEN))
+                    .expectNextCount(1)
+                    .verifyComplete();
+        }
+    }
+
+    /** Que venció solo se dice a quien sabe la contraseña. */
+    @Test
+    void conLaContrasenaIncorrectaNoSeRevelaQueVencio() {
+        entraCon(conTemporal(AHORA_UTC.minusDays(1)));
+        when(hasher.coincide(any(), any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "mala", ORIGEN))
+                .expectError(InvalidCredentialsException.class)
+                .verify();
+    }
+
+    @Test
+    void siLaContrasenaCambiaMientrasSeCompruebaNoEntra() {
+        entraCon(usuario(true));
+        when(usuarios.buscarPorIdBloqueando(id))
+                .thenReturn(Mono.just(conHash("otro-hash", true, false, null)));
+
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta", ORIGEN))
                 .expectError(InvalidCredentialsException.class)
                 .verify();
 
@@ -145,7 +213,7 @@ class AuthServiceTests {
         when(usuarios.buscarPorEmail(any()))
                 .thenReturn(Mono.error(new IllegalStateException("sin conexión")));
 
-        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta"))
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta", ORIGEN))
                 .expectError(IllegalStateException.class)
                 .verify();
     }
@@ -155,7 +223,7 @@ class AuthServiceTests {
         RefreshToken actual = fila(null);
         when(refreshTokens.buscarPorHuella("huella-viejo")).thenReturn(Mono.just(actual));
         when(refreshTokens.marcarUsado(actual.id())).thenReturn(Mono.just(true));
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(usuario(true)));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(usuario(true)));
 
         StepVerifier.create(service.refrescarSesion("viejo"))
                 .assertNext(tokens -> assertThat(tokens.refreshToken()).isEqualTo("token-nuevo"))
@@ -211,7 +279,7 @@ class AuthServiceTests {
         RefreshToken actual = fila(null);
         when(refreshTokens.buscarPorHuella("huella-viejo")).thenReturn(Mono.just(actual));
         when(refreshTokens.marcarUsado(actual.id())).thenReturn(Mono.just(true));
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(usuario(false)));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(usuario(false)));
 
         StepVerifier.create(service.refrescarSesion("viejo"))
                 .expectError(InvalidSessionException.class)
@@ -223,7 +291,56 @@ class AuthServiceTests {
 
     private AppUser usuario(boolean activo) {
         return new AppUser(
-                id, "ana@flota.com", "Ana", "hash", "SUPERVISOR", activo, false, null, null);
+                id,
+                "ana@flota.com",
+                "Ana",
+                "hash",
+                "SUPERVISOR",
+                activo,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    /** Aquí no hay base: el operador deja pasar lo que recibe. */
+    private static TransactionalOperator sinTransaccion() {
+        TransactionalOperator operador = mock(TransactionalOperator.class);
+        when(operador.transactional(ArgumentMatchers.<Mono<Object>>any()))
+                .thenAnswer(inv -> inv.getArgument(0));
+        return operador;
+    }
+
+    private void entraCon(AppUser usuario) {
+        when(usuarios.buscarPorEmail(any())).thenReturn(Mono.just(usuario));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(usuario));
+        when(hasher.coincide(any(), any())).thenReturn(Mono.just(true));
+    }
+
+    private AppUser conTemporal(OffsetDateTime vence) {
+        return conHash("hash", true, true, vence);
+    }
+
+    private AppUser conHash(String hash, boolean activo, boolean temporal, OffsetDateTime vence) {
+        return new AppUser(
+                id,
+                "ana@flota.com",
+                "Ana",
+                hash,
+                "SUPERVISOR",
+                activo,
+                temporal,
+                null,
+                null,
+                null,
+                null,
+                vence,
+                null,
+                null);
     }
 
     /** Una fila de la familia de la prueba, vigente salvo que se diga cuándo se usó. */
@@ -235,6 +352,8 @@ class AuthServiceTests {
                 "huella-viejo",
                 AHORA_UTC.plusDays(1),
                 usadoEn,
+                null,
+                null,
                 null,
                 AHORA_UTC.minusDays(6));
     }

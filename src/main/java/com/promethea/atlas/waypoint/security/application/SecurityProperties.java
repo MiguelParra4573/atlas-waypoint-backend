@@ -17,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
  * @param jwtSecret secreto que firma y valida los access tokens
  * @param accessTtl cuánto dura un access token
  * @param refreshTtl cuánto dura un refresh token desde que se emite
+ * @param temporaryPasswordTtl cuánto sirve una contraseña temporal sin usar
  * @param cookieSecure si la cookie del refresh token exige HTTPS
  * @param frontendOrigin el único origen que CORS acepta
  * @param internalNetworks redes que pueden leer {@code /actuator/**}
@@ -27,6 +28,7 @@ public record SecurityProperties(
         @NotBlank @Size(min = 32) String jwtSecret,
         @NotNull Duration accessTtl,
         @NotNull Duration refreshTtl,
+        @NotNull Duration temporaryPasswordTtl,
         boolean cookieSecure,
         @NotBlank String frontendOrigin,
         @NotEmpty List<String> internalNetworks) {
@@ -39,6 +41,8 @@ public record SecurityProperties(
                 + accessTtl
                 + ", refreshTtl="
                 + refreshTtl
+                + ", temporaryPasswordTtl="
+                + temporaryPasswordTtl
                 + ", frontendOrigin='"
                 + frontendOrigin
                 + "'}";

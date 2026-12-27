@@ -68,7 +68,8 @@ class LimitadorDeTasaTests {
         ReactiveStringRedisTemplate caido = mock(ReactiveStringRedisTemplate.class);
         when(caido.execute(any(RedisScript.class), any(List.class), any(List.class)))
                 .thenReturn(Flux.error(new IllegalStateException("Redis caído")));
-        var propiedades = new RateLimitProperties(true, Duration.ofMinutes(1), 1, 1, 1, List.of());
+        var propiedades =
+                new RateLimitProperties(true, Duration.ofMinutes(1), 1, 1, 1, 1, List.of());
         var conRedisCaido = new LimitadorDeTasa(caido, propiedades);
 
         assertThatCode(() -> conRedisCaido.exigir("x", 1).block()).doesNotThrowAnyException();
@@ -77,7 +78,8 @@ class LimitadorDeTasaTests {
     @Test
     void apagadoNoTocaRedis() {
         ReactiveStringRedisTemplate redisMock = mock(ReactiveStringRedisTemplate.class);
-        var propiedades = new RateLimitProperties(false, Duration.ofMinutes(1), 1, 1, 1, List.of());
+        var propiedades =
+                new RateLimitProperties(false, Duration.ofMinutes(1), 1, 1, 1, 1, List.of());
 
         StepVerifier.create(new LimitadorDeTasa(redisMock, propiedades).exigir("x", 0))
                 .verifyComplete();
