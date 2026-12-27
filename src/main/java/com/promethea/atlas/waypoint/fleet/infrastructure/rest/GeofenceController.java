@@ -2,11 +2,13 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.application.GeofenceService;
+import com.promethea.atlas.waypoint.fleet.domain.GeofencePurpose;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,7 +48,10 @@ public class GeofenceController {
                         geofenceRequest.name(),
                         geofenceRequest.vertices(),
                         geofenceRequest.speedLimitKmh(),
-                        geofenceRequest.esGlobal())
+                        geofenceRequest.esGlobal(),
+                        geofenceRequest.purpose() == null
+                                ? null
+                                : GeofencePurpose.valueOf(geofenceRequest.purpose()))
                 .map(
                         geofence -> {
                             GeofenceResponse response =
@@ -79,7 +84,10 @@ public class GeofenceController {
                         geofenceUpdateRequest.name(),
                         geofenceUpdateRequest.vertices(),
                         geofenceUpdateRequest.speedLimitKmh(),
-                        geofenceUpdateRequest.fleetWide())
+                        geofenceUpdateRequest.fleetWide(),
+                        geofenceUpdateRequest.purpose() == null
+                                ? null
+                                : GeofencePurpose.valueOf(geofenceUpdateRequest.purpose()))
                 .map(
                         geofence -> {
                             GeofenceResponse response =
@@ -176,24 +184,26 @@ public class GeofenceController {
     @GetMapping("/geofences")
     @Operation(
             summary = "Lista geocercas",
-            description = "Devuelve una lista paginada de geocercas")
+            description = "Lista paginada por nombre, filtrable por propósito.")
     @ApiResponse(responseCode = "200", description = "Lista de geocercas obtenida con éxito")
     @ApiResponse(
             responseCode = "403",
             description = "Acceso denegado: el usuario no tiene permisos para listar geocercas")
     @ApiResponse(
             responseCode = "422",
-            description = "Error de validación: parámetros de paginación inválidos")
+            description = "Error de validación: parámetros de paginación o propósito inválidos")
     public Mono<ResponseEntity<GeofencePageResponse>> listar(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        return geofenceService
-                .listar(new PageParams(page, size))
-                .map(
-                        result -> {
-                            GeofencePageResponse response =
-                                    GeofencePageResponse.desde(result, geofenceService::poligono);
-                            return ResponseEntity.ok(response);
-                        });
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) @Nullable String purpose) {
+        return Mono.defer(
+                        () -> {
+                            String filtro = FiltroProposito.aFiltro(purpose);
+                            return geofenceService.listar(
+                                    new PageParams(page, size),
+                                    filtro == null ? null : GeofencePurpose.valueOf(filtro));
+                        })
+                .map(result -> GeofencePageResponse.desde(result, geofenceService::poligono))
+                .map(ResponseEntity::ok);
     }
 }

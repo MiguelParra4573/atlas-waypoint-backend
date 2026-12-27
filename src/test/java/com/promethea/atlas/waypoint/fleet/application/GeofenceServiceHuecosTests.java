@@ -11,6 +11,7 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicateGeofenceNameException;
 import com.promethea.atlas.waypoint.fleet.domain.Geofence;
 import com.promethea.atlas.waypoint.fleet.domain.GeofenceNotFoundException;
+import com.promethea.atlas.waypoint.fleet.domain.GeofencePurpose;
 import com.promethea.atlas.waypoint.fleet.domain.InvalidPolygonException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
@@ -41,7 +42,7 @@ class GeofenceServiceHuecosTests {
         vehiculos = mock(VehicleStore.class);
         PolygonFormat formato = mock(PolygonFormat.class);
         service = new GeofenceService(geocercas, vehiculos, formato);
-        existente = new Geofence(id, "Centro", "X", null, true, null, false);
+        existente = new Geofence(id, "Centro", "X", null, true, null, false, GeofencePurpose.OTHER);
 
         when(formato.escribir(any())).thenReturn("Y");
         when(geocercas.buscarPorId(id)).thenReturn(Mono.just(existente));

@@ -14,7 +14,8 @@ public record GeofenceResponse(
         @Nullable Integer speedLimitKmh,
         boolean active,
         boolean fleetWide,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        String purpose) {
     public static GeofenceResponse desde(Geofence geocerca, Polygon poligono) {
         return new GeofenceResponse(
                 geocerca.id(),
@@ -23,6 +24,7 @@ public record GeofenceResponse(
                 geocerca.speedLimitKmh(),
                 geocerca.active(),
                 geocerca.fleetWide(),
-                geocerca.createdAt());
+                geocerca.createdAt(),
+                geocerca.purpose().name());
     }
 }

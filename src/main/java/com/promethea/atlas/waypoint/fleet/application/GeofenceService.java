@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicateGeofenceNameException;
 import com.promethea.atlas.waypoint.fleet.domain.Geofence;
 import com.promethea.atlas.waypoint.fleet.domain.GeofenceNotFoundException;
+import com.promethea.atlas.waypoint.fleet.domain.GeofencePurpose;
 import com.promethea.atlas.waypoint.fleet.domain.Polygon;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
@@ -34,6 +35,16 @@ public class GeofenceService {
             List<Vertex> vertices,
             @Nullable Integer speedLimitKmh,
             boolean fleetWide) {
+        return crear(name, vertices, speedLimitKmh, fleetWide, null);
+    }
+
+    /** Un {@code purpose} nulo crea la geocerca como {@code OTHER}. */
+    public Mono<Geofence> crear(
+            String name,
+            List<Vertex> vertices,
+            @Nullable Integer speedLimitKmh,
+            boolean fleetWide,
+            @Nullable GeofencePurpose purpose) {
         return Mono.fromCallable(() -> escribirSinCruces(vertices))
                 .flatMap(
                         polygon ->
@@ -53,7 +64,11 @@ public class GeofenceService {
                                                                     polygon,
                                                                     speedLimitKmh,
                                                                     fleetWide);
-                                                    return geocercas.guardar(geofence);
+                                                    return geocercas.guardar(
+                                                            purpose == null
+                                                                    ? geofence
+                                                                    : geofence.conProposito(
+                                                                            purpose));
                                                 }));
     }
 
@@ -61,16 +76,27 @@ public class GeofenceService {
         return editar(id, null, vertices, speedLimitKmh, null);
     }
 
-    /**
-     * Edita polígono y límite y, si vienen, el nombre (422 si es el de otra geocerca) y el alcance
-     * global. Un {@code name} o {@code fleetWide} nulo conserva el valor actual.
-     */
     public Mono<Geofence> editar(
             UUID id,
             @Nullable String name,
             List<Vertex> vertices,
             @Nullable Integer speedLimitKmh,
             @Nullable Boolean fleetWide) {
+        return editar(id, name, vertices, speedLimitKmh, fleetWide, null);
+    }
+
+    /**
+     * Edita polígono y límite y, si vienen, el nombre (422 si es el de otra geocerca), el alcance
+     * global y el propósito. Un {@code name}, {@code fleetWide} o {@code purpose} nulo conserva el
+     * valor actual.
+     */
+    public Mono<Geofence> editar(
+            UUID id,
+            @Nullable String name,
+            List<Vertex> vertices,
+            @Nullable Integer speedLimitKmh,
+            @Nullable Boolean fleetWide,
+            @Nullable GeofencePurpose purpose) {
         return buscar(id)
                 .flatMap(
                         existente ->
@@ -82,6 +108,9 @@ public class GeofenceService {
                                                                     polygon, speedLimitKmh);
                                                     if (fleetWide != null) {
                                                         editada = editada.conAlcance(fleetWide);
+                                                    }
+                                                    if (purpose != null) {
+                                                        editada = editada.conProposito(purpose);
                                                     }
                                                     return conNombre(editada, name);
                                                 }))
@@ -173,10 +202,12 @@ public class GeofenceService {
                                 .flatMap(geofence -> geocercas.asignar(vehicleId, geofenceId)));
     }
 
-    public Mono<PagedResult<Geofence>> listar(PageParams pagina) {
+    /** Por nombre, activas o no; {@code purpose} nulo no filtra. */
+    public Mono<PagedResult<Geofence>> listar(
+            PageParams pagina, @Nullable GeofencePurpose purpose) {
         return Mono.zip(
-                geocercas.listar(pagina).collectList(),
-                geocercas.contar(),
+                geocercas.listar(pagina, purpose).collectList(),
+                geocercas.contar(purpose),
                 (geofences, total) ->
                         new PagedResult<>(geofences, pagina.page(), pagina.size(), total));
     }

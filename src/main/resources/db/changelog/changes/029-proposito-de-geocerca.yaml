@@ -1,0 +1,22 @@
+# P03: para qué sirve cada geocerca. Es descriptivo: no cambia qué se evalúa ni crea alertas. No se
+# edita ningún changeSet anterior.
+databaseChangeLog:
+  - changeSet:
+      id: 029-01-proposito-de-geocerca
+      author: miguel
+      comment: >-
+        Las geocercas que ya existen quedan en OTHER. El valor por defecto se conserva para las
+        altas que no lo mandan, como las de las semillas anteriores.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE geofence
+                ADD COLUMN purpose varchar(20) NOT NULL DEFAULT 'OTHER',
+                ADD CONSTRAINT ck_geofence_purpose
+                  CHECK (purpose IN ('DELIVERY', 'SLOW_ZONE', 'RISK', 'DEPOT', 'OTHER'));
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE geofence
+                DROP CONSTRAINT ck_geofence_purpose,
+                DROP COLUMN purpose;
