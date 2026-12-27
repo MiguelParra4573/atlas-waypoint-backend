@@ -133,7 +133,7 @@ class PerfilPropioTests {
     void usuarioInactivoInexistenteOSinSujetoDa401() {
         AppUser ana = guardar("ana@flota.com", "Ana", "SUPERVISOR");
         String token = tokenDe(ana);
-        usuarios.save(ana.desactivado()).block();
+        usuarios.actualizarEstado(Objects.requireNonNull(ana.id()), false).block();
 
         rechazado(token);
         rechazado(tokens.deUsuario(UUID.randomUUID(), List.of()));

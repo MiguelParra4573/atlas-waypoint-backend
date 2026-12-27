@@ -21,12 +21,32 @@ public class UserStoreAdapter implements UserStore {
     }
 
     @Override
-    public Mono<AppUser> guardar(AppUser usuario) {
+    public Mono<AppUser> insertar(AppUser usuario) {
         return appUserRepository
                 .save(usuario)
                 .onErrorMap(
                         DuplicateKeyException.class,
                         e -> new DuplicateEmailException(usuario.email()));
+    }
+
+    @Override
+    public Mono<AppUser> buscarPorIdBloqueando(UUID id) {
+        return appUserRepository.findByIdBloqueando(id);
+    }
+
+    @Override
+    public Mono<Void> actualizarRol(UUID id, String rol) {
+        return appUserRepository.actualizarRol(id, rol).then();
+    }
+
+    @Override
+    public Mono<Void> actualizarEstado(UUID id, boolean activo) {
+        return appUserRepository.actualizarEstado(id, activo).then();
+    }
+
+    @Override
+    public Mono<Void> actualizarContrasena(UUID id, String passwordHash, boolean debeCambiarla) {
+        return appUserRepository.actualizarContrasena(id, passwordHash, debeCambiarla).then();
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.security.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -55,8 +56,12 @@ class UserServiceTests {
         when(generador.generar()).thenReturn("temporal-fija");
         when(hasher.hash(any())).thenReturn(Mono.just("hash-falso"));
         when(usuarios.existeEmail(any())).thenReturn(Mono.just(false));
-        when(usuarios.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(usuarios.insertar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(refreshTokens.revocarDelUsuario(any())).thenReturn(Mono.empty());
+        when(usuarios.actualizarRol(any(), any())).thenReturn(Mono.empty());
+        when(usuarios.actualizarEstado(any(), anyBoolean())).thenReturn(Mono.empty());
+        when(usuarios.actualizarContrasena(any(), any(), anyBoolean())).thenReturn(Mono.empty());
+        when(usuarios.buscarPorId(any())).thenReturn(Mono.just(inactivo()));
     }
 
     @Test
@@ -84,7 +89,7 @@ class UserServiceTests {
                 .verify();
 
         verify(hasher, never()).hash(any());
-        verify(usuarios, never()).guardar(any());
+        noSeEscribio();
     }
 
     @Test
@@ -93,34 +98,35 @@ class UserServiceTests {
                 .expectError(InvalidRoleException.class)
                 .verify();
 
-        verify(usuarios, never()).guardar(any());
+        noSeEscribio();
     }
 
     @Test
     void cambiarRolDeUsuarioInexistenteFalla() {
-        when(usuarios.buscarPorId(any())).thenReturn(Mono.empty());
+        when(usuarios.buscarPorIdBloqueando(any())).thenReturn(Mono.empty());
 
         StepVerifier.create(service.cambiarRol(id, "SUPERVISOR"))
                 .expectError(UserNotFoundException.class)
                 .verify();
 
-        verify(usuarios, never()).guardar(any());
+        noSeEscribio();
     }
 
     @Test
     void desactivarDosVecesNoVuelveAGuardar() {
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(usuario().desactivado()));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(inactivo()));
 
         StepVerifier.create(service.desactivar(id))
                 .assertNext(usuario -> assertThat(usuario.active()).isFalse())
                 .verifyComplete();
 
-        verify(usuarios, never()).guardar(any());
+        noSeEscribio();
     }
 
     @Test
     void reactivarSinContrasenaNuevaNoGeneraTemporal() {
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(usuario().desactivado()));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(inactivo()));
+        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(usuario()));
 
         StepVerifier.create(service.reactivar(id, false))
                 .assertNext(
@@ -133,53 +139,75 @@ class UserServiceTests {
 
         verify(generador, never()).generar();
         verify(hasher, never()).hash(any());
+        verify(usuarios).actualizarEstado(id, true);
+        verify(usuarios, never()).actualizarContrasena(any(), any(), anyBoolean());
     }
 
     @Test
     void desactivarAlUltimoGestorFallaSinGuardar() {
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(admin()));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(admin()));
         when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(1L));
 
         StepVerifier.create(service.desactivar(id))
                 .expectError(LastUserManagerException.class)
                 .verify();
 
-        verify(usuarios, never()).guardar(any());
+        noSeEscribio();
     }
 
     @Test
     void quitarleElRolAlUltimoGestorFallaSinGuardar() {
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(admin()));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(admin()));
         when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(1L));
 
         StepVerifier.create(service.cambiarRol(id, "SUPERVISOR"))
                 .expectError(LastUserManagerException.class)
                 .verify();
 
-        verify(usuarios, never()).guardar(any());
+        noSeEscribio();
     }
 
     @Test
     void desactivarUnGestorCuandoHayOtroGuarda() {
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(admin()));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(admin()));
         when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(2L));
 
         StepVerifier.create(service.desactivar(id))
                 .assertNext(usuario -> assertThat(usuario.active()).isFalse())
                 .verifyComplete();
 
-        verify(usuarios).guardar(any());
+        verify(usuarios).actualizarEstado(id, false);
     }
 
     @Test
     void desactivarAQuienNoGestionaNoCuentaGestores() {
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(usuario()));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(usuario()));
 
         StepVerifier.create(service.desactivar(id))
                 .assertNext(usuario -> assertThat(usuario.active()).isFalse())
                 .verifyComplete();
 
         verify(usuarios, never()).contarActivosCon(any());
+    }
+
+    private static AppUser inactivo() {
+        return new AppUser(
+                null,
+                "ana@flota.com",
+                "Ana",
+                "hash-viejo",
+                "DESPACHADOR",
+                false,
+                false,
+                null,
+                null);
+    }
+
+    private void noSeEscribio() {
+        verify(usuarios, never()).insertar(any());
+        verify(usuarios, never()).actualizarRol(any(), any());
+        verify(usuarios, never()).actualizarEstado(any(), anyBoolean());
+        verify(usuarios, never()).actualizarContrasena(any(), any(), anyBoolean());
     }
 
     private static AppUser admin() {
@@ -192,7 +220,7 @@ class UserServiceTests {
 
     @Test
     void desactivarRevocaLasSesiones() {
-        when(usuarios.buscarPorId(id)).thenReturn(Mono.just(usuario()));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(usuario()));
 
         StepVerifier.create(service.desactivar(id))
                 .assertNext(usuario -> assertThat(usuario.active()).isFalse())

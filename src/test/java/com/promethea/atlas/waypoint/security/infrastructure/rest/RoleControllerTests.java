@@ -228,7 +228,9 @@ class RoleControllerTests {
     @Test
     void borrarRolDeUsuarioInactivoDevuelve409() {
         alta("AUDITOR", List.of("VER_OPERACION")).expectStatus().isCreated();
-        usuarios.save(usuario("AUDITOR").desactivado()).block();
+        usuarios.save(usuario("AUDITOR"))
+                .flatMap(u -> usuarios.actualizarEstado(Objects.requireNonNull(u.id()), false))
+                .block();
 
         borrado("AUDITOR").expectStatus().isEqualTo(HttpStatus.CONFLICT);
 

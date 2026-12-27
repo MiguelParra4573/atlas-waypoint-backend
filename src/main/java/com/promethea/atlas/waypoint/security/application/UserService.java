@@ -53,7 +53,7 @@ public class UserService {
                                                     return hasher.hash(temporal)
                                                             .flatMap(
                                                                     hash ->
-                                                                            usuarios.guardar(
+                                                                            usuarios.insertar(
                                                                                     AppUser
                                                                                             .nuevoConTemporal(
                                                                                                     correo,
@@ -68,44 +68,54 @@ public class UserService {
                                                 }));
     }
 
+    @Transactional
     public Mono<AppUser> cambiarRol(UUID id, String role) {
         return validarRol(role)
                 .flatMap(
                         rol ->
-                                usuarios.buscarPorId(id)
-                                        .switchIfEmpty(
-                                                Mono.error(() -> new UserNotFoundException(id)))
+                                bloquear(id)
                                         .flatMap(
                                                 usuario -> {
                                                     if (usuario.role().equals(rol)) {
                                                         return Mono.just(usuario);
                                                     }
-                                                    return guardarSinDejarSinGestor(
-                                                            usuario, usuario.conRol(rol));
+                                                    return exigirQueQuedeUnGestor(
+                                                                    usuario, rol, usuario.active())
+                                                            .then(
+                                                                    Mono.defer(
+                                                                            () ->
+                                                                                    usuarios
+                                                                                            .actualizarRol(
+                                                                                                    id,
+                                                                                                    rol)))
+                                                            .then(releer(id));
                                                 }));
     }
 
     @Transactional
     public Mono<AppUser> desactivar(UUID id) {
-        return usuarios.buscarPorId(id)
-                .switchIfEmpty(Mono.error(() -> new UserNotFoundException(id)))
+        return bloquear(id)
                 .flatMap(
                         usuario -> {
                             if (!usuario.active()) {
                                 return Mono.just(usuario);
                             }
-                            return guardarSinDejarSinGestor(usuario, usuario.desactivado());
+                            return exigirQueQuedeUnGestor(usuario, usuario.role(), false)
+                                    .then(Mono.defer(() -> usuarios.actualizarEstado(id, false)))
+                                    .then(releer(id));
                         })
                 .flatMap(usuario -> refreshTokens.revocarDelUsuario(id).thenReturn(usuario));
     }
 
+    @Transactional
     public Mono<UserWithTemporaryPassword> reactivar(UUID id, boolean contrasenaNueva) {
-        return usuarios.buscarPorId(id)
-                .switchIfEmpty(Mono.error(() -> new UserNotFoundException(id)))
+        return bloquear(id)
                 .flatMap(
                         usuario -> {
+                            Mono<Void> activar =
+                                    Mono.defer(() -> usuarios.actualizarEstado(id, true));
                             if (!contrasenaNueva) {
-                                return usuarios.guardar(usuario.reactivado())
+                                return activar.then(releer(id))
                                         .map(
                                                 guardado ->
                                                         new UserWithTemporaryPassword(
@@ -115,9 +125,15 @@ public class UserService {
                             return hasher.hash(temporal)
                                     .flatMap(
                                             hash ->
-                                                    usuarios.guardar(
-                                                            usuario.reactivado()
-                                                                    .conContrasena(hash)))
+                                                    activar.then(
+                                                            Mono.defer(
+                                                                    () ->
+                                                                            usuarios
+                                                                                    .actualizarContrasena(
+                                                                                            id,
+                                                                                            hash,
+                                                                                            true))))
+                                    .then(releer(id))
                                     .map(
                                             guardado ->
                                                     new UserWithTemporaryPassword(
@@ -142,37 +158,38 @@ public class UserService {
                                         : Mono.error(() -> new InvalidRoleException(rol)));
     }
 
-    /**
-     * Guarda el cambio, salvo que deje el sistema sin ningún usuario activo que gestione usuarios
-     * (G-WPT-047). Solo cuenta gestores cuando el cambio le quita ese permiso a un usuario activo
-     * que lo tenía; los demás cambios se guardan directo.
-     *
-     * <p>Límite conocido: dos gestores que se desactivan el uno al otro a la vez ven los dos un
-     * conteo de 2 y pasan. Cerrarlo exige un candado en la transacción; queda anotado en GAPS.
-     */
-    private Mono<AppUser> guardarSinDejarSinGestor(AppUser actual, AppUser cambiado) {
-        return Mono.zip(gestionaUsuarios(actual), gestionaUsuarios(cambiado))
-                .flatMap(
-                        antesYDespues -> {
-                            boolean pierdeElPermiso =
-                                    antesYDespues.getT1() && !antesYDespues.getT2();
-                            if (!pierdeElPermiso) {
-                                return usuarios.guardar(cambiado);
-                            }
-                            return usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)
-                                    .flatMap(
-                                            gestores ->
-                                                    gestores <= 1
-                                                            ? Mono.error(
-                                                                    LastUserManagerException::new)
-                                                            : usuarios.guardar(cambiado));
-                        });
+    private Mono<AppUser> bloquear(UUID id) {
+        return usuarios.buscarPorIdBloqueando(id)
+                .switchIfEmpty(Mono.error(() -> new UserNotFoundException(id)));
     }
 
-    private Mono<Boolean> gestionaUsuarios(AppUser usuario) {
-        if (!usuario.active()) {
+    /** El usuario tal como quedó tras actualizarlo. */
+    private Mono<AppUser> releer(UUID id) {
+        return Mono.defer(() -> usuarios.buscarPorId(id))
+                .switchIfEmpty(Mono.error(() -> new UserNotFoundException(id)));
+    }
+
+    /**
+     * Falla si el cambio deja el sistema sin ningún usuario activo que gestione usuarios
+     * (G-WPT-047). Solo cuenta gestores cuando el cambio le quita ese permiso a un usuario activo
+     * que lo tenía.
+     */
+    private Mono<Void> exigirQueQuedeUnGestor(
+            AppUser actual, String rolNuevo, boolean activoNuevo) {
+        return Mono.zip(
+                        gestionaUsuarios(actual.role(), actual.active()),
+                        gestionaUsuarios(rolNuevo, activoNuevo))
+                .filter(antesYDespues -> antesYDespues.getT1() && !antesYDespues.getT2())
+                .flatMap(pierde -> usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS))
+                .filter(gestores -> gestores <= 1)
+                .flatMap(gestores -> Mono.error(new LastUserManagerException()))
+                .then();
+    }
+
+    private Mono<Boolean> gestionaUsuarios(String rol, boolean activo) {
+        if (!activo) {
             return Mono.just(false);
         }
-        return roles.tienePermiso(usuario.role(), Permission.GESTIONAR_USUARIOS);
+        return roles.tienePermiso(rol, Permission.GESTIONAR_USUARIOS);
     }
 }

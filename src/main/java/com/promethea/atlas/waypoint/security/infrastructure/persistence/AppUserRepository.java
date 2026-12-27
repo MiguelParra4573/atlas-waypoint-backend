@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.security.infrastructure.persistence;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
@@ -17,6 +18,29 @@ public interface AppUserRepository extends ReactiveCrudRepository<AppUser, UUID>
 
     /** La usará P07 para iniciar sesión. */
     Mono<AppUser> findByEmail(String email);
+
+    /** Bloquea la fila sin impedir que otras tablas la referencien. */
+    @Query("SELECT * FROM app_user WHERE id = :id FOR NO KEY UPDATE")
+    Mono<AppUser> findByIdBloqueando(UUID id);
+
+    @Modifying
+    @Query("UPDATE app_user SET role = :rol, updated_at = now() WHERE id = :id")
+    Mono<Integer> actualizarRol(UUID id, String rol);
+
+    @Modifying
+    @Query("UPDATE app_user SET active = :activo, updated_at = now() WHERE id = :id")
+    Mono<Integer> actualizarEstado(UUID id, boolean activo);
+
+    @Modifying
+    @Query(
+            """
+            UPDATE app_user
+            SET password_hash = :passwordHash,
+                must_change_password = :debeCambiarla,
+                updated_at = now()
+            WHERE id = :id
+            """)
+    Mono<Integer> actualizarContrasena(UUID id, String passwordHash, boolean debeCambiarla);
 
     /** Activos e inactivos, ordenados por correo: es el listado de gestión. */
     @Query(

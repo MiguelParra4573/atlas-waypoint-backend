@@ -37,57 +37,6 @@ public record AppUser(
         return new AppUser(null, email, fullName, passwordHash, role, true, true, null, null);
     }
 
-    public AppUser conRol(String nuevo) {
-        return new AppUser(
-                id,
-                email,
-                fullName,
-                passwordHash,
-                nuevo,
-                active,
-                mustChangePassword,
-                createdAt,
-                updatedAt);
-    }
-
-    public AppUser desactivado() {
-        return new AppUser(
-                id,
-                email,
-                fullName,
-                passwordHash,
-                role,
-                false,
-                mustChangePassword,
-                createdAt,
-                updatedAt);
-    }
-
-    public AppUser reactivado() {
-        return new AppUser(
-                id,
-                email,
-                fullName,
-                passwordHash,
-                role,
-                true,
-                mustChangePassword,
-                createdAt,
-                updatedAt);
-    }
-
-    /** Contraseña temporal puesta por un gestor: obliga a cambiarla en el próximo acceso. */
-    public AppUser conContrasena(String passwordHash) {
-        return new AppUser(
-                id, email, fullName, passwordHash, role, active, true, createdAt, updatedAt);
-    }
-
-    /** Contraseña elegida por el propio usuario: levanta la obligación de cambiarla. */
-    public AppUser conContrasenaPropia(String passwordHash) {
-        return new AppUser(
-                id, email, fullName, passwordHash, role, active, false, createdAt, updatedAt);
-    }
-
     @Override
     public String toString() {
         return "AppUser{"

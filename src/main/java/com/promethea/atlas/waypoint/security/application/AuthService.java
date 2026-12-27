@@ -148,7 +148,7 @@ public class AuthService {
     @Transactional
     public Mono<Void> cambiarContrasena(UUID userId, String actual, String nueva) {
         return userStore
-                .buscarPorId(userId)
+                .buscarPorIdBloqueando(userId)
                 .filter(AppUser::active)
                 .switchIfEmpty(Mono.error(InvalidSessionException::new))
                 .flatMap(
@@ -173,8 +173,8 @@ public class AuthService {
                                                                 : passwordHasher.hash(nueva))
                                         .flatMap(
                                                 hash ->
-                                                        userStore.guardar(
-                                                                usuario.conContrasenaPropia(hash)))
+                                                        userStore.actualizarContrasena(
+                                                                userId, hash, false))
                                         .then(refreshTokenStore.revocarDelUsuario(userId)));
     }
 }

@@ -40,28 +40,4 @@ class AppUserTests {
 
         assertThat(creado.toString()).doesNotContain("hash-secreto").contains("ana@flota.com");
     }
-
-    @Test
-    void desactivarYReactivarVuelveAActivo() {
-        AppUser inactivo = usuario("hash-falso").desactivado();
-        AppUser reactivado = inactivo.reactivado();
-
-        assertThat(inactivo.active()).isFalse();
-        assertThat(reactivado.active()).isTrue();
-    }
-
-    @Test
-    void lasCopiasNoCambianElOriginal() {
-        AppUser original = usuario("hash-viejo");
-
-        AppUser conOtroRol = original.conRol("SUPERVISOR");
-        AppUser conOtroHash = original.conContrasena("hash-nuevo");
-
-        assertThat(original.role()).isEqualTo("DESPACHADOR");
-        assertThat(original.passwordHash()).isEqualTo("hash-viejo");
-        assertThat(conOtroRol.role()).isEqualTo("SUPERVISOR");
-        assertThat(conOtroRol.email()).isEqualTo(original.email());
-        assertThat(conOtroHash.passwordHash()).isEqualTo("hash-nuevo");
-        assertThat(conOtroHash.role()).isEqualTo("DESPACHADOR");
-    }
 }

@@ -88,7 +88,9 @@ class AppUserRepositoryTests {
     @Test
     void cuentaSoloLosActivosConElPermiso() {
         usuarios.save(usuario("activa@flota.com")).block();
-        usuarios.save(usuario("inactiva@flota.com").desactivado()).block();
+        usuarios.save(usuario("inactiva@flota.com"))
+                .flatMap(u -> usuarios.actualizarEstado(Objects.requireNonNull(u.id()), false))
+                .block();
         usuarios.save(AppUser.nuevo("sup@flota.com", "Sup", "hash-falso", "SUPERVISOR")).block();
 
         StepVerifier.create(usuarios.contarActivosConPermiso("GESTIONAR_USUARIOS"))

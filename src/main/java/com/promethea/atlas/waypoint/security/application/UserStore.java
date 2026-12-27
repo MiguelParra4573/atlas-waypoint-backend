@@ -7,11 +7,21 @@ import java.util.UUID;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+/**
+ * Puerto de salida de los usuarios. Sobre un usuario que ya existe no se reescribe la fila entera:
+ * cada operación actualiza solo sus columnas, para que dos cambios simultáneos no se pisen.
+ */
 public interface UserStore {
 
-    Mono<AppUser> guardar(AppUser usuario);
+    Mono<AppUser> insertar(AppUser usuario);
 
     Mono<AppUser> buscarPorId(UUID id);
+
+    /**
+     * Como {@link #buscarPorId}, pero deja la fila bloqueada hasta el fin de la transacción: todo
+     * lo que cambia la contraseña, el estado o las sesiones de un usuario pasa antes por aquí.
+     */
+    Mono<AppUser> buscarPorIdBloqueando(UUID id);
 
     Mono<AppUser> buscarPorEmail(String email);
 
@@ -23,4 +33,10 @@ public interface UserStore {
 
     /** Cuántos usuarios activos tienen un rol con ese permiso. */
     Mono<Long> contarActivosCon(Permission permiso);
+
+    Mono<Void> actualizarRol(UUID id, String rol);
+
+    Mono<Void> actualizarEstado(UUID id, boolean activo);
+
+    Mono<Void> actualizarContrasena(UUID id, String passwordHash, boolean debeCambiarla);
 }
