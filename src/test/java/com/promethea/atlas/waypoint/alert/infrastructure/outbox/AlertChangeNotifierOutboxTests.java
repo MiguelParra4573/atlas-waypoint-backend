@@ -12,6 +12,7 @@ import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertStatus;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import com.promethea.atlas.waypoint.common.outbox.OutboxMensaje;
 import com.promethea.atlas.waypoint.common.outbox.OutboxStore;
 import java.nio.file.Files;
@@ -85,7 +86,7 @@ class AlertChangeNotifierOutboxTests {
         OutboxMensaje mensaje = registrada(activa.reconocida(usuario, T0.plusMinutes(1)));
 
         JsonNode nodo = json.readTree(mensaje.payload());
-        assertThat(nodo.get("schemaVersion").asInt()).isEqualTo(4);
+        assertThat(nodo.get("schemaVersion").asInt()).isEqualTo(5);
         assertThat(nodo.get("eventType").stringValue()).isEqualTo("ALERT_ACKNOWLEDGED");
         assertThat(nodo.get("id").stringValue()).isEqualTo(activa.id().toString());
         assertThat(nodo.get("vehicleId").stringValue()).isEqualTo(vehicleId.toString());
@@ -134,7 +135,7 @@ class AlertChangeNotifierOutboxTests {
     void elContratoVersionadoDeclaraExactamenteLosCamposDelMensaje() throws Exception {
         JsonNode contrato =
                 json.readTree(
-                        Files.readString(Path.of("contracts/events/alert/alerts.events.v4.json")));
+                        Files.readString(Path.of("contracts/events/alert/alerts.events.v5.json")));
         JsonNode mensaje = json.readTree(registrada(activa).payload());
 
         assertThat(mensaje.propertyNames())
@@ -165,5 +166,23 @@ class AlertChangeNotifierOutboxTests {
                 .verify();
 
         verify(outbox, never()).registrar(any());
+    }
+
+    @Test
+    void elMensajeV5LlevaElMotivo() {
+        Alert conMotivo =
+                activa.conMotivo(
+                        MotivoDeAlerta.en(new PuntoGeo(-0.18, -78.48))
+                                .conMedida(112.5, 80d)
+                                .conZona("Centro"));
+
+        JsonNode nodo = json.readTree(registrada(conMotivo).payload());
+
+        assertThat(nodo.get("schemaVersion").intValue()).isEqualTo(5);
+        assertThat(nodo.get("measuredValue").doubleValue()).isEqualTo(112.5);
+        assertThat(nodo.get("thresholdValue").doubleValue()).isEqualTo(80);
+        assertThat(nodo.get("zoneName").stringValue()).isEqualTo("Centro");
+        assertThat(nodo.get("lat").doubleValue()).isEqualTo(-0.18);
+        assertThat(nodo.get("lon").doubleValue()).isEqualTo(-78.48);
     }
 }

@@ -38,10 +38,11 @@ public class CambiosDelNegocioConsumer {
 
     /**
      * Versiones del mensaje de {@code alerts.events} que entiende este consumidor. La 3 solo añade
-     * un tipo de alerta; la 4 añade dos tipos y la regla ({@code ruleId} y {@code ruleName}), que
-     * en un mensaje anterior salen nulos.
+     * un tipo de alerta; la 4 añade dos tipos y la regla ({@code ruleId} y {@code ruleName}); la 5,
+     * el motivo ({@code measuredValue}, {@code thresholdValue}, {@code zoneName}, {@code lat} y
+     * {@code lon}). Lo que un mensaje anterior no trae sale nulo.
      */
-    static final Set<Integer> VERSIONES_ALERTA = Set.of(2, 3, 4);
+    static final Set<Integer> VERSIONES_ALERTA = Set.of(2, 3, 4, 5);
 
     /** Versiones del mensaje de {@code deliveries.events} que entiende este consumidor. */
     static final Set<Integer> VERSIONES_ENTREGA = Set.of(1);
@@ -64,7 +65,12 @@ public class CambiosDelNegocioConsumer {
                     "acknowledgedAt",
                     "resolvedAt",
                     "ruleId",
-                    "ruleName");
+                    "ruleName",
+                    "measuredValue",
+                    "thresholdValue",
+                    "zoneName",
+                    "lat",
+                    "lon");
 
     static final List<String> CAMPOS_ENTREGA =
             List.of(

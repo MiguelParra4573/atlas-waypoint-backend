@@ -16,4 +16,14 @@ public record AlertaDelVehiculo(
         OffsetDateTime triggeredAt,
         @Nullable OffsetDateTime resolvedAt,
         @Nullable UUID ruleId,
-        @Nullable String ruleName) {}
+        @Nullable String ruleName,
+        Motivo motivo) {
+
+    /** Por qué y dónde se abrió; todo nulo en las alertas anteriores a guardarlo. */
+    public record Motivo(
+            @Nullable Double measuredValue,
+            @Nullable Double thresholdValue,
+            @Nullable String zoneName,
+            @Nullable Double lat,
+            @Nullable Double lon) {}
+}

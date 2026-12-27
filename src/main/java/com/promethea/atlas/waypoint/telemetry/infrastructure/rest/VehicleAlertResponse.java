@@ -14,7 +14,12 @@ public record VehicleAlertResponse(
         OffsetDateTime triggeredAt,
         @Nullable OffsetDateTime resolvedAt,
         @Nullable UUID ruleId,
-        @Nullable String ruleName) {
+        @Nullable String ruleName,
+        @Nullable Double measuredValue,
+        @Nullable Double thresholdValue,
+        @Nullable String zoneName,
+        @Nullable Double lat,
+        @Nullable Double lon) {
 
     public static VehicleAlertResponse desde(AlertaDelVehiculo alerta) {
         return new VehicleAlertResponse(
@@ -25,6 +30,11 @@ public record VehicleAlertResponse(
                 alerta.triggeredAt(),
                 alerta.resolvedAt(),
                 alerta.ruleId(),
-                alerta.ruleName());
+                alerta.ruleName(),
+                alerta.motivo().measuredValue(),
+                alerta.motivo().thresholdValue(),
+                alerta.motivo().zoneName(),
+                alerta.motivo().lat(),
+                alerta.motivo().lon());
     }
 }

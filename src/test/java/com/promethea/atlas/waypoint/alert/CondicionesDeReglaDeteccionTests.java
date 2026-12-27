@@ -247,7 +247,7 @@ class CondicionesDeReglaDeteccionTests {
         assertThat(abiertas(AlertType.ZONE_ENTRY)).isEmpty();
         assertThat(eventos())
                 .containsExactly(
-                        "ALERT_CREATED 4 ZONE_ENTRY Puerto", "ALERT_RESOLVED 4 ZONE_ENTRY Puerto");
+                        "ALERT_CREATED 5 ZONE_ENTRY Puerto", "ALERT_RESOLVED 5 ZONE_ENTRY Puerto");
     }
 
     @Test

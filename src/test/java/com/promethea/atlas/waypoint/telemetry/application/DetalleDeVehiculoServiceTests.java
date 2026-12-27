@@ -119,11 +119,22 @@ class DetalleDeVehiculoServiceTests {
         verify(posiciones, never()).recorrido(any(), any(), anyInt());
     }
 
+    private static final AlertaDelVehiculo.Motivo SIN_MOTIVO =
+            new AlertaDelVehiculo.Motivo(null, null, null, null, null);
+
     @Test
     void lasAlertasSonLasDelPuerto() {
         AlertaDelVehiculo a =
                 new AlertaDelVehiculo(
-                        UUID.randomUUID(), "SPEEDING", "HIGH", "ACTIVE", AHORA, null, null, null);
+                        UUID.randomUUID(),
+                        "SPEEDING",
+                        "HIGH",
+                        "ACTIVE",
+                        AHORA,
+                        null,
+                        null,
+                        null,
+                        SIN_MOTIVO);
         AlertaDelVehiculo b =
                 new AlertaDelVehiculo(
                         UUID.randomUUID(),
@@ -133,7 +144,8 @@ class DetalleDeVehiculoServiceTests {
                         AHORA.minusHours(1),
                         AHORA,
                         null,
-                        null);
+                        null,
+                        SIN_MOTIVO);
         when(alertas.delVehiculo(id)).thenReturn(Flux.just(a, b));
 
         StepVerifier.create(service.alertas(id)).expectNext(a, b).verifyComplete();
