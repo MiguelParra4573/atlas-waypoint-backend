@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.security.application;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
+import com.promethea.atlas.waypoint.security.domain.ActiveUserReactivationException;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.DuplicateEmailException;
 import com.promethea.atlas.waypoint.security.domain.InactiveUserPasswordResetException;
@@ -150,21 +151,27 @@ public class UserService {
                 .flatMap(usuario -> refreshTokens.revocarDelUsuario(id).thenReturn(usuario));
     }
 
+    /**
+     * Sin contraseña nueva es idempotente. Con ella solo vale para un inactivo: la de un activo se
+     * restablece, que además cierra sus sesiones.
+     */
     @Transactional
     public Mono<UserWithTemporaryPassword> reactivar(UUID id, boolean contrasenaNueva) {
         return bloquear(id)
                 .flatMap(
                         usuario -> {
-                            Mono<Void> activar =
-                                    Mono.defer(() -> usuarios.actualizarEstado(id, true));
-                            if (!contrasenaNueva) {
-                                return activar.then(releer(id))
-                                        .map(
-                                                guardado ->
-                                                        new UserWithTemporaryPassword(
-                                                                guardado, null));
+                            if (contrasenaNueva && usuario.active()) {
+                                return Mono.error(ActiveUserReactivationException::new);
                             }
-                            return activar.then(ponerTemporal(id));
+                            if (contrasenaNueva) {
+                                return usuarios.actualizarEstado(id, true).then(ponerTemporal(id));
+                            }
+                            Mono<AppUser> activo =
+                                    usuario.active()
+                                            ? Mono.just(usuario)
+                                            : usuarios.actualizarEstado(id, true).then(releer(id));
+                            return activo.map(
+                                    guardado -> new UserWithTemporaryPassword(guardado, null));
                         });
     }
 

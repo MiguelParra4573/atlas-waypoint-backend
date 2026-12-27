@@ -146,6 +146,9 @@ public class UserController {
                             + " temporal nueva, que sale una sola vez en la respuesta.")
     @ApiResponse(responseCode = "200", description = "Usuario reactivado correctamente")
     @ApiResponse(responseCode = "404", description = "Usuario no encontrado")
+    @ApiResponse(
+            responseCode = "409",
+            description = "newPassword=true sobre un usuario que ya está activo")
     public Mono<CreatedUserResponse> reactivar(
             @PathVariable UUID id, @RequestParam(defaultValue = "false") boolean newPassword) {
         return service.reactivar(id, newPassword).map(CreatedUserResponse::desde);

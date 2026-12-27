@@ -235,6 +235,35 @@ class ContrasenaTemporalControllerTests {
                 .isAfter(OffsetDateTime.now().plus(Duration.ofHours(71)));
     }
 
+    @Test
+    void reactivarConContrasenaNuevaAUnActivoDa409YNoCambiaNada() {
+        CreatedUserResponse creado = crear();
+        String cookie = cookieDe(Objects.requireNonNull(creado.temporaryPassword()));
+        String hash = leer(creado.user().id()).passwordHash();
+
+        client.post()
+                .uri("/users/{id}/reactivate?newPassword=true", creado.user().id())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(d -> assertThat(d.toString()).contains("ya está activo"));
+        client.post()
+                .uri("/users/{id}/reactivate", creado.user().id())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.user.active")
+                .isEqualTo(true)
+                .jsonPath("$.temporaryPassword")
+                .isEmpty();
+
+        assertThat(leer(creado.user().id()).passwordHash()).isEqualTo(hash);
+        assertThat(sesionesSinRevocar(cookie)).isEqualTo(1);
+    }
+
     private CreatedUserResponse crear() {
         return Objects.requireNonNull(
                 client.post()
