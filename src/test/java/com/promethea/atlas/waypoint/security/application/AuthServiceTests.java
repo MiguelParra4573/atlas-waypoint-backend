@@ -12,11 +12,13 @@ import com.promethea.atlas.waypoint.security.domain.InvalidCredentialsException;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.domain.RefreshToken;
+import com.promethea.atlas.waypoint.security.domain.TemporaryPasswordExpiredException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -61,6 +63,7 @@ class AuthServiceTests {
                         "secreto-solo-para-pruebas-de-32-caracteres-o-mas",
                         Duration.ofMinutes(15),
                         Duration.ofDays(7),
+                        Duration.ofHours(72),
                         true,
                         "http://localhost:15373",
                         List.of("127.0.0.1/32"));
@@ -79,6 +82,7 @@ class AuthServiceTests {
         when(secretos.huella(any())).thenAnswer(inv -> "huella-" + inv.<String>getArgument(0));
         when(refreshTokens.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(refreshTokens.revocarFamilia(any())).thenReturn(Mono.empty());
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(usuario(true)));
         when(roles.permisosDe(any())).thenReturn(Mono.just(Set.of(Permission.VER_OPERACION)));
         when(emisor.emitir(any(), any())).thenReturn(ACCESS);
     }
@@ -130,8 +134,62 @@ class AuthServiceTests {
 
     @Test
     void usuarioDesactivadoNoEntra() {
-        when(usuarios.buscarPorEmail(any())).thenReturn(Mono.just(usuario(false)));
-        when(hasher.coincide(any(), any())).thenReturn(Mono.just(true));
+        entraCon(usuario(false));
+
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta"))
+                .expectError(InvalidCredentialsException.class)
+                .verify();
+
+        verify(refreshTokens, never()).guardar(any());
+    }
+
+    @Test
+    void conLaTemporalVencidaNoEntra() {
+        entraCon(conTemporal(AHORA_UTC.minusSeconds(1)));
+
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta"))
+                .expectError(TemporaryPasswordExpiredException.class)
+                .verify();
+
+        verify(refreshTokens, never()).guardar(any());
+    }
+
+    @Test
+    void laTemporalVenceEnElInstanteExacto() {
+        entraCon(conTemporal(AHORA_UTC));
+
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta"))
+                .expectError(TemporaryPasswordExpiredException.class)
+                .verify();
+    }
+
+    @Test
+    void conLaTemporalVigenteOSinVencimientoEntra() {
+        for (OffsetDateTime vence : Arrays.asList(AHORA_UTC.plusSeconds(1), null)) {
+            entraCon(conTemporal(vence));
+
+            StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta"))
+                    .expectNextCount(1)
+                    .verifyComplete();
+        }
+    }
+
+    /** Que venció solo se dice a quien sabe la contraseña. */
+    @Test
+    void conLaContrasenaIncorrectaNoSeRevelaQueVencio() {
+        entraCon(conTemporal(AHORA_UTC.minusDays(1)));
+        when(hasher.coincide(any(), any())).thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.iniciarSesion("ana@flota.com", "mala"))
+                .expectError(InvalidCredentialsException.class)
+                .verify();
+    }
+
+    @Test
+    void siLaContrasenaCambiaMientrasSeCompruebaNoEntra() {
+        entraCon(usuario(true));
+        when(usuarios.buscarPorIdBloqueando(id))
+                .thenReturn(Mono.just(conHash("otro-hash", true, false, null)));
 
         StepVerifier.create(service.iniciarSesion("ana@flota.com", "secreta"))
                 .expectError(InvalidCredentialsException.class)
@@ -235,6 +293,34 @@ class AuthServiceTests {
                 null,
                 null,
                 null,
+                null,
+                null);
+    }
+
+    private void entraCon(AppUser usuario) {
+        when(usuarios.buscarPorEmail(any())).thenReturn(Mono.just(usuario));
+        when(usuarios.buscarPorIdBloqueando(id)).thenReturn(Mono.just(usuario));
+        when(hasher.coincide(any(), any())).thenReturn(Mono.just(true));
+    }
+
+    private AppUser conTemporal(OffsetDateTime vence) {
+        return conHash("hash", true, true, vence);
+    }
+
+    private AppUser conHash(String hash, boolean activo, boolean temporal, OffsetDateTime vence) {
+        return new AppUser(
+                id,
+                "ana@flota.com",
+                "Ana",
+                hash,
+                "SUPERVISOR",
+                activo,
+                temporal,
+                null,
+                null,
+                null,
+                null,
+                vence,
                 null,
                 null);
     }

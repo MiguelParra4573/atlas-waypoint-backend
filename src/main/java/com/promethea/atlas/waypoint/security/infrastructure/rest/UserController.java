@@ -107,6 +107,22 @@ public class UserController {
                 .map(UserResponse::desde);
     }
 
+    @PostMapping("/{id}/reset-password")
+    @Operation(
+            summary = "Restablece la contraseña de un usuario",
+            description =
+                    "Genera una contraseña temporal, que sale una sola vez en la respuesta, y"
+                            + " cierra todas las sesiones de ese usuario.")
+    @ApiResponse(responseCode = "200", description = "Contraseña restablecida")
+    @ApiResponse(responseCode = "404", description = "Usuario no encontrado")
+    @ApiResponse(responseCode = "409", description = "Es la propia, o el usuario está inactivo")
+    public Mono<CreatedUserResponse> restablecer(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return quienPide(jwt)
+                .flatMap(actor -> service.restablecerContrasena(id, actor))
+                .map(CreatedUserResponse::desde);
+    }
+
     @PostMapping("/{id}/deactivate")
     @Operation(
             summary = "Desactiva un usuario",

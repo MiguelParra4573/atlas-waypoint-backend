@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.security.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.security.domain.AppUser;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.r2dbc.repository.Modifying;
@@ -63,10 +64,15 @@ public interface AppUserRepository extends ReactiveCrudRepository<AppUser, UUID>
             UPDATE app_user
             SET password_hash = :passwordHash,
                 must_change_password = :debeCambiarla,
+                temporary_password_expires_at = :temporalVence,
                 updated_at = now()
             WHERE id = :id
             """)
-    Mono<Integer> actualizarContrasena(UUID id, String passwordHash, boolean debeCambiarla);
+    Mono<Integer> actualizarContrasena(
+            UUID id,
+            String passwordHash,
+            boolean debeCambiarla,
+            @Nullable OffsetDateTime temporalVence);
 
     /** Activos e inactivos, ordenados por correo: es el listado de gestión. */
     @Query(

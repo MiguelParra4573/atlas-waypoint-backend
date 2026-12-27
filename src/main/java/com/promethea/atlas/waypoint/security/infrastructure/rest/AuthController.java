@@ -82,7 +82,11 @@ public class AuthController {
             summary = "Iniciar sesión",
             description = "Inicia sesión con correo electrónico y contraseña")
     @ApiResponse(responseCode = "200", description = "Inicio de sesión exitoso")
-    @ApiResponse(responseCode = "401", description = "Credenciales inválidas")
+    @ApiResponse(
+            responseCode = "401",
+            description =
+                    "Credenciales inválidas, o contraseña temporal vencida: code"
+                            + " TEMPORARY_PASSWORD_EXPIRED")
     @ApiResponse(responseCode = "422", description = "Datos de entrada inválidos")
     @ApiResponse(
             responseCode = "429",

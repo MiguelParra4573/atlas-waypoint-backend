@@ -53,10 +53,10 @@ public record AppUser(
     /** Alta hecha por un gestor con contraseña temporal: debe cambiarla al primer acceso. */
     public static AppUser nuevoConTemporal(
             String email, String fullName, String passwordHash, String role) {
-        return alta(email, fullName, null, null, null, passwordHash, role);
+        return alta(email, fullName, null, null, null, passwordHash, role, null);
     }
 
-    /** Como {@link #nuevoConTemporal}, con los datos opcionales. */
+    /** Como {@link #nuevoConTemporal}, con los datos opcionales y el vencimiento de la temporal. */
     public static AppUser alta(
             String email,
             String fullName,
@@ -64,7 +64,8 @@ public record AppUser(
             @Nullable String jobTitle,
             @Nullable String document,
             String passwordHash,
-            String role) {
+            String role,
+            @Nullable OffsetDateTime temporaryPasswordExpiresAt) {
         return new AppUser(
                 null,
                 email,
@@ -77,9 +78,16 @@ public record AppUser(
                 jobTitle,
                 document,
                 null,
-                null,
+                temporaryPasswordExpiresAt,
                 null,
                 null);
+    }
+
+    /** Si la contraseña es una temporal que ya no sirve. Sin vencimiento, no vence. */
+    public boolean temporalVencida(OffsetDateTime ahora) {
+        return mustChangePassword
+                && temporaryPasswordExpiresAt != null
+                && !ahora.isBefore(temporaryPasswordExpiresAt);
     }
 
     /** Sin el hash ni los datos personales, para que no terminen en un log. */

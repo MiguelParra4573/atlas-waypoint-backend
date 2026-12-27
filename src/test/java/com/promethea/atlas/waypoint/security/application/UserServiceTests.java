@@ -14,6 +14,11 @@ import com.promethea.atlas.waypoint.security.domain.InvalidRoleException;
 import com.promethea.atlas.waypoint.security.domain.LastUserManagerException;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.domain.UserNotFoundException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +30,8 @@ class UserServiceTests {
 
     /** El catálogo sembrado por el changeSet 004: solo ADMIN gestiona usuarios. */
     private static final Set<String> ROLES = Set.of("ADMIN", "DESPACHADOR", "SUPERVISOR");
+
+    private static final Instant AHORA = Instant.parse("2026-12-27T10:00:00Z");
 
     private final UUID id = UUID.randomUUID();
 
@@ -42,7 +49,24 @@ class UserServiceTests {
         generador = mock(TemporaryPasswordGenerator.class);
         roles = mock(RoleStore.class);
         refreshTokens = mock(RefreshTokenStore.class);
-        service = new UserService(usuarios, roles, hasher, generador, refreshTokens);
+        SecurityProperties propiedades =
+                new SecurityProperties(
+                        "secreto-solo-para-pruebas-de-32-caracteres-o-mas",
+                        Duration.ofMinutes(15),
+                        Duration.ofDays(7),
+                        Duration.ofHours(72),
+                        true,
+                        "http://localhost:15373",
+                        List.of("127.0.0.1/32"));
+        service =
+                new UserService(
+                        usuarios,
+                        roles,
+                        hasher,
+                        generador,
+                        refreshTokens,
+                        propiedades,
+                        Clock.fixed(AHORA, ZoneOffset.UTC));
 
         when(roles.existe(any()))
                 .thenAnswer(inv -> Mono.just(ROLES.contains(inv.<String>getArgument(0))));
@@ -61,7 +85,8 @@ class UserServiceTests {
         when(usuarios.bloquearGestionDeUsuarios()).thenReturn(Mono.empty());
         when(usuarios.actualizarRol(any(), any())).thenReturn(Mono.empty());
         when(usuarios.actualizarEstado(any(), anyBoolean())).thenReturn(Mono.empty());
-        when(usuarios.actualizarContrasena(any(), any(), anyBoolean())).thenReturn(Mono.empty());
+        when(usuarios.actualizarContrasena(any(), any(), anyBoolean(), any()))
+                .thenReturn(Mono.empty());
         when(usuarios.buscarPorId(any())).thenReturn(Mono.just(inactivo()));
     }
 
@@ -71,6 +96,10 @@ class UserServiceTests {
                 .assertNext(
                         resultado -> {
                             assertThat(resultado.user().passwordHash()).isEqualTo("hash-falso");
+                            assertThat(resultado.user().temporaryPasswordExpiresAt())
+                                    .isEqualTo(
+                                            AHORA.plus(Duration.ofHours(72))
+                                                    .atOffset(ZoneOffset.UTC));
                             assertThat(resultado.user().email()).isEqualTo("ana@flota.com");
                             assertThat(resultado.user().role()).isEqualTo("ADMIN");
                             assertThat(resultado.temporaryPassword()).isEqualTo("temporal-fija");
@@ -141,7 +170,7 @@ class UserServiceTests {
         verify(generador, never()).generar();
         verify(hasher, never()).hash(any());
         verify(usuarios).actualizarEstado(id, true);
-        verify(usuarios, never()).actualizarContrasena(any(), any(), anyBoolean());
+        verify(usuarios, never()).actualizarContrasena(any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -217,7 +246,7 @@ class UserServiceTests {
         verify(usuarios, never()).insertar(any());
         verify(usuarios, never()).actualizarRol(any(), any());
         verify(usuarios, never()).actualizarEstado(any(), anyBoolean());
-        verify(usuarios, never()).actualizarContrasena(any(), any(), anyBoolean());
+        verify(usuarios, never()).actualizarContrasena(any(), any(), anyBoolean(), any());
     }
 
     private static AppUser admin() {

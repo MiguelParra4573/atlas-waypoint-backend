@@ -89,6 +89,7 @@ class JwtTokenIssuerTests {
                 secreto,
                 Duration.ofMinutes(15),
                 Duration.ofDays(7),
+                Duration.ofHours(72),
                 true,
                 "http://localhost:15373",
                 List.of("127.0.0.1/32"));

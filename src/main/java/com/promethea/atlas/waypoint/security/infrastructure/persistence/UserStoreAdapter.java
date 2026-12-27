@@ -8,7 +8,9 @@ import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.DuplicateDocumentException;
 import com.promethea.atlas.waypoint.security.domain.DuplicateEmailException;
 import com.promethea.atlas.waypoint.security.domain.Permission;
+import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -77,8 +79,14 @@ public class UserStoreAdapter implements UserStore {
     }
 
     @Override
-    public Mono<Void> actualizarContrasena(UUID id, String passwordHash, boolean debeCambiarla) {
-        return appUserRepository.actualizarContrasena(id, passwordHash, debeCambiarla).then();
+    public Mono<Void> actualizarContrasena(
+            UUID id,
+            String passwordHash,
+            boolean debeCambiarla,
+            @Nullable OffsetDateTime temporalVence) {
+        return appUserRepository
+                .actualizarContrasena(id, passwordHash, debeCambiarla, temporalVence)
+                .then();
     }
 
     @Override

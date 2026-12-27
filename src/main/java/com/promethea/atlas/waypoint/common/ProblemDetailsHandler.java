@@ -67,7 +67,10 @@ public class ProblemDetailsHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleUnauthorized(
             UnauthorizedException excepcion, ServerWebExchange exchange) {
         registrar(exchange, excepcion);
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, excepcion.getMessage());
+        ProblemDetail problemDetail =
+                ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, excepcion.getMessage());
+        excepcion.codigo().ifPresent(codigo -> problemDetail.setProperty("code", codigo));
+        return problemDetail;
     }
 
     @ExceptionHandler(ServicioNoDisponibleException.class)

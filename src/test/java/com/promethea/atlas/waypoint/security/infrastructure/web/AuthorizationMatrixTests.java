@@ -158,6 +158,7 @@ class AuthorizationMatrixTests {
                 new Regla(GET, "/users/{id}", GESTIONAR_USUARIOS),
                 new Regla(PUT, "/users/{id}", GESTIONAR_USUARIOS),
                 new Regla(PUT, "/users/{id}/role", GESTIONAR_USUARIOS),
+                new Regla(POST, "/users/{id}/reset-password", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/deactivate", GESTIONAR_USUARIOS),
                 new Regla(POST, "/users/{id}/reactivate", GESTIONAR_USUARIOS),
                 new Regla(GET, "/users", GESTIONAR_USUARIOS),

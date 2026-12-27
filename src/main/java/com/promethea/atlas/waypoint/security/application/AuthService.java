@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.security.domain.InvalidCredentialsException;
 import com.promethea.atlas.waypoint.security.domain.InvalidPasswordChangeException;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
 import com.promethea.atlas.waypoint.security.domain.RefreshToken;
+import com.promethea.atlas.waypoint.security.domain.TemporaryPasswordExpiredException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Locale;
@@ -67,6 +68,12 @@ public class AuthService {
                                                 }));
     }
 
+    /**
+     * La contraseña se comprueba antes de bloquear nada; después se relee el usuario con la fila
+     * bloqueada, para que un restablecimiento o una baja simultáneos no dejen abierta una sesión
+     * con la contraseña anterior.
+     */
+    @Transactional
     public Mono<SessionTokens> iniciarSesion(String email, String contrasena) {
         return userStore
                 .buscarPorEmail(email.toLowerCase(Locale.ROOT))
@@ -77,10 +84,14 @@ public class AuthService {
                                                 .coincide(contrasena, HASH_DE_RELLENO)
                                                 .then(Mono.empty())))
                 .filterWhen(usuario -> passwordHasher.coincide(contrasena, usuario.passwordHash()))
+                .flatMap(this::releerBloqueado)
                 .filter(AppUser::active)
                 .switchIfEmpty(Mono.error(() -> new InvalidCredentialsException()))
                 .flatMap(
                         usuario -> {
+                            if (usuario.temporalVencida(OffsetDateTime.now(clock))) {
+                                return Mono.error(new TemporaryPasswordExpiredException());
+                            }
                             String token = refreshTokenSecrets.generar();
                             RefreshToken fila =
                                     RefreshToken.deSesionNueva(
@@ -89,6 +100,13 @@ public class AuthService {
                                             vence());
                             return abrir(usuario, token, fila);
                         });
+    }
+
+    /** Vacío si la contraseña cambió mientras se comprobaba. */
+    private Mono<AppUser> releerBloqueado(AppUser leido) {
+        return userStore
+                .buscarPorIdBloqueando(Objects.requireNonNull(leido.id()))
+                .filter(actual -> actual.passwordHash().equals(leido.passwordHash()));
     }
 
     private Mono<SessionTokens> rechazar(RefreshToken token) {
@@ -174,7 +192,7 @@ public class AuthService {
                                         .flatMap(
                                                 hash ->
                                                         userStore.actualizarContrasena(
-                                                                userId, hash, false))
+                                                                userId, hash, false, null))
                                         .then(refreshTokenStore.revocarDelUsuario(userId)));
     }
 }

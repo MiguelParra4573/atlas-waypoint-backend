@@ -4,11 +4,15 @@ import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.DuplicateEmailException;
+import com.promethea.atlas.waypoint.security.domain.InactiveUserPasswordResetException;
 import com.promethea.atlas.waypoint.security.domain.InvalidRoleException;
 import com.promethea.atlas.waypoint.security.domain.LastUserManagerException;
+import com.promethea.atlas.waypoint.security.domain.OwnPasswordResetException;
 import com.promethea.atlas.waypoint.security.domain.OwnRoleChangeException;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import com.promethea.atlas.waypoint.security.domain.UserNotFoundException;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,18 +25,24 @@ public class UserService {
     private final PasswordHasher hasher;
     private final TemporaryPasswordGenerator generador;
     private final RefreshTokenStore refreshTokens;
+    private final SecurityProperties propiedades;
+    private final Clock clock;
 
     public UserService(
             UserStore usuarios,
             RoleStore roles,
             PasswordHasher hasher,
             TemporaryPasswordGenerator generador,
-            RefreshTokenStore refreshTokens) {
+            RefreshTokenStore refreshTokens,
+            SecurityProperties propiedades,
+            Clock clock) {
         this.usuarios = usuarios;
         this.roles = roles;
         this.hasher = hasher;
         this.generador = generador;
         this.refreshTokens = refreshTokens;
+        this.propiedades = propiedades;
+        this.clock = clock;
     }
 
     public Mono<UserWithTemporaryPassword> crear(DatosDeUsuario datos, String role) {
@@ -64,7 +74,8 @@ public class UserService {
                                                 datos.jobTitle(),
                                                 datos.document(),
                                                 hash,
-                                                rol)))
+                                                rol,
+                                                vencimientoTemporal())))
                 .map(guardado -> new UserWithTemporaryPassword(guardado, temporal));
     }
 
@@ -153,24 +164,42 @@ public class UserService {
                                                         new UserWithTemporaryPassword(
                                                                 guardado, null));
                             }
-                            String temporal = generador.generar();
-                            return hasher.hash(temporal)
-                                    .flatMap(
-                                            hash ->
-                                                    activar.then(
-                                                            Mono.defer(
-                                                                    () ->
-                                                                            usuarios
-                                                                                    .actualizarContrasena(
-                                                                                            id,
-                                                                                            hash,
-                                                                                            true))))
-                                    .then(releer(id))
-                                    .map(
-                                            guardado ->
-                                                    new UserWithTemporaryPassword(
-                                                            guardado, temporal));
+                            return activar.then(ponerTemporal(id));
                         });
+    }
+
+    /**
+     * Contraseña temporal nueva y sesiones cerradas, las dos cosas o ninguna.
+     *
+     * @param actor quien lo pide, sacado de su token: la propia no se restablece
+     */
+    @Transactional
+    public Mono<UserWithTemporaryPassword> restablecerContrasena(UUID id, UUID actor) {
+        if (id.equals(actor)) {
+            return Mono.error(new OwnPasswordResetException());
+        }
+        return bloquear(id)
+                .flatMap(
+                        usuario ->
+                                usuario.active()
+                                        ? ponerTemporal(id)
+                                        : Mono.error(InactiveUserPasswordResetException::new))
+                .flatMap(resultado -> refreshTokens.revocarDelUsuario(id).thenReturn(resultado));
+    }
+
+    private Mono<UserWithTemporaryPassword> ponerTemporal(UUID id) {
+        String temporal = generador.generar();
+        return hasher.hash(temporal)
+                .flatMap(
+                        hash ->
+                                usuarios.actualizarContrasena(
+                                        id, hash, true, vencimientoTemporal()))
+                .then(releer(id))
+                .map(guardado -> new UserWithTemporaryPassword(guardado, temporal));
+    }
+
+    private OffsetDateTime vencimientoTemporal() {
+        return OffsetDateTime.now(clock).plus(propiedades.temporaryPasswordTtl());
     }
 
     public Mono<PagedResult<AppUser>> listar(UserFilter filtro, PageParams pagina) {

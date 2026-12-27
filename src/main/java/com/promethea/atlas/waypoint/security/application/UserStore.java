@@ -3,7 +3,9 @@ package com.promethea.atlas.waypoint.security.application;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.Permission;
+import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -47,5 +49,10 @@ public interface UserStore {
 
     Mono<Void> actualizarEstado(UUID id, boolean activo);
 
-    Mono<Void> actualizarContrasena(UUID id, String passwordHash, boolean debeCambiarla);
+    /** El vencimiento solo aplica a una temporal; nulo si no vence o si es la que eligió. */
+    Mono<Void> actualizarContrasena(
+            UUID id,
+            String passwordHash,
+            boolean debeCambiarla,
+            @Nullable OffsetDateTime temporalVence);
 }
