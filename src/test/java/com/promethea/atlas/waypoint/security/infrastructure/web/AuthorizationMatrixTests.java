@@ -176,6 +176,7 @@ class AuthorizationMatrixTests {
                 new Regla(PUT, "/alert-rules/pico-y-placa", GESTIONAR_ALERTAS),
                 new Regla(GET, "/holidays", GESTIONAR_ALERTAS),
                 new Regla(POST, "/holidays", GESTIONAR_ALERTAS),
+                new Regla(POST, "/holidays/bulk", GESTIONAR_ALERTAS),
                 new Regla(PUT, "/holidays/{id}", GESTIONAR_ALERTAS),
                 new Regla(DELETE, "/holidays/{id}", GESTIONAR_ALERTAS),
                 new Regla(POST, "/alert-rules/custom", GESTIONAR_ALERTAS),
