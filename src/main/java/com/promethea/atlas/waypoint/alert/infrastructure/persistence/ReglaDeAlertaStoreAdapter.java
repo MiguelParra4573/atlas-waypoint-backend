@@ -3,12 +3,17 @@ package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
 import com.promethea.atlas.waypoint.alert.application.ReglaDeAlertaStore;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.Horario;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import io.r2dbc.spi.Readable;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
@@ -23,7 +28,8 @@ public class ReglaDeAlertaStoreAdapter implements ReglaDeAlertaStore {
             "type, enabled, severity, lecturas_de_exceso, parada_minima_s, limite_global_kmh,"
                     + " sin_senal_s, updated_at, updated_by, id, name, ARRAY(SELECT"
                     + " v.vehicle_type FROM alert_rule_vehicle_type v WHERE v.rule_id ="
-                    + " alert_rule_config.id ORDER BY v.vehicle_type) AS vehicle_types";
+                    + " alert_rule_config.id ORDER BY v.vehicle_type) AS vehicle_types,"
+                    + " geofence_id, horario_dias, horario_inicio, horario_fin";
 
     private final DatabaseClient db;
 
@@ -70,8 +76,9 @@ public class ReglaDeAlertaStoreAdapter implements ReglaDeAlertaStore {
     }
 
     private static ReglaDeAlerta aRegla(Readable fila) {
+        AlertType tipo = AlertType.valueOf(fila.get("type", String.class));
         return new ReglaDeAlerta(
-                AlertType.valueOf(fila.get("type", String.class)),
+                tipo,
                 Boolean.TRUE.equals(fila.get("enabled", Boolean.class)),
                 AlertSeverity.valueOf(fila.get("severity", String.class)),
                 fila.get("lecturas_de_exceso", Integer.class),
@@ -82,6 +89,22 @@ public class ReglaDeAlertaStoreAdapter implements ReglaDeAlertaStore {
                 fila.get("updated_by", UUID.class),
                 fila.get("id", UUID.class),
                 fila.get("name", String.class),
-                List.of(Objects.requireNonNull(fila.get("vehicle_types", String[].class))));
+                List.of(Objects.requireNonNull(fila.get("vehicle_types", String[].class))),
+                // La zona de pico y placa se lee y se edita por su propia configuración.
+                tipo == AlertType.ZONE_ENTRY ? fila.get("geofence_id", UUID.class) : null,
+                horarioDe(fila));
+    }
+
+    private static @Nullable Horario horarioDe(Readable fila) {
+        Short[] dias = fila.get("horario_dias", Short[].class);
+        LocalTime inicio = fila.get("horario_inicio", LocalTime.class);
+        LocalTime fin = fila.get("horario_fin", LocalTime.class);
+        if (dias == null || inicio == null || fin == null) {
+            return null;
+        }
+        return new Horario(
+                Arrays.stream(dias).map(d -> DayOfWeek.of(d)).collect(Collectors.toSet()),
+                inicio,
+                fin);
     }
 }

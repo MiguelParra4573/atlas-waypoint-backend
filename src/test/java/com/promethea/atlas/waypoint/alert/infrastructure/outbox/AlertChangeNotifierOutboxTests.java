@@ -44,6 +44,8 @@ class AlertChangeNotifierOutboxTests {
                     T0,
                     null,
                     null,
+                    null,
+                    null,
                     null);
 
     private OutboxMensaje registrada(Alert alerta) {

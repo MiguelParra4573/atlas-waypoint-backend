@@ -88,6 +88,7 @@ public class ReglasDeAlerta {
                 .flatMapMany(
                         actual ->
                                 Flux.fromArray(AlertType.values())
+                                        .filter(tipo -> !tipo.soloDeReglaPropia())
                                         .map(actual::deFabrica)
                                         .concatWithValues(
                                                 actual.propias().toArray(ReglaDeAlerta[]::new)));
@@ -112,13 +113,17 @@ public class ReglasDeAlerta {
 
     /**
      * Valida y guarda la regla de fábrica de un tipo; invalida la caché. {@code 404} si el tipo no
-     * existe, {@code 422} con el campo si algún valor está fuera de rango o no es del tipo.
+     * existe o no tiene regla de fábrica, {@code 422} con el campo si algún valor está fuera de
+     * rango o no es del tipo.
      */
     public Mono<ReglaDeAlerta> actualizar(
             String tipo, CambioDeRegla cambio, @Nullable UUID usuario) {
         return Mono.defer(
                 () -> {
                     AlertType type = tipoDe(tipo);
+                    if (type.soloDeReglaPropia()) {
+                        throw new ReglaDeAlertaNoEncontradaException(type);
+                    }
                     // Por aquí se activaría sin zona: tiene su propia ruta, que la valida.
                     if (type == AlertType.PICO_Y_PLACA) {
                         throw new ReglaDeAlertaInvalidaException(

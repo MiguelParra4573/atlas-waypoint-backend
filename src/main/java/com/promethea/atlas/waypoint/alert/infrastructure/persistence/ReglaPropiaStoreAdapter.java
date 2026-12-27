@@ -4,8 +4,10 @@ import static com.promethea.atlas.waypoint.alert.infrastructure.persistence.Regl
 
 import com.promethea.atlas.waypoint.alert.application.ReglaPropiaStore;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.Horario;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlertaDuplicadaException;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -46,9 +48,11 @@ public class ReglaPropiaStoreAdapter implements ReglaPropiaStore {
                                 "INSERT INTO alert_rule_config (id, type, name, de_fabrica,"
                                         + " enabled, severity, lecturas_de_exceso,"
                                         + " parada_minima_s, limite_global_kmh, sin_senal_s,"
-                                        + " updated_at, updated_by) VALUES (:id, :type, :name,"
-                                        + " false, :enabled, :severity, :lecturas, :parada,"
-                                        + " :limite, :sinSenal, :actualizada, :autor)"),
+                                        + " updated_at, updated_by, geofence_id, horario_dias,"
+                                        + " horario_inicio, horario_fin) VALUES (:id, :type,"
+                                        + " :name, false, :enabled, :severity, :lecturas, :parada,"
+                                        + " :limite, :sinSenal, :actualizada, :autor, :geocerca,"
+                                        + " :dias, :inicio, :fin)"),
                         regla)
                 .bind("type", regla.type().name())
                 .then()
@@ -66,8 +70,10 @@ public class ReglaPropiaStoreAdapter implements ReglaPropiaStore {
                                         + " severity = :severity, lecturas_de_exceso = :lecturas,"
                                         + " parada_minima_s = :parada, limite_global_kmh ="
                                         + " :limite, sin_senal_s = :sinSenal, updated_at ="
-                                        + " :actualizada, updated_by = :autor WHERE id = :id AND"
-                                        + " NOT de_fabrica"),
+                                        + " :actualizada, updated_by = :autor, geofence_id ="
+                                        + " :geocerca, horario_dias = :dias, horario_inicio ="
+                                        + " :inicio, horario_fin = :fin WHERE id = :id AND NOT"
+                                        + " de_fabrica"),
                         regla)
                 .fetch()
                 .rowsUpdated()
@@ -106,6 +112,26 @@ public class ReglaPropiaStoreAdapter implements ReglaPropiaStore {
         conFijos = enlazar(conFijos, "limite", regla.limiteGlobalKmh(), Integer.class);
         conFijos = enlazar(conFijos, "sinSenal", regla.sinSenalS(), Integer.class);
         conFijos = enlazar(conFijos, "actualizada", regla.updatedAt(), OffsetDateTime.class);
+        conFijos = enlazar(conFijos, "geocerca", regla.geofenceId(), UUID.class);
+        Horario horario = regla.horario();
+        conFijos =
+                enlazar(
+                        conFijos,
+                        "dias",
+                        horario == null
+                                ? null
+                                : horario.dias().stream()
+                                        .map(d -> (short) d.getValue())
+                                        .toArray(Short[]::new),
+                        Short[].class);
+        conFijos =
+                enlazar(
+                        conFijos,
+                        "inicio",
+                        horario == null ? null : horario.inicio(),
+                        LocalTime.class);
+        conFijos =
+                enlazar(conFijos, "fin", horario == null ? null : horario.fin(), LocalTime.class);
         return enlazar(conFijos, "autor", regla.updatedBy(), UUID.class);
     }
 
