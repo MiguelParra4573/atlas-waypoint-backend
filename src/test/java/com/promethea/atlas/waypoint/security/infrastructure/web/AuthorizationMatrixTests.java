@@ -72,9 +72,10 @@ class AuthorizationMatrixTests {
     }
 
     /**
-     * Las rutas de autenticación no piden permiso: el login no puede pedir un token. Las de ingesta
-     * HTTP tampoco llevan JWT: cada una se autentica sola, con el token del dispositivo o con el
-     * secreto de Traccar (ver {@link #laIngestaHttpNoPideJwtYSeAutenticaSola()}).
+     * Las rutas de autenticación no piden permiso: el login no puede pedir un token, y el perfil
+     * propio es de cualquiera que tenga sesión. Las de ingesta HTTP tampoco llevan JWT: cada una se
+     * autentica sola, con el token del dispositivo o con el secreto de Traccar (ver {@link
+     * #laIngestaHttpNoPideJwtYSeAutenticaSola()}).
      */
     private static final Set<String> SIN_PERMISO =
             Set.of(
@@ -82,6 +83,7 @@ class AuthorizationMatrixTests {
                     "POST /auth/refresh",
                     "POST /auth/logout",
                     "POST /auth/password",
+                    "GET /auth/me",
                     "GET /ingesta/osmand",
                     "POST /ingesta/osmand",
                     "POST /ingesta/traccar");

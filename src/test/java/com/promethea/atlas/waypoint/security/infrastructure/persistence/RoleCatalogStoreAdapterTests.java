@@ -29,6 +29,7 @@ class RoleCatalogStoreAdapterTests {
     private static final Role AUDITOR =
             new Role(
                     "AUDITOR",
+                    "Auditor",
                     "Audita",
                     Set.of(Permission.VER_OPERACION, Permission.RECONOCER_ALERTAS));
 
@@ -53,7 +54,7 @@ class RoleCatalogStoreAdapterTests {
     @Test
     void actualizarReemplazaLosPermisos() {
         roles.insertar(AUDITOR).block();
-        Role cambiado = AUDITOR.conCambios("Otra", Set.of(Permission.GESTIONAR_FLOTA));
+        Role cambiado = AUDITOR.conCambios("Revisor", "Otra", Set.of(Permission.GESTIONAR_FLOTA));
 
         roles.actualizar(cambiado).block();
 

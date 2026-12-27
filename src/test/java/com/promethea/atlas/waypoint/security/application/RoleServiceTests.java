@@ -28,10 +28,11 @@ import reactor.test.StepVerifier;
 class RoleServiceTests {
 
     private static final Role AUDITOR =
-            new Role("AUDITOR", "Audita", Set.of(Permission.VER_OPERACION));
+            new Role("AUDITOR", "Auditor", "Audita", Set.of(Permission.VER_OPERACION));
     private static final Role GESTOR =
             new Role(
                     "GESTOR",
+                    "Gestor",
                     "Gestiona",
                     Set.of(Permission.VER_OPERACION, Permission.GESTIONAR_USUARIOS));
 
@@ -52,7 +53,7 @@ class RoleServiceTests {
 
     @Test
     void crearGuardaElRolConSusPermisos() {
-        StepVerifier.create(service.crear("AUDITOR", "Audita", List.of("VER_OPERACION")))
+        StepVerifier.create(service.crear("AUDITOR", "Auditor", "Audita", List.of("VER_OPERACION")))
                 .expectNext(AUDITOR)
                 .verifyComplete();
 
@@ -63,7 +64,7 @@ class RoleServiceTests {
     void crearConCodigoRepetidoFallaSinInsertar() {
         when(roles.buscarPorCodigo("AUDITOR")).thenReturn(Mono.just(AUDITOR));
 
-        StepVerifier.create(service.crear("AUDITOR", "Otra", List.of("GESTIONAR_FLOTA")))
+        StepVerifier.create(service.crear("AUDITOR", "Auditor", "Otra", List.of("GESTIONAR_FLOTA")))
                 .expectError(DuplicateRoleCodeException.class)
                 .verify();
 
@@ -72,7 +73,7 @@ class RoleServiceTests {
 
     @Test
     void crearConPermisoInexistenteFallaComoMono() {
-        StepVerifier.create(service.crear("AUDITOR", "Audita", List.of("VOLAR")))
+        StepVerifier.create(service.crear("AUDITOR", "Auditor", "Audita", List.of("VOLAR")))
                 .expectError(InvalidRoleDefinitionException.class)
                 .verify();
 
@@ -81,7 +82,7 @@ class RoleServiceTests {
 
     @Test
     void editarRolInexistenteFalla() {
-        StepVerifier.create(service.editar("NADIE", "Otra", List.of("VER_OPERACION")))
+        StepVerifier.create(service.editar("NADIE", "Nadie", "Otra", List.of("VER_OPERACION")))
                 .expectError(RoleNotFoundException.class)
                 .verify();
 
@@ -92,8 +93,10 @@ class RoleServiceTests {
     void editarSinPerderLaGestionNoCuentaGestores() {
         when(roles.buscarPorCodigo("AUDITOR")).thenReturn(Mono.just(AUDITOR));
 
-        StepVerifier.create(service.editar("AUDITOR", "Otra", List.of("GESTIONAR_FLOTA")))
-                .expectNext(new Role("AUDITOR", "Otra", Set.of(Permission.GESTIONAR_FLOTA)))
+        StepVerifier.create(
+                        service.editar("AUDITOR", "Auditor", "Otra", List.of("GESTIONAR_FLOTA")))
+                .expectNext(
+                        new Role("AUDITOR", "Auditor", "Otra", Set.of(Permission.GESTIONAR_FLOTA)))
                 .verifyComplete();
 
         verify(usuarios, never()).contarActivosCon(any());
@@ -104,7 +107,8 @@ class RoleServiceTests {
         when(roles.buscarPorCodigo("GESTOR")).thenReturn(Mono.just(GESTOR));
         when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(0L));
 
-        StepVerifier.create(service.editar("GESTOR", "Gestiona", List.of("VER_OPERACION")))
+        StepVerifier.create(
+                        service.editar("GESTOR", "Gestor", "Gestiona", List.of("VER_OPERACION")))
                 .expectError(LastUserManagerException.class)
                 .verify();
     }
@@ -114,7 +118,8 @@ class RoleServiceTests {
         when(roles.buscarPorCodigo("GESTOR")).thenReturn(Mono.just(GESTOR));
         when(usuarios.contarActivosCon(Permission.GESTIONAR_USUARIOS)).thenReturn(Mono.just(1L));
 
-        StepVerifier.create(service.editar("GESTOR", "Gestiona", List.of("VER_OPERACION")))
+        StepVerifier.create(
+                        service.editar("GESTOR", "Gestor", "Gestiona", List.of("VER_OPERACION")))
                 .assertNext(rol -> assertThat(rol.puede(Permission.GESTIONAR_USUARIOS)).isFalse())
                 .verifyComplete();
     }

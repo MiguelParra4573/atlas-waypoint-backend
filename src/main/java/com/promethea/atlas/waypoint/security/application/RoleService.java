@@ -43,8 +43,8 @@ public class RoleService {
     }
 
     @Transactional
-    public Mono<Role> crear(String code, String description, List<String> permisos) {
-        return Mono.fromCallable(() -> new Role(code, description, aPermisos(permisos)))
+    public Mono<Role> crear(String code, String name, String description, List<String> permisos) {
+        return Mono.fromCallable(() -> new Role(code, name, description, aPermisos(permisos)))
                 .flatMap(
                         rol ->
                                 roles.buscarPorCodigo(code)
@@ -60,12 +60,12 @@ public class RoleService {
     }
 
     @Transactional
-    public Mono<Role> editar(String code, String description, List<String> permisos) {
+    public Mono<Role> editar(String code, String name, String description, List<String> permisos) {
         return roles.buscarPorCodigo(code)
                 .switchIfEmpty(Mono.error(() -> new RoleNotFoundException(code)))
                 .flatMap(
                         actual -> {
-                            Role nuevo = actual.conCambios(description, aPermisos(permisos));
+                            Role nuevo = actual.conCambios(name, description, aPermisos(permisos));
                             boolean pierdeGestor =
                                     actual.permiteGestionarUsuarios()
                                             && !nuevo.permiteGestionarUsuarios();
