@@ -1,12 +1,13 @@
-"""Genera las rutas del simulador y las geocercas desde OpenStreetMap.
+"""Genera las rutas del simulador, las geocercas y el catalogo de lugares desde OpenStreetMap.
 
-    python -I generar.py quito.osm.pbf [zonas|rutas|sql ...]
+    python -I generar.py quito.osm.pbf [zonas|rutas|sql|lugares ...]
 
 Sin mas argumentos lo genera todo. Lee el recorte que deja recortar.py y no usa la red.
 """
 
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -188,6 +189,20 @@ def cerrar(red, paradas, permitidos):
     return mejor
 
 
+# --- Lugares --------------------------------------------------------------------------------------
+
+
+def generar_lugares(archivo):
+    import lugares
+
+    filas = lugares.extraer(archivo)
+    destino = AQUI / "lugares.csv.gz"
+    sin_comprimir = lugares.escribir(filas, destino)
+    for tipo, cuantos in sorted(Counter(f[1] for f in filas).items()):
+        print(f"  {tipo}: {cuantos}")
+    print(f"  {destino.name}: {len(filas)} filas, {destino.stat().st_size} bytes ({sin_comprimir} sin comprimir)")
+
+
 # --- Salidas -------------------------------------------------------------------------------------
 
 
@@ -244,7 +259,7 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     sys.stdout.reconfigure(encoding="utf-8")
-    archivo, partes = sys.argv[1], sys.argv[2:] or ["zonas", "rutas", "sql"]
+    archivo, partes = sys.argv[1], sys.argv[2:] or ["zonas", "rutas", "sql", "lugares"]
     if "zonas" in partes:
         generar_zonas(archivo)
     if "rutas" in partes:
@@ -252,6 +267,8 @@ def main():
     if "sql" in partes:
         SQL.write_text(texto_sql(), encoding="utf-8", newline="\n")
         print(f"  {SQL.name}: {SQL.stat().st_size} bytes")
+    if "lugares" in partes:
+        generar_lugares(archivo)
 
 
 if __name__ == "__main__":

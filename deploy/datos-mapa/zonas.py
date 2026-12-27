@@ -120,7 +120,10 @@ def mayor_anillo(tramos):
             actual = siguiente
         for punto in [p for p, lista in vecinos.items() if not lista]:
             del vecinos[punto]
-    return max((a for a in anillos if len(a) > 2), key=lambda a: abs(geo.area_con_signo(a)))
+    anillos = [a for a in anillos if len(a) > 2]
+    if not anillos:
+        raise ValueError("los limites no cierran ningun anillo")
+    return max(anillos, key=lambda a: abs(geo.area_con_signo(a)))
 
 
 def _mas_corto(grafo, desde, hasta, calle):
