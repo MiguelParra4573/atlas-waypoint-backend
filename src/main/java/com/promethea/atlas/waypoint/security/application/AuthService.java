@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.security.domain.AppUser;
 import com.promethea.atlas.waypoint.security.domain.InvalidCredentialsException;
 import com.promethea.atlas.waypoint.security.domain.InvalidPasswordChangeException;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
+import com.promethea.atlas.waypoint.security.domain.OrigenDeSesion;
 import com.promethea.atlas.waypoint.security.domain.RefreshToken;
 import com.promethea.atlas.waypoint.security.domain.TemporaryPasswordExpiredException;
 import java.time.Clock;
@@ -74,7 +75,8 @@ public class AuthService {
      * con la contraseña anterior.
      */
     @Transactional
-    public Mono<SessionTokens> iniciarSesion(String email, String contrasena) {
+    public Mono<SessionTokens> iniciarSesion(
+            String email, String contrasena, OrigenDeSesion origen) {
         return userStore
                 .buscarPorEmail(email.toLowerCase(Locale.ROOT))
                 .switchIfEmpty(
@@ -92,13 +94,22 @@ public class AuthService {
                             if (usuario.temporalVencida(OffsetDateTime.now(clock))) {
                                 return Mono.error(new TemporaryPasswordExpiredException());
                             }
+                            UUID userId = Objects.requireNonNull(usuario.id());
                             String token = refreshTokenSecrets.generar();
                             RefreshToken fila =
                                     RefreshToken.deSesionNueva(
-                                            Objects.requireNonNull(usuario.id()),
+                                            userId,
                                             refreshTokenSecrets.huella(token),
-                                            vence());
-                            return abrir(usuario, token, fila);
+                                            vence(),
+                                            origen);
+                            return abrir(usuario, token, fila)
+                                    .flatMap(
+                                            tokens ->
+                                                    userStore
+                                                            .registrarAcceso(
+                                                                    userId,
+                                                                    OffsetDateTime.now(clock))
+                                                            .thenReturn(tokens));
                         });
     }
 
@@ -115,48 +126,55 @@ public class AuthService {
                 .then(Mono.error(InvalidSessionException::new));
     }
 
-    private Mono<SessionTokens> rotar(RefreshToken actual) {
+    private Mono<SessionTokens> rotar(RefreshToken actual, AppUser usuario) {
         return refreshTokenStore
                 .marcarUsado(Objects.requireNonNull(actual.id()))
-                .filter(marcado -> marcado)
+                .filter(marcado -> marcado && usuario.active())
                 .flatMap(
-                        marcado ->
-                                userStore
-                                        .buscarPorId(actual.userId())
-                                        .filter(AppUser::active)
-                                        .flatMap(
-                                                usuario -> {
-                                                    String token = refreshTokenSecrets.generar();
-                                                    RefreshToken fila =
-                                                            actual.siguiente(
-                                                                    refreshTokenSecrets.huella(
-                                                                            token),
-                                                                    vence());
-                                                    return abrir(usuario, token, fila);
-                                                }))
+                        marcado -> {
+                            String token = refreshTokenSecrets.generar();
+                            RefreshToken fila =
+                                    actual.siguiente(refreshTokenSecrets.huella(token), vence());
+                            return abrir(usuario, token, fila);
+                        })
                 .switchIfEmpty(Mono.defer(() -> rechazar(actual)));
     }
 
+    /**
+     * Bloquea al usuario antes de tocar sus tokens: si a la vez se le cierra una sesión, o se
+     * cierra primero y esta renovación ya no pasa, o esta termina y el cierre alcanza también al
+     * token nuevo.
+     */
     @Transactional(noRollbackFor = InvalidSessionException.class)
     public Mono<SessionTokens> refrescarSesion(String token) {
         return refreshTokenStore
                 .buscarPorHuella(refreshTokenSecrets.huella(token))
                 .switchIfEmpty(Mono.error(InvalidSessionException::new))
                 .flatMap(
-                        fila -> {
-                            if (fila.vigente(OffsetDateTime.now(clock))) {
-                                return rotar(fila);
-                            } else {
-                                return rechazar(fila);
-                            }
-                        });
+                        fila ->
+                                userStore
+                                        .buscarPorIdBloqueando(fila.userId())
+                                        .switchIfEmpty(Mono.error(InvalidSessionException::new))
+                                        .flatMap(
+                                                usuario ->
+                                                        fila.vigente(OffsetDateTime.now(clock))
+                                                                ? rotar(fila, usuario)
+                                                                : rechazar(fila)));
     }
 
+    @Transactional
     public Mono<Void> cerrarSesion(String token) {
         return refreshTokenStore
                 .buscarPorHuella(refreshTokenSecrets.huella(token))
-                .flatMap(fila -> refreshTokenStore.revocarFamilia(fila.familyId()))
-                .then();
+                .flatMap(
+                        fila ->
+                                userStore
+                                        .buscarPorIdBloqueando(fila.userId())
+                                        .then(
+                                                Mono.defer(
+                                                        () ->
+                                                                refreshTokenStore.revocarFamilia(
+                                                                        fila.familyId()))));
     }
 
     /**

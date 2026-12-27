@@ -55,4 +55,7 @@ public interface UserStore {
             String passwordHash,
             boolean debeCambiarla,
             @Nullable OffsetDateTime temporalVence);
+
+    /** No cambia la fecha de actualización: entrar no edita al usuario. */
+    Mono<Void> registrarAcceso(UUID id, OffsetDateTime cuando);
 }

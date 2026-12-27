@@ -90,6 +90,11 @@ public class UserStoreAdapter implements UserStore {
     }
 
     @Override
+    public Mono<Void> registrarAcceso(UUID id, OffsetDateTime cuando) {
+        return appUserRepository.registrarAcceso(id, cuando).then();
+    }
+
+    @Override
     public Mono<AppUser> buscarPorId(UUID id) {
         return appUserRepository.findById(id);
     }

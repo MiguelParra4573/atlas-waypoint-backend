@@ -8,6 +8,7 @@ import com.promethea.atlas.waypoint.security.application.ProfileService;
 import com.promethea.atlas.waypoint.security.application.SecurityProperties;
 import com.promethea.atlas.waypoint.security.application.SessionTokens;
 import com.promethea.atlas.waypoint.security.domain.InvalidSessionException;
+import com.promethea.atlas.waypoint.security.domain.OrigenDeSesion;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -94,14 +95,21 @@ public class AuthController {
     public Mono<ResponseEntity<AccessTokenResponse>> login(
             @Valid @RequestBody LoginRequest loginRequest, ServerHttpRequest peticion) {
         String correo = loginRequest.email().trim().toLowerCase(Locale.ROOT);
+        String ip = ips.de(peticion);
+        OrigenDeSesion origen =
+                new OrigenDeSesion(
+                        IpDelCliente.DESCONOCIDA.equals(ip) ? null : ip,
+                        peticion.getHeaders().getFirst(HttpHeaders.USER_AGENT));
         return limitador
-                .exigir("login:ip:" + ips.de(peticion), limites.loginPorIp())
+                .exigir("login:ip:" + ip, limites.loginPorIp())
                 .then(limitador.exigir("login:correo:" + correo, limites.loginPorCorreo()))
                 .then(
                         Mono.defer(
                                 () ->
                                         service.iniciarSesion(
-                                                loginRequest.email(), loginRequest.password())))
+                                                loginRequest.email(),
+                                                loginRequest.password(),
+                                                origen)))
                 .map(this::conCookies);
     }
 

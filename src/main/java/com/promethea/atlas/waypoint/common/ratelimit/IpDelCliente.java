@@ -16,6 +16,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class IpDelCliente {
 
+    /** Lo que devuelve {@link #de} cuando la conexión no dice de dónde viene. */
+    public static final String DESCONOCIDA = "desconocida";
+
     private final List<String> proxies;
 
     public IpDelCliente(RateLimitProperties propiedades) {
@@ -24,7 +27,7 @@ public class IpDelCliente {
 
     public String de(ServerHttpRequest peticion) {
         InetSocketAddress remota = peticion.getRemoteAddress();
-        String directa = remota == null ? "desconocida" : remota.getAddress().getHostAddress();
+        String directa = remota == null ? DESCONOCIDA : remota.getAddress().getHostAddress();
         if (!confiable(directa)) {
             return directa;
         }

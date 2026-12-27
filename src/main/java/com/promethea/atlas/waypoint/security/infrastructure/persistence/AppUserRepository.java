@@ -74,6 +74,10 @@ public interface AppUserRepository extends ReactiveCrudRepository<AppUser, UUID>
             boolean debeCambiarla,
             @Nullable OffsetDateTime temporalVence);
 
+    @Modifying
+    @Query("UPDATE app_user SET last_login_at = :cuando WHERE id = :id")
+    Mono<Integer> registrarAcceso(UUID id, OffsetDateTime cuando);
+
     /** Activos e inactivos, ordenados por correo: es el listado de gestión. */
     @Query(
             """
