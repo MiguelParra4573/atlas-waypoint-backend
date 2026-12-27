@@ -1,0 +1,113 @@
+package com.promethea.atlas.waypoint.alert.application;
+
+import com.promethea.atlas.waypoint.alert.domain.AlertType;
+import com.promethea.atlas.waypoint.alert.domain.Candidata;
+import com.promethea.atlas.waypoint.alert.domain.Feriado;
+import java.time.ZonedDateTime;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
+
+/**
+ * Regla {@code PICO_Y_PLACA}: el vehículo circula (1 km/h o más) dentro de la zona en un momento en
+ * que le toca restricción. Decide con la hora de la posición, en Ecuador.
+ *
+ * <p>A diferencia de las demás reglas, un fallo de la base no sale: se registra y no se decide
+ * nada, para no tumbar la ingesta ni cerrar alertas a ciegas.
+ */
+@Component
+public class PicoYPlacaRule implements AlertRule {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PicoYPlacaRule.class);
+
+    private final ConfiguracionDePicoYPlaca configuracion;
+    private final RestriccionPicoYPlaca restriccion;
+    private final ZonaDeRestriccion zona;
+
+    public PicoYPlacaRule(
+            ConfiguracionDePicoYPlaca configuracion,
+            RestriccionPicoYPlaca restriccion,
+            ZonaDeRestriccion zona) {
+        this.configuracion = configuracion;
+        this.restriccion = restriccion;
+        this.zona = zona;
+    }
+
+    @Override
+    public AlertType tipo() {
+        return AlertType.PICO_Y_PLACA;
+    }
+
+    @Override
+    public Mono<Candidata> evaluar(PosicionEvaluada posicion) {
+        if (posicion.speedKmh() == null || posicion.detenido()) {
+            return Mono.empty();
+        }
+        return configuracion
+                .vigente()
+                .filter(c -> c.enabled())
+                .flatMap(
+                        c -> {
+                            UUID geocerca = c.geofenceId();
+                            if (geocerca == null) {
+                                return Mono.empty();
+                            }
+                            return restriccion
+                                    .rige(c, posicion.vehicleId(), momentoDe(posicion))
+                                    .filter(rige -> rige)
+                                    .flatMap(rige -> zona.contiene(geocerca, posicion.punto()))
+                                    .filter(dentro -> dentro)
+                                    .map(dentro -> Candidata.de(posicion.vehicleId(), tipo()));
+                        })
+                .onErrorResume(
+                        error -> {
+                            sinDato(error);
+                            return Mono.empty();
+                        });
+    }
+
+    /**
+     * Cesa al salir de la zona, al terminar la franja o cuando la restricción deja de aplicarle
+     * (feriado, exención, tipo excluido, dígito, baja, zona cambiada o desactivada). Detenerse no
+     * la cierra. Apagar la regla tampoco: las abiertas siguen su ciclo. Sin zona elegida no se
+     * decide.
+     */
+    @Override
+    public Mono<Boolean> cesa(PosicionEvaluada posicion) {
+        return configuracion
+                .vigente()
+                .flatMap(
+                        c -> {
+                            UUID geocerca = c.geofenceId();
+                            if (geocerca == null) {
+                                return Mono.just(false);
+                            }
+                            return restriccion
+                                    .rige(c, posicion.vehicleId(), momentoDe(posicion))
+                                    .flatMap(
+                                            rige ->
+                                                    rige
+                                                            ? zona.contiene(
+                                                                            geocerca,
+                                                                            posicion.punto())
+                                                                    .map(dentro -> !dentro)
+                                                            : Mono.just(true));
+                        })
+                .defaultIfEmpty(false)
+                .onErrorResume(
+                        error -> {
+                            sinDato(error);
+                            return Mono.just(false);
+                        });
+    }
+
+    private static ZonedDateTime momentoDe(PosicionEvaluada posicion) {
+        return posicion.ts().atZoneSameInstant(Feriado.ZONA);
+    }
+
+    private static void sinDato(Throwable error) {
+        LOG.warn("No se pudo evaluar el pico y placa", error);
+    }
+}
