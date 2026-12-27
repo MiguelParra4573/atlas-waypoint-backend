@@ -454,6 +454,15 @@ class HolidayControllerTests {
     }
 
     @Test
+    void cargaQuedaAuditadaComoCargaMasiva() {
+        esperarResumen(cargar(carga("SKIP", diasDesde(LocalDate.of(2029, 1, 1), 2))), 2, 0, 0);
+
+        esperarAuditadas(1);
+        assertThat(texto("SELECT action FROM audit_log WHERE entity_type = 'holidays'"))
+                .isEqualTo("CARGA_MASIVA");
+    }
+
+    @Test
     void sinPermisoDa403() {
         client.get()
                 .uri("/holidays")
