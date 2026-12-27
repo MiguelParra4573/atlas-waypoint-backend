@@ -4,11 +4,14 @@ import com.promethea.atlas.waypoint.common.BusinessRuleException;
 import java.util.UUID;
 
 public class VehicleNotOperationalException extends BusinessRuleException {
-    public VehicleNotOperationalException(UUID vehicleId, VehicleStatus vehicleStatus) {
+    public VehicleNotOperationalException(
+            UUID vehicleId, String placa, VehicleStatus vehicleStatus) {
         super(
                 "El vehículo "
-                        + vehicleId
-                        + " no puede recibir conductor porque está en estado "
-                        + vehicleStatus);
+                        + placa
+                        + " no puede recibir conductor porque está en «"
+                        + NombresDeVehiculo.de(vehicleStatus)
+                        + "».",
+                vehicleId);
     }
 }

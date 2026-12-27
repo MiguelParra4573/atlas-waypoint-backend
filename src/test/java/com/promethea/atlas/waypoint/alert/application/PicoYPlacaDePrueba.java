@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -59,7 +60,7 @@ final class PicoYPlacaDePrueba {
         estaDentro(true);
         configurada(config(true, ZONA, List.of()));
         vehiculo("PBA1231", "VAN", true, null);
-        feriados = new CalendarioDeFeriados(feriadoStore, reloj);
+        feriados = new CalendarioDeFeriados(feriadoStore, reloj, mock(TransactionalOperator.class));
         vehiculos = new TiposDeVehiculoAdapter(flota, mock(ConsultaDeTiposDeVehiculo.class), reloj);
         configuracion =
                 new ConfiguracionDePicoYPlaca(store, zona, vehiculos, ReglasDePrueba.con(), reloj);

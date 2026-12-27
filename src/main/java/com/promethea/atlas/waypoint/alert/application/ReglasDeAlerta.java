@@ -138,7 +138,7 @@ public class ReglasDeAlerta {
                     if (type == AlertType.PICO_Y_PLACA) {
                         throw new ReglaDeAlertaInvalidaException(
                                 "type",
-                                "La regla de pico y placa se edita en /alert-rules/pico-y-placa");
+                                "La regla de pico y placa se edita en su apartado Pico y placa.");
                     }
                     AlertSeverity severidad = severidadDe(cambio.severity());
                     validarParametros(type, cambio);
@@ -210,7 +210,7 @@ public class ReglasDeAlerta {
                 .orElseThrow(
                         () ->
                                 new ReglaDeAlertaInvalidaException(
-                                        "severity", "La severidad debe ser LOW, MEDIUM o HIGH"));
+                                        "severity", "Elige la severidad: Baja, Media o Alta."));
     }
 
     static void validarParametros(AlertType tipo, CambioDeRegla c) {
@@ -231,16 +231,30 @@ public class ReglasDeAlerta {
         if (!aplica) {
             if (valor != null) {
                 throw new ReglaDeAlertaInvalidaException(
-                        campo, "El parámetro no aplica al tipo " + tipo);
+                        campo, "Este dato no se usa en las alertas de " + nombreDe(tipo) + ".");
             }
             return;
         }
         if (valor == null) {
-            throw new ReglaDeAlertaInvalidaException(campo, "El valor es obligatorio para " + tipo);
+            throw new ReglaDeAlertaInvalidaException(
+                    campo, "Indica un valor para las alertas de " + nombreDe(tipo) + ".");
         }
         if (valor < minimo || valor > maximo) {
             throw new ReglaDeAlertaInvalidaException(
                     campo, "El valor debe estar entre " + minimo + " y " + maximo);
         }
+    }
+
+    private static String nombreDe(AlertType tipo) {
+        return switch (tipo) {
+            case SPEEDING -> "exceso de velocidad";
+            case GEOFENCE_EXIT -> "salida de zona";
+            case LONG_STOP -> "parada prolongada";
+            case NO_SIGNAL -> "falta de señal";
+            case DELIVERY_DELAYED -> "entrega retrasada";
+            case PICO_Y_PLACA -> "pico y placa";
+            case ZONE_ENTRY -> "entrada a una zona";
+            case OFF_HOURS -> "movimiento fuera de horario";
+        };
     }
 }

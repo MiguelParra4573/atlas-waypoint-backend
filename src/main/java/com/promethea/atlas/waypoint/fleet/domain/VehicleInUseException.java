@@ -4,10 +4,10 @@ import com.promethea.atlas.waypoint.common.ConflictException;
 
 public class VehicleInUseException extends ConflictException {
 
-    public VehicleInUseException(String vehicleId) {
+    public VehicleInUseException(String placa) {
         super(
                 "El vehículo "
-                        + vehicleId
-                        + " tiene entregas en tránsito. Reasignarlas antes de reintentar.");
+                        + placa
+                        + " tiene entregas en tránsito. Reasígnalas y vuelve a intentarlo.");
     }
 }

@@ -193,12 +193,13 @@ public class ReglasPropias {
         if (condicion != AlertType.ZONE_ENTRY) {
             if (texto != null) {
                 throw new ReglaDeAlertaInvalidaException(
-                        "geofenceId", "La geocerca solo aplica a ZONE_ENTRY");
+                        "geofenceId",
+                        "La geocerca solo se usa en las reglas de entrada a una zona.");
             }
             return null;
         }
         if (texto == null) {
-            throw new ReglaDeAlertaInvalidaException("geofenceId", "Elija la geocerca de la zona");
+            throw new ReglaDeAlertaInvalidaException("geofenceId", "Elige la geocerca de la zona.");
         }
         try {
             return UUID.fromString(texto);
@@ -209,7 +210,7 @@ public class ReglasPropias {
 
     private static ReglaDeAlertaInvalidaException zonaInexistente() {
         return new ReglaDeAlertaInvalidaException(
-                "geofenceId", "La geocerca no existe o está desactivada");
+                "geofenceId", "La geocerca no existe o está desactivada.");
     }
 
     private static @Nullable Horario horarioDe(
@@ -217,13 +218,16 @@ public class ReglasPropias {
         if (horario == null) {
             if (condicion == AlertType.OFF_HOURS) {
                 throw new ReglaDeAlertaInvalidaException(
-                        "horario", "El horario es obligatorio para OFF_HOURS");
+                        "horario",
+                        "Indica el horario para las alertas de movimiento fuera de horario.");
             }
             return null;
         }
         if (!condicion.soloDeReglaPropia()) {
             throw new ReglaDeAlertaInvalidaException(
-                    "horario", "El horario solo aplica a ZONE_ENTRY y OFF_HOURS");
+                    "horario",
+                    "El horario solo se usa en la entrada a una zona y en el movimiento fuera de"
+                            + " horario.");
         }
         return new Horario(
                 diasDe(horario.days()),
@@ -245,14 +249,15 @@ public class ReglasPropias {
                                     () ->
                                             new ReglaDeAlertaInvalidaException(
                                                     "horario.days",
-                                                    "El día va de MONDAY a SUNDAY")));
+                                                    "Elige un día de lunes a domingo.")));
         }
         return dias;
     }
 
     private static LocalTime horaDe(String campo, @Nullable String texto) {
         if (texto == null || !ConfiguracionDePicoYPlaca.HORA.matcher(texto).matches()) {
-            throw new ReglaDeAlertaInvalidaException(campo, "La hora va como HH:mm");
+            throw new ReglaDeAlertaInvalidaException(
+                    campo, "Indica la hora con horas y minutos, por ejemplo 18:30.");
         }
         return LocalTime.parse(texto);
     }
@@ -265,8 +270,9 @@ public class ReglasPropias {
                         () ->
                                 new ReglaDeAlertaInvalidaException(
                                         "type",
-                                        "Una regla propia solo admite SPEEDING, LONG_STOP,"
-                                                + " NO_SIGNAL, ZONE_ENTRY u OFF_HOURS"));
+                                        "Una regla propia solo puede ser de exceso de velocidad,"
+                                                + " parada prolongada, sin señal, entrada a una"
+                                                + " zona o movimiento fuera de horario."));
     }
 
     private static String nombreDe(@Nullable String nombre) {
@@ -283,7 +289,7 @@ public class ReglasPropias {
     /** Sin repetidos y ordenados: dos altas simultáneas insertan en el mismo orden. */
     private static List<String> codigosDe(@Nullable List<@Nullable String> codigos) {
         if (codigos == null || codigos.isEmpty() || codigos.stream().anyMatch(Objects::isNull)) {
-            throw tiposInvalidos("Elija al menos un tipo de vehículo");
+            throw tiposInvalidos("Elige al menos un tipo de vehículo.");
         }
         return codigos.stream().map(Objects::requireNonNull).distinct().sorted().toList();
     }

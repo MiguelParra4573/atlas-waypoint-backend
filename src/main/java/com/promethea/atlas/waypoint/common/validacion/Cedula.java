@@ -25,7 +25,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface Cedula {
 
-    String message() default "Cédula: ingrese 10 dígitos de una cédula ecuatoriana válida";
+    String message() default "Cédula: ingresa 10 dígitos de una cédula ecuatoriana válida";
 
     Class<?>[] groups() default {};
 

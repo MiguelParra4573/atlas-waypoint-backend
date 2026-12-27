@@ -65,7 +65,7 @@ public class LocationService {
                                                         return Mono.error(
                                                                 () ->
                                                                         new LocationInUseException(
-                                                                                id));
+                                                                                id, punto.name()));
                                                     } else {
                                                         return puntos.borrar(id);
                                                     }

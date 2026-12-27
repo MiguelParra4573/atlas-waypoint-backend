@@ -5,6 +5,6 @@ import com.promethea.atlas.waypoint.common.UnauthorizedException;
 public class InvalidSessionException extends UnauthorizedException {
 
     public InvalidSessionException() {
-        super("La sesión no es válida: inicia sesión de nuevo");
+        super("Tu sesión no es válida o venció. Inicia sesión de nuevo.");
     }
 }

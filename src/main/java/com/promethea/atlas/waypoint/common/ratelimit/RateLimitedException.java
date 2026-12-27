@@ -8,7 +8,10 @@ public class RateLimitedException extends RuntimeException {
     private final Duration reintentarEn;
 
     public RateLimitedException(Duration reintentarEn) {
-        super("Demasiadas solicitudes: reintenta en " + reintentarEn.toSeconds() + " s");
+        super(
+                "Demasiadas solicitudes. Espera "
+                        + reintentarEn.toSeconds()
+                        + " segundos e inténtalo de nuevo.");
         this.reintentarEn = reintentarEn;
     }
 

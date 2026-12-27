@@ -5,7 +5,7 @@ import java.util.UUID;
 
 public class DeviceAssignedToOtherVehicleException extends ConflictException {
 
-    public DeviceAssignedToOtherVehicleException(UUID id) {
-        super("El dispositivo " + id + " ya está asignado a otro vehículo: libérelo primero");
+    public DeviceAssignedToOtherVehicleException(UUID id, String imei) {
+        super("El GPS " + imei + " ya está asignado a otro vehículo. Libéralo primero.", id);
     }
 }

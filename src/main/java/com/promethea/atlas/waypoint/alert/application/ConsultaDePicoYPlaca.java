@@ -103,6 +103,6 @@ public class ConsultaDePicoYPlaca {
     }
 
     private static PicoYPlacaInvalidaException fechaInvalida() {
-        return new PicoYPlacaInvalidaException("date", "La fecha debe ser AAAA-MM-DD y existir");
+        return new PicoYPlacaInvalidaException("date", "Escribe una fecha válida.");
     }
 }

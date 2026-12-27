@@ -6,6 +6,6 @@ import java.util.UUID;
 public class FeriadoNoEncontradoException extends NotFoundException {
 
     public FeriadoNoEncontradoException(UUID id) {
-        super("No existe el feriado " + id);
+        super("Este feriado no existe o fue eliminado.", id);
     }
 }

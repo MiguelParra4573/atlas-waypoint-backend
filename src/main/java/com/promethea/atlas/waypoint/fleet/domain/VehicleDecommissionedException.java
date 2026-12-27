@@ -7,8 +7,8 @@ import java.util.UUID;
 /** Un vehículo retirado no admite dispositivo GPS. */
 public class VehicleDecommissionedException extends BusinessRuleException {
 
-    public VehicleDecommissionedException(UUID vehicleId) {
-        super("El vehículo " + vehicleId + " está retirado y no admite dispositivo GPS");
+    public VehicleDecommissionedException(UUID vehicleId, String placa) {
+        super("El vehículo " + placa + " está de baja y no admite un GPS.", vehicleId);
     }
 
     @Override

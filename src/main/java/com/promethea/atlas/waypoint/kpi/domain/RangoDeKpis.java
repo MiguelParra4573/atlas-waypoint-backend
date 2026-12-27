@@ -47,10 +47,11 @@ public record RangoDeKpis(OffsetDateTime desde, OffsetDateTime hasta) {
                                 .atStartOfDay(zona)
                                 .toOffsetDateTime();
         if (!fin.isAfter(inicio)) {
-            throw new RangoInvalidoException("El rango de KPIs termina antes de empezar");
+            throw new RangoInvalidoException("La fecha final debe ser posterior a la inicial.");
         }
         if (Duration.between(inicio, fin).compareTo(maximo) > 0) {
-            throw new RangoInvalidoException("El rango de KPIs excede el máximo de " + maximo);
+            throw new RangoInvalidoException(
+                    "Elige un rango más corto: el máximo es de " + maximo.toDays() + " días.");
         }
         return new RangoDeKpis(inicio, fin);
     }

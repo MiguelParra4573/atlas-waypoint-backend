@@ -26,7 +26,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface Placa {
 
-    String message() default "Placa: use ABC-123 o ABC-1234, con una letra de provincia válida";
+    String message() default "Placa: usa ABC-123 o ABC-1234, con una letra de provincia válida";
 
     Class<?>[] groups() default {};
 

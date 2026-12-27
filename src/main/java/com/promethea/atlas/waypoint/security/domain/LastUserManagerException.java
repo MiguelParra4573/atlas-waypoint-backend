@@ -9,7 +9,7 @@ import com.promethea.atlas.waypoint.common.ConflictException;
 public class LastUserManagerException extends ConflictException {
     public LastUserManagerException() {
         super(
-                "No se puede: el sistema quedaría sin ningún usuario activo que gestione"
-                        + " usuarios.");
+                "No se puede hacer este cambio porque no quedaría ningún usuario activo que"
+                        + " gestione usuarios.");
     }
 }

@@ -7,10 +7,9 @@ public class DeliveryNotAssignableException extends ConflictException {
 
     public DeliveryNotAssignableException(UUID id, DeliveryStatus estado) {
         super(
-                "La entrega "
-                        + id
-                        + " está en estado "
-                        + estado
-                        + ": solo se asigna vehículo a una entrega PENDING");
+                "Solo se puede asignar vehículo a una entrega pendiente. Esta entrega está "
+                        + NombresDeEstado.de(estado)
+                        + ".",
+                id);
     }
 }

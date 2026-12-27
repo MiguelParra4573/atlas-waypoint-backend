@@ -245,6 +245,23 @@ class PicoYPlacaDeteccionTests {
     }
 
     @Test
+    void unaCargaMasivaSeVeEnseguidaAunqueElDiaYaEstuvieraLeido() {
+        dentro(30);
+
+        feriados.cargar(
+                        List.of(
+                                new com.promethea.atlas.waypoint.alert.application.CambioDeFeriado(
+                                        "2026-12-14", "Paro", "SUSPENSION")),
+                        "SKIP")
+                .block();
+        cierre.barrer().block();
+        dentro(30);
+
+        assertThat(historial()).hasSize(1);
+        assertThat(abiertas()).isEmpty();
+    }
+
+    @Test
     void elTipoExcluidoYLaZonaDesactivadaNoAbren() {
         db.sql("UPDATE vehicle SET type = 'MOTORCYCLE'").fetch().rowsUpdated().block();
         dentro(30);

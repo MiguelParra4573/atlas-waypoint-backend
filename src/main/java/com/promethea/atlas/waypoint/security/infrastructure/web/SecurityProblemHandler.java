@@ -26,7 +26,10 @@ public class SecurityProblemHandler
     @Override
     public Mono<Void> commence(ServerWebExchange exchange, AuthenticationException error) {
         exchange.getResponse().getHeaders().add("WWW-Authenticate", "Bearer");
-        return escribir(exchange, HttpStatus.UNAUTHORIZED, "Falta un token de acceso válido");
+        return escribir(
+                exchange,
+                HttpStatus.UNAUTHORIZED,
+                "Tu sesión no es válida o venció. Inicia sesión de nuevo.");
     }
 
     @Override
@@ -35,10 +38,10 @@ public class SecurityProblemHandler
             return escribir(
                     exchange,
                     HttpStatus.FORBIDDEN,
-                    "Debes cambiar tu contraseña antes de continuar",
+                    "Debes cambiar tu contraseña antes de continuar.",
                     "PASSWORD_CHANGE_REQUIRED");
         }
-        return escribir(exchange, HttpStatus.FORBIDDEN, "No tienes permiso para esta acción");
+        return escribir(exchange, HttpStatus.FORBIDDEN, "No tienes permiso para esta acción.");
     }
 
     private Mono<Void> escribir(ServerWebExchange exchange, HttpStatus estado, String detalle) {

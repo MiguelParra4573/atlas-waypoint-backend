@@ -60,6 +60,7 @@ public class DriverAssignmentService {
                                                                         () ->
                                                                                 new VehicleNotOperationalException(
                                                                                         vehicleId,
+                                                                                        v.plate(),
                                                                                         v
                                                                                                 .status())))
                                         .flatMap(

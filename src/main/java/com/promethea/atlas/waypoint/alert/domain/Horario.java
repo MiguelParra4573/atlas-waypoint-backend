@@ -18,11 +18,11 @@ public record Horario(Set<DayOfWeek> dias, LocalTime inicio, LocalTime fin) {
 
     public Horario {
         if (dias.isEmpty()) {
-            throw new ReglaDeAlertaInvalidaException("horario.days", "Elija al menos un día");
+            throw new ReglaDeAlertaInvalidaException("horario.days", "Elige al menos un día.");
         }
         if (inicio.equals(fin)) {
             throw new ReglaDeAlertaInvalidaException(
-                    "horario.end", "La hora de fin debe ser distinta de la de inicio");
+                    "horario.end", "La hora de fin debe ser distinta de la de inicio.");
         }
         // EnumSet recorre de lunes a domingo, sea cual sea el orden en que llegaron.
         dias = Collections.unmodifiableSet(EnumSet.copyOf(dias));

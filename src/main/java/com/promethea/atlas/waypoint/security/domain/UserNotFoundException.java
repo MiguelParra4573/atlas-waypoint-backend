@@ -5,6 +5,6 @@ import java.util.UUID;
 
 public class UserNotFoundException extends NotFoundException {
     public UserNotFoundException(UUID id) {
-        super("No existe un usuario con el id " + id);
+        super("Este usuario no existe o fue eliminado.", id);
     }
 }

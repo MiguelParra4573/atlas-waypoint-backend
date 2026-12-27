@@ -246,7 +246,9 @@ class ReglaPropiaControllerTests {
                 .value(
                         detalle ->
                                 assertThat(detalle.toString())
-                                        .contains("Ya existe una regla propia de SPEEDING"));
+                                        .contains(
+                                                "Ya existe una regla propia de exceso de"
+                                                        + " velocidad"));
         assertThat(contar("SELECT count(*) FROM alert_rule_config WHERE NOT de_fabrica"))
                 .isEqualTo(1);
         assertThat(contar("SELECT count(*) FROM alert_rule_vehicle_type")).isEqualTo(1);

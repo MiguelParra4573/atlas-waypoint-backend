@@ -160,7 +160,7 @@ public class VehicleService {
                                                         return Mono.error(
                                                                 () ->
                                                                         new VehicleInUseException(
-                                                                                id.toString()));
+                                                                                vehicle.plate()));
                                                     } else {
                                                         return Mono.just(vehicle);
                                                     }
@@ -201,7 +201,7 @@ public class VehicleService {
                                                         return Mono.error(
                                                                 () ->
                                                                         new VehicleInUseException(
-                                                                                id.toString()));
+                                                                                vehicle.plate()));
                                                     } else {
                                                         return Mono.just(vehicle);
                                                     }
