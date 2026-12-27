@@ -91,26 +91,32 @@ class ListadoDeEntregas {
 
         /**
          * {@code strpos} y no {@code LIKE}: así {@code %} y {@code _} son letras como las demás.
+         * Las subconsultas no dependen de la fila: los nombres se normalizan una vez y no por cada
+         * entrega.
          */
         private void texto(@Nullable String texto) {
             if (texto == null) {
                 return;
             }
-            String nombre =
-                    "EXISTS (SELECT 1 FROM location l WHERE l.id IN (d.origin_location_id,"
-                            + " d.destination_location_id) AND strpos(lower(unaccent(l.name)),"
+            String puntos =
+                    "(SELECT l.id FROM location l WHERE strpos(lower(unaccent(l.name)),"
                             + " lower(unaccent(:texto))) > 0)";
+            String nombre =
+                    "d.origin_location_id IN "
+                            + puntos
+                            + " OR d.destination_location_id IN "
+                            + puntos;
             valores.put("texto", texto);
             String placa = texto.replace("-", "").replace(" ", "");
             // Sin letras ni números no hay placa que buscar, y un trozo vacío las traería todas.
             if (placa.isEmpty()) {
-                condiciones.add(nombre);
+                condiciones.add("(" + nombre + ")");
                 return;
             }
             condiciones.add(
                     "("
                             + nombre
-                            + " OR EXISTS (SELECT 1 FROM vehicle v WHERE v.id = d.vehicle_id AND"
+                            + " OR d.vehicle_id IN (SELECT v.id FROM vehicle v WHERE"
                             + " strpos(lower(replace(v.plate, '-', '')), lower(:placa)) > 0))");
             valores.put("placa", placa);
         }
