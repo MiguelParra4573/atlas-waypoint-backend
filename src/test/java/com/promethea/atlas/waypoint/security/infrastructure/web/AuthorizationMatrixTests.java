@@ -184,7 +184,8 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/alert-rules/custom", GESTIONAR_ALERTAS),
                 new Regla(PUT, "/alert-rules/custom/{id}", GESTIONAR_ALERTAS),
                 new Regla(DELETE, "/alert-rules/custom/{id}", GESTIONAR_ALERTAS),
-                new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS));
+                new Regla(POST, "/alerts/{id}/acknowledge", RECONOCER_ALERTAS),
+                new Regla(POST, "/alerts/acknowledge", RECONOCER_ALERTAS));
     }
 
     @ParameterizedTest(name = "{0}")

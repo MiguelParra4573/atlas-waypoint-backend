@@ -10,8 +10,10 @@ import com.promethea.atlas.waypoint.common.observabilidad.NombresDeMetricas;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -113,6 +115,23 @@ public class AlertService {
                                                                         new AlertNotActiveException(
                                                                                 id,
                                                                                 alerta.status()))));
+    }
+
+    /**
+     * Reconoce en una sola transacción las que sigan activas, con un evento por cada una. De dos
+     * usuarios a la vez, cada alerta la gana uno y el otro la recibe como omitida.
+     */
+    @Transactional
+    public Mono<ReconocimientoMultiple> reconocerVarias(List<UUID> ids, UUID usuario) {
+        List<UUID> pedidas = ids.stream().distinct().toList();
+        // Primero se leen todas: el aviso usa la misma conexión que el UPDATE que las devuelve.
+        return alertas.reconocerActivas(pedidas, usuario, OffsetDateTime.now(reloj))
+                .collectList()
+                .flatMapMany(Flux::fromIterable)
+                .concatMap(this::avisar)
+                .map(alerta -> Objects.requireNonNull(alerta.id()))
+                .collect(Collectors.toSet())
+                .map(cambiadas -> ReconocimientoMultiple.de(pedidas, cambiadas));
     }
 
     public Mono<PagedResult<Alert>> abiertas(PageParams pagina) {

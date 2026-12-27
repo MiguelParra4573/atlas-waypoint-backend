@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
 import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.UUID;
 import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
@@ -92,6 +93,24 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
             WHERE id = :id AND status = 'ACTIVE'
             """)
     Mono<Integer> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento);
+
+    /**
+     * Como {@link #reconocerSiActiva}, para varias. Se bloquean en orden de id para que dos lotes
+     * que se solapan no se esperen mutuamente (deadlock).
+     */
+    @Query(
+            """
+            WITH elegidas AS (
+                SELECT id FROM alert WHERE id IN (:ids) AND status = 'ACTIVE'
+                ORDER BY id FOR UPDATE
+            )
+            UPDATE alert SET status = 'ACKNOWLEDGED', acknowledged_by = :usuario,
+                acknowledged_at = :momento
+            FROM elegidas
+            WHERE alert.id = elegidas.id
+            RETURNING alert.*
+            """)
+    Flux<Alert> reconocerActivas(Collection<UUID> ids, UUID usuario, OffsetDateTime momento);
 
     @Query("SELECT count(*) FROM alert WHERE status <> 'RESOLVED'")
     Mono<Long> contarAbiertas();

@@ -115,7 +115,7 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/alert-rules", "/alert-rules/**", "/holidays", "/holidays/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ALERTAS.name())
-                .pathMatchers(HttpMethod.POST, "/alerts/{id}/acknowledge")
+                .pathMatchers(HttpMethod.POST, "/alerts/acknowledge", "/alerts/{id}/acknowledge")
                 .hasAnyAuthority(Permission.RECONOCER_ALERTAS.name())
                 .pathMatchers(HttpMethod.PUT, "/vehicles/{id}/geofences/{geofenceId}")
                 .hasAnyAuthority(Permission.GESTIONAR_GEOCERCAS.name())

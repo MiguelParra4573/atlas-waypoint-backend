@@ -281,6 +281,24 @@ class AlertServiceTests {
     }
 
     @Test
+    void reconocerVariasAvisaUnaVezPorCadaCambiadaYOmiteElResto() {
+        UUID otra = UUID.randomUUID();
+        Alert reconocida = activa.reconocida(usuario, ahora);
+        when(alertas.reconocerActivas(java.util.List.of(otra, id), usuario, ahora))
+                .thenReturn(Flux.just(reconocida));
+
+        StepVerifier.create(service.reconocerVarias(java.util.List.of(otra, id, otra, id), usuario))
+                .assertNext(
+                        resultado -> {
+                            assertThat(resultado.reconocidas()).containsExactly(id);
+                            assertThat(resultado.omitidas()).containsExactly(otra);
+                        })
+                .verifyComplete();
+
+        verify(notificador).cambio(reconocida);
+    }
+
+    @Test
     void paraUnVehiculoDeBajaNoSeCreaNada() {
         when(vehiculos.bloquearOperativo(any())).thenReturn(Mono.just(false));
 

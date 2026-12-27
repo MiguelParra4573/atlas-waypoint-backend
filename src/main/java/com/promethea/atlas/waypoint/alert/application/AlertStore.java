@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.PageParams;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.UUID;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -58,6 +59,12 @@ public interface AlertStore {
      * si no estaba {@code ACTIVE} o no existe. Lo decide la base en un solo UPDATE.
      */
     Mono<Boolean> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento);
+
+    /**
+     * Reconoce en un solo UPDATE las que sigan {@code ACTIVE} y devuelve las que cambió; las demás
+     * quedan como estaban.
+     */
+    Flux<Alert> reconocerActivas(Collection<UUID> ids, UUID usuario, OffsetDateTime momento);
 
     /** Las no resueltas, por {@code triggered_at} descendente, una página. */
     Flux<Alert> abiertas(PageParams pagina);

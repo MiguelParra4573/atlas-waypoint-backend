@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.common.PageParams;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -66,6 +67,12 @@ public class AlertStoreAdapter implements AlertStore {
     @Override
     public Mono<Boolean> reconocerSiActiva(UUID id, UUID usuario, OffsetDateTime momento) {
         return repositorio.reconocerSiActiva(id, usuario, momento).map(filas -> filas == 1);
+    }
+
+    @Override
+    public Flux<Alert> reconocerActivas(
+            Collection<UUID> ids, UUID usuario, OffsetDateTime momento) {
+        return repositorio.reconocerActivas(ids, usuario, momento);
     }
 
     @Override

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.alert.application.AlertService;
+import com.promethea.atlas.waypoint.alert.application.ReconocimientoMultiple;
 import com.promethea.atlas.waypoint.alert.domain.Alert;
 import com.promethea.atlas.waypoint.alert.domain.AlertNotActiveException;
 import com.promethea.atlas.waypoint.alert.domain.AlertSeverity;
@@ -15,9 +16,11 @@ import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepo
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,6 +102,30 @@ class CicloDeAlertaConcurrenteTests {
         assertThat(fallo).isInstanceOf(AlertNotActiveException.class);
         Alert enBase = Objects.requireNonNull(alertas.findById(idDe(alerta)).block());
         assertThat(enBase.acknowledgedBy()).isNull();
+    }
+
+    @Test
+    void deDosLotesALaVezCadaAlertaLaGanaUnSoloUsuario() {
+        Alert segunda = guardar(AlertType.LONG_STOP);
+        Alert tercera = guardar(AlertType.NO_SIGNAL);
+        UUID uno = usuario("uno@flota.test");
+        UUID otro = usuario("otro@flota.test");
+        AtomicReference<ReconocimientoMultiple> delUno = new AtomicReference<>();
+        AtomicReference<ReconocimientoMultiple> delOtro = new AtomicReference<>();
+
+        Throwable fallo =
+                cruzar(
+                        servicio.reconocerVarias(List.of(idDe(alerta), idDe(segunda)), uno)
+                                .doOnNext(delUno::set),
+                        servicio.reconocerVarias(List.of(idDe(segunda), idDe(tercera)), otro)
+                                .doOnNext(delOtro::set));
+
+        assertThat(fallo).isNull();
+        assertThat(delUno.get().reconocidas()).containsExactly(idDe(alerta), idDe(segunda));
+        assertThat(delOtro.get().reconocidas()).containsExactly(idDe(tercera));
+        assertThat(delOtro.get().omitidas()).containsExactly(idDe(segunda));
+        assertThat(alertas.findById(idDe(segunda)).block().acknowledgedBy()).isEqualTo(uno);
+        assertThat(eventos("ALERT_ACKNOWLEDGED")).isEqualTo(3);
     }
 
     /**
