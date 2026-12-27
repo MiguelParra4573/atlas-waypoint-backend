@@ -26,6 +26,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -79,7 +81,8 @@ class AuthServiceTests {
                         secretos,
                         refreshTokens,
                         propiedades,
-                        Clock.fixed(AHORA, ZoneOffset.UTC));
+                        Clock.fixed(AHORA, ZoneOffset.UTC),
+                        sinTransaccion());
 
         when(secretos.generar()).thenReturn("token-nuevo");
         when(secretos.huella(any())).thenAnswer(inv -> "huella-" + inv.<String>getArgument(0));
@@ -302,6 +305,14 @@ class AuthServiceTests {
                 null,
                 null,
                 null);
+    }
+
+    /** Aquí no hay base: el operador deja pasar lo que recibe. */
+    private static TransactionalOperator sinTransaccion() {
+        TransactionalOperator operador = mock(TransactionalOperator.class);
+        when(operador.transactional(ArgumentMatchers.<Mono<Object>>any()))
+                .thenAnswer(inv -> inv.getArgument(0));
+        return operador;
     }
 
     private void entraCon(AppUser usuario) {

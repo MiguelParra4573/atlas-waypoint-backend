@@ -154,7 +154,7 @@ public class AuthController {
     @Operation(
             summary = "Perfil propio",
             description =
-                    "Nombre, correo y rol del dueño del token, leídos de la base. No pide ningún"
+                    "Datos y rol del dueño del token, leídos de la base. No pide ningún"
                             + " permiso y no admite consultar a otro usuario.")
     @ApiResponse(responseCode = "200", description = "Perfil devuelto correctamente")
     @ApiResponse(

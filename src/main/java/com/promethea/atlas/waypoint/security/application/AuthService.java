@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 
 @Service
@@ -30,6 +31,7 @@ public class AuthService {
     private final RefreshTokenStore refreshTokenStore;
     private final SecurityProperties securityProperties;
     private final Clock clock;
+    private final TransactionalOperator transaccion;
 
     public AuthService(
             UserStore userStore,
@@ -39,7 +41,8 @@ public class AuthService {
             RefreshTokenSecrets refreshTokenSecrets,
             RefreshTokenStore refreshTokenStore,
             SecurityProperties securityProperties,
-            Clock clock) {
+            Clock clock,
+            TransactionalOperator transaccion) {
         this.userStore = userStore;
         this.roleStore = roleStore;
         this.passwordHasher = passwordHasher;
@@ -48,6 +51,7 @@ public class AuthService {
         this.refreshTokenStore = refreshTokenStore;
         this.securityProperties = securityProperties;
         this.clock = clock;
+        this.transaccion = transaccion;
     }
 
     private OffsetDateTime vence() {
@@ -70,11 +74,9 @@ public class AuthService {
     }
 
     /**
-     * La contraseña se comprueba antes de bloquear nada; después se relee el usuario con la fila
-     * bloqueada, para que un restablecimiento o una baja simultáneos no dejen abierta una sesión
-     * con la contraseña anterior.
+     * La contraseña se comprueba fuera de toda transacción, para no retener una conexión mientras
+     * BCrypt calcula. Solo si es correcta se abre la sesión, ya en una transacción.
      */
-    @Transactional
     public Mono<SessionTokens> iniciarSesion(
             String email, String contrasena, OrigenDeSesion origen) {
         return userStore
@@ -86,15 +88,27 @@ public class AuthService {
                                                 .coincide(contrasena, HASH_DE_RELLENO)
                                                 .then(Mono.empty())))
                 .filterWhen(usuario -> passwordHasher.coincide(contrasena, usuario.passwordHash()))
-                .flatMap(this::releerBloqueado)
+                .switchIfEmpty(Mono.error(() -> new InvalidCredentialsException()))
+                .flatMap(leido -> transaccion.transactional(abrirSesionNueva(leido, origen)));
+    }
+
+    /**
+     * Relee el usuario con la fila bloqueada: un restablecimiento o una baja simultáneos no dejan
+     * abierta una sesión con la contraseña anterior.
+     */
+    private Mono<SessionTokens> abrirSesionNueva(AppUser leido, OrigenDeSesion origen) {
+        UUID userId = Objects.requireNonNull(leido.id());
+        return userStore
+                .buscarPorIdBloqueando(userId)
+                .filter(actual -> actual.passwordHash().equals(leido.passwordHash()))
                 .filter(AppUser::active)
                 .switchIfEmpty(Mono.error(() -> new InvalidCredentialsException()))
                 .flatMap(
                         usuario -> {
-                            if (usuario.temporalVencida(OffsetDateTime.now(clock))) {
+                            OffsetDateTime ahora = OffsetDateTime.now(clock);
+                            if (usuario.temporalVencida(ahora)) {
                                 return Mono.error(new TemporaryPasswordExpiredException());
                             }
-                            UUID userId = Objects.requireNonNull(usuario.id());
                             String token = refreshTokenSecrets.generar();
                             RefreshToken fila =
                                     RefreshToken.deSesionNueva(
@@ -106,18 +120,9 @@ public class AuthService {
                                     .flatMap(
                                             tokens ->
                                                     userStore
-                                                            .registrarAcceso(
-                                                                    userId,
-                                                                    OffsetDateTime.now(clock))
+                                                            .registrarAcceso(userId, ahora)
                                                             .thenReturn(tokens));
                         });
-    }
-
-    /** Vacío si la contraseña cambió mientras se comprobaba. */
-    private Mono<AppUser> releerBloqueado(AppUser leido) {
-        return userStore
-                .buscarPorIdBloqueando(Objects.requireNonNull(leido.id()))
-                .filter(actual -> actual.passwordHash().equals(leido.passwordHash()));
     }
 
     private Mono<SessionTokens> rechazar(RefreshToken token) {
