@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
@@ -208,6 +209,36 @@ class DeliveryFiltrosTests {
     @Test
     void rangoInvertidoDevuelve422() {
         rechaza("desde=2026-12-03T00:00:00-05:00&hasta=2026-12-02T00:00:00-05:00", "hasta");
+    }
+
+    @Test
+    void losVehiculosAsignablesSonLosOperativosSegunLaMismaReglaQueAsignar() {
+        insertar(
+                "INSERT INTO vehicle (plate, type, status, capacity_kg) VALUES ('GAA-0001',"
+                        + " 'VAN', 'MAINTENANCE', 500) RETURNING id");
+        insertar(
+                "INSERT INTO vehicle (plate, type, status) VALUES ('ZAA-0002', 'VAN',"
+                        + " 'DECOMMISSIONED') RETURNING id");
+
+        List<AssignableVehicleResponse> vehiculos =
+                client.get()
+                        .uri("/deliveries/assignable-vehicles")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBodyList(AssignableVehicleResponse.class)
+                        .returnResult()
+                        .getResponseBody();
+
+        assertThat(vehiculos)
+                .extracting(
+                        AssignableVehicleResponse::plate,
+                        AssignableVehicleResponse::status,
+                        AssignableVehicleResponse::capacityKg,
+                        AssignableVehicleResponse::acceptsDeliveries)
+                .containsExactly(
+                        tuple("GAA-0001", "MAINTENANCE", 500, false),
+                        tuple("PBC-1234", "IDLE", null, true));
     }
 
     private void rechaza(String consulta, String campo) {

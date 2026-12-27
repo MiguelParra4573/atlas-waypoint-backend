@@ -20,6 +20,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @Service
@@ -284,6 +285,11 @@ public class VehicleService {
                                                         pagina.page(),
                                                         pagina.size(),
                                                         total))));
+    }
+
+    /** Toda la flota operativa por placa, haya o no reportado posición alguna vez. */
+    public Flux<VehiculoElegible> elegibles() {
+        return vehicleStore.listarOperativos().map(VehiculoElegible::de);
     }
 
     public Mono<VehicleAvailability> disponibilidad(UUID id) {

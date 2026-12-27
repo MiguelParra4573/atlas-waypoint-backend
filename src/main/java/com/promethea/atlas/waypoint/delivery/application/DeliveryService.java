@@ -13,12 +13,14 @@ import com.promethea.atlas.waypoint.delivery.domain.InvalidDeliveryLocationExcep
 import com.promethea.atlas.waypoint.delivery.domain.InvalidDeliveryOriginException;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import com.promethea.atlas.waypoint.delivery.domain.VehicleNotAvailableException;
+import com.promethea.atlas.waypoint.fleet.application.VehiculoElegible;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @Service
@@ -241,6 +243,11 @@ public class DeliveryService {
                                                         entrega.asignadaA(vehicleId));
                                             });
                         });
+    }
+
+    /** Entre qué vehículos se elige al asignar: los que la flota considera operativos. */
+    public Flux<VehiculoElegible> vehiculosElegibles() {
+        return vehiculos.elegibles();
     }
 
     public Mono<PagedResult<Delivery>> listar(FiltroDeEntregas filtro, PageParams pagina) {

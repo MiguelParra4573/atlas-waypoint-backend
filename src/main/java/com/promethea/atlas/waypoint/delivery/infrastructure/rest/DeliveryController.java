@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @RestController
@@ -132,6 +133,19 @@ public class DeliveryController {
     private enum Orden {
         ASC,
         DESC
+    }
+
+    @GetMapping("/deliveries/assignable-vehicles")
+    @Operation(
+            summary = "Vehículos entre los que se asigna una entrega",
+            description =
+                    "Todos los operativos (sin retirados) por placa, hayan reportado posición o no."
+                            + " acceptsDeliveries es falso en los que la asignación rechazaría por"
+                            + " su estado.")
+    @ApiResponse(responseCode = "200", description = "Lista obtenida exitosamente")
+    @ApiResponse(responseCode = "403", description = "Sin permiso para gestionar entregas")
+    public Flux<AssignableVehicleResponse> vehiculosAsignables() {
+        return deliveryService.vehiculosElegibles().map(AssignableVehicleResponse::desde);
     }
 
     @GetMapping("/deliveries/pending")
