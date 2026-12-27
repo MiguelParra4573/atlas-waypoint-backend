@@ -10,8 +10,21 @@
 
 name: waypoint-prod
 
+# Direccion fija de Caddy, la unica de la que el backend cree X-Forwarded-For. Sin ella todas las
+# peticiones llegan con la IP de Caddy y el limite de intentos por IP se comparte entre todos los
+# clientes. Se confia en una sola direccion y no en la subred: traccar y el simulador tambien hablan
+# con el backend. La cabecera que mande un cliente no llega: Caddy la descarta porque el Caddyfile no
+# declara trusted_proxies.
+x-ip-caddy: &ip-caddy 10.213.0.2
+
 networks:
   interna:
+    ipam:
+      config:
+        # Fuera de los rangos que Docker reparte solo (172.17-31 y 192.168), para no chocar con
+        # otros proyectos. Los demas contenedores toman IP de ip_range, que no incluye la de Caddy.
+        - subnet: 10.213.0.0/24
+          ip_range: 10.213.0.128/25
 
 volumes:
   pgdata:
@@ -130,6 +143,7 @@ services:
       WAYPOINT_JWT_SECRET: ${WAYPOINT_JWT_SECRET:?define WAYPOINT_JWT_SECRET en deploy/.env}
       WAYPOINT_FRONTEND_ORIGIN: https://${DOMINIO:?define DOMINIO en deploy/.env}
       WAYPOINT_COOKIE_SECURE: "true"
+      WAYPOINT_PROXIES_CONFIABLES: *ip-caddy
       WAYPOINT_TRACCAR_SECRETO: ${WAYPOINT_TRACCAR_SECRETO:?define WAYPOINT_TRACCAR_SECRETO en deploy/.env}
       WAYPOINT_GPS_PHONE_URL_BASE: https://api.${DOMINIO}
       WAYPOINT_GPS_GATEWAY_HOST: ${DOMINIO}
@@ -207,4 +221,6 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    networks: [interna]
+    networks:
+      interna:
+        ipv4_address: *ip-caddy
