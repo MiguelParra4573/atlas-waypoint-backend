@@ -59,6 +59,15 @@ public interface AlertRepository extends ReactiveCrudRepository<Alert, UUID> {
             """)
     Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento);
 
+    /** Como {@link #resolverDeVehiculo}, para una sola alerta. */
+    @Query(
+            """
+            UPDATE alert SET status = 'RESOLVED', resolved_at = :momento, last_seen_at = :momento
+            WHERE id = :id AND status <> 'RESOLVED'
+            RETURNING *
+            """)
+    Mono<Alert> resolverSiAbierta(UUID id, OffsetDateTime momento);
+
     @Query(
             "SELECT * FROM alert WHERE status <> 'RESOLVED' ORDER BY triggered_at DESC LIMIT :size"
                     + " OFFSET :offset")

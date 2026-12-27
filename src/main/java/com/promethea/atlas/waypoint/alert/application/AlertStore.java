@@ -39,6 +39,12 @@ public interface AlertStore {
     Flux<Alert> resolverDeVehiculo(UUID vehicleId, OffsetDateTime momento);
 
     /**
+     * Pasa a {@code RESOLVED} en un solo UPDATE, sin pisar un reconocimiento simultáneo, y la
+     * devuelve; vacío si no existe o ya estaba resuelta.
+     */
+    Mono<Alert> resolverSiAbierta(UUID id, OffsetDateTime momento);
+
+    /**
      * La alerta guardada, con id y fechas. Si es nueva y ya hay una abierta del mismo vehículo,
      * tipo y regla, falla con {@code DuplicateKeyException} (índice único parcial).
      */

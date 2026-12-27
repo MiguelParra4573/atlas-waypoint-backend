@@ -49,6 +49,11 @@ public class AlertStoreAdapter implements AlertStore {
     }
 
     @Override
+    public Mono<Alert> resolverSiAbierta(UUID id, OffsetDateTime momento) {
+        return repositorio.resolverSiAbierta(id, momento);
+    }
+
+    @Override
     public Mono<Alert> guardar(Alert alerta) {
         return repositorio.save(alerta);
     }

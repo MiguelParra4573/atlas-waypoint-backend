@@ -61,6 +61,8 @@ class AlertServiceTests {
     {
         when(notificador.cambio(any())).thenReturn(Mono.empty());
         when(vehiculos.bloquearOperativo(any())).thenReturn(Mono.just(true));
+        // Por defecto el UPDATE condicionado no cambia nada.
+        when(alertas.resolverSiAbierta(any(), any())).thenReturn(Mono.empty());
     }
 
     @Test
@@ -128,16 +130,24 @@ class AlertServiceTests {
     void resolverAbiertaDejaLaAlertaResueltaConLaHora() {
         when(alertas.buscarAbierta(activa.vehicleId(), AlertType.SPEEDING))
                 .thenReturn(Mono.just(activa));
-        when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(alertas.resolverSiAbierta(id, ahora)).thenReturn(Mono.just(activa.resuelta(ahora)));
 
         StepVerifier.create(service.resolverAbierta(activa.vehicleId(), AlertType.SPEEDING))
                 .verifyComplete();
 
-        var captor = org.mockito.ArgumentCaptor.forClass(Alert.class);
-        verify(alertas).guardar(captor.capture());
-        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
-        assertThat(captor.getValue().resolvedAt()).isEqualTo(ahora);
-        verify(notificador).cambio(captor.getValue());
+        verify(alertas, never()).guardar(any());
+        verify(notificador).cambio(activa.resuelta(ahora));
+    }
+
+    @Test
+    void siOtroLaCerroAntesNoHayEvento() {
+        when(alertas.buscarAbierta(activa.vehicleId(), AlertType.SPEEDING))
+                .thenReturn(Mono.just(activa));
+
+        StepVerifier.create(service.resolverAbierta(activa.vehicleId(), AlertType.SPEEDING))
+                .verifyComplete();
+
+        verify(notificador, never()).cambio(any());
     }
 
     @Test
@@ -147,22 +157,18 @@ class AlertServiceTests {
         StepVerifier.create(service.resolverAbierta(UUID.randomUUID(), AlertType.LONG_STOP))
                 .verifyComplete();
 
-        verify(alertas, org.mockito.Mockito.never()).guardar(any());
+        verify(alertas, never()).resolverSiAbierta(any(), any());
     }
 
     @Test
     void resolverPorEntregaCierraLasAbiertasDeEsaEntrega() {
         UUID entrega = UUID.randomUUID();
-        when(alertas.abiertasDeEntrega(entrega))
-                .thenReturn(reactor.core.publisher.Flux.just(activa));
-        when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(alertas.abiertasDeEntrega(entrega)).thenReturn(Flux.just(activa));
+        when(alertas.resolverSiAbierta(id, ahora)).thenReturn(Mono.just(activa.resuelta(ahora)));
 
         StepVerifier.create(service.resolverPorEntrega(entrega)).verifyComplete();
 
-        var captor = org.mockito.ArgumentCaptor.forClass(Alert.class);
-        verify(alertas).guardar(captor.capture());
-        assertThat(captor.getValue().status()).isEqualTo(AlertStatus.RESOLVED);
-        verify(notificador).cambio(any());
+        verify(notificador).cambio(activa.resuelta(ahora));
     }
 
     @Test
@@ -242,8 +248,7 @@ class AlertServiceTests {
 
     @Test
     void resolverGuardaResueltaYRegistraElEvento() {
-        when(alertas.buscar(id)).thenReturn(Mono.just(activa));
-        when(alertas.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(alertas.resolverSiAbierta(id, ahora)).thenReturn(Mono.just(activa.resuelta(ahora)));
 
         StepVerifier.create(service.resolver(id))
                 .assertNext(
@@ -263,7 +268,6 @@ class AlertServiceTests {
 
         StepVerifier.create(service.resolver(id)).expectNext(resuelta).verifyComplete();
 
-        verify(alertas, never()).guardar(any());
         verify(notificador, never()).cambio(any());
     }
 
