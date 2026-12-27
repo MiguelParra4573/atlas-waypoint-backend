@@ -22,6 +22,9 @@ public interface VehicleStore {
 
     Mono<Long> contar(FiltroDeVehiculos filtro);
 
+    /** La flota operativa por placa, con el nombre de su tipo, en una sola consulta. */
+    Flux<VehiculoElegible> listarElegibles();
+
     /** Toda la flota operativa (sin retirados), por placa y sin paginar. */
     Flux<Vehicle> listarOperativos();
 

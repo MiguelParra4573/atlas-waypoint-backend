@@ -90,6 +90,27 @@ public interface VehicleRepository
     @Query("SELECT count(*) FROM vehicle_geofence WHERE geofence_id = :geofenceId")
     Mono<Long> countAsignadosAGeocerca(UUID geofenceId);
 
+    /** Los operativos por placa; el nombre del tipo, dado de baja o no, o su código. */
+    @Query(
+            """
+            SELECT v.id, v.plate, v.type, COALESCE(t.name, v.type) AS type_name, v.status,
+                   v.capacity_kg
+            FROM vehicle v
+            LEFT JOIN vehicle_type t ON t.code = v.type
+            WHERE v.status <> 'DECOMMISSIONED'
+            ORDER BY v.plate
+            """)
+    Flux<FilaElegible> findElegibles();
+
+    /** Proyección para elegir vehículo; no es una tabla. */
+    record FilaElegible(
+            UUID id,
+            String plate,
+            String type,
+            String typeName,
+            VehicleStatus status,
+            @Nullable Integer capacityKg) {}
+
     Mono<Boolean> existsByTypeAndStatusNot(String type, VehicleStatus status);
 
     Mono<Boolean> existsByPlateAndIdNot(String plate, UUID id);

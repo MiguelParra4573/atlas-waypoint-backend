@@ -14,6 +14,7 @@ public record AssignableVehicleResponse(
         UUID id,
         String plate,
         String type,
+        String typeName,
         String status,
         @Nullable Integer capacityKg,
         boolean acceptsDeliveries) {
@@ -23,6 +24,7 @@ public record AssignableVehicleResponse(
                 vehiculo.id(),
                 vehiculo.plate(),
                 vehiculo.type(),
+                vehiculo.typeName(),
                 vehiculo.status(),
                 vehiculo.capacityKg(),
                 vehiculo.recibeEntregas());

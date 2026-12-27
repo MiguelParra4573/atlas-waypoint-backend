@@ -289,7 +289,7 @@ public class VehicleService {
 
     /** Toda la flota operativa por placa, haya o no reportado posición alguna vez. */
     public Flux<VehiculoElegible> elegibles() {
-        return vehicleStore.listarOperativos().map(VehiculoElegible::de);
+        return vehicleStore.listarElegibles();
     }
 
     public Mono<VehicleAvailability> disponibilidad(UUID id) {

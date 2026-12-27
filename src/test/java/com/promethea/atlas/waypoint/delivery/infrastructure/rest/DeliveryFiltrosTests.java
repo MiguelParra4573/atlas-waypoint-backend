@@ -216,6 +216,10 @@ class DeliveryFiltrosTests {
         insertar(
                 "INSERT INTO vehicle (plate, type, status, capacity_kg) VALUES ('GAA-0001',"
                         + " 'VAN', 'MAINTENANCE', 500) RETURNING id");
+        String nombreVan = nombreDeTipo("VAN");
+        String nombreCamion = nombreDeTipo("TRUCK");
+        // Un tipo dado de baja sigue nombrando a los vehículos que lo tienen.
+        db.sql("UPDATE vehicle_type SET active = false WHERE code = 'VAN'").then().block();
         insertar(
                 "INSERT INTO vehicle (plate, type, status) VALUES ('ZAA-0002', 'VAN',"
                         + " 'DECOMMISSIONED') RETURNING id");
@@ -233,12 +237,21 @@ class DeliveryFiltrosTests {
         assertThat(vehiculos)
                 .extracting(
                         AssignableVehicleResponse::plate,
+                        AssignableVehicleResponse::typeName,
                         AssignableVehicleResponse::status,
                         AssignableVehicleResponse::capacityKg,
                         AssignableVehicleResponse::acceptsDeliveries)
                 .containsExactly(
-                        tuple("GAA-0001", "MAINTENANCE", 500, false),
-                        tuple("PBC-1234", "IDLE", null, true));
+                        tuple("GAA-0001", nombreVan, "MAINTENANCE", 500, false),
+                        tuple("PBC-1234", nombreCamion, "IDLE", null, true));
+    }
+
+    private String nombreDeTipo(String codigo) {
+        return Objects.requireNonNull(
+                db.sql("SELECT name FROM vehicle_type WHERE code = '" + codigo + "'")
+                        .map(fila -> fila.get("name", String.class))
+                        .one()
+                        .block());
     }
 
     private void rechaza(String consulta, String campo) {

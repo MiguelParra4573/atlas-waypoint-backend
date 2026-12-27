@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.application.FiltroDeVehiculos;
 import com.promethea.atlas.waypoint.fleet.application.VehicleStore;
+import com.promethea.atlas.waypoint.fleet.application.VehiculoElegible;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
@@ -76,6 +77,22 @@ public class VehicleStoreAdapter implements VehicleStore {
                 filtro.type(),
                 filtro.exento(),
                 filtro.hoy());
+    }
+
+    @Override
+    public Flux<VehiculoElegible> listarElegibles() {
+        return vehicleRepository
+                .findElegibles()
+                .map(
+                        fila ->
+                                new VehiculoElegible(
+                                        fila.id(),
+                                        fila.plate(),
+                                        fila.type(),
+                                        fila.typeName(),
+                                        fila.status().name(),
+                                        fila.capacityKg(),
+                                        fila.status().puedeRecibirEntregas()));
     }
 
     @Override
