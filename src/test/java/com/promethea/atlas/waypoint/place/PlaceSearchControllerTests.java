@@ -138,6 +138,16 @@ class PlaceSearchControllerTests {
         primero("mariana de jeus", "Avenida Mariana de Jesús");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"asdf", "zzzz", "qwerty", "asdf qwerty"})
+    void unTextoSinSentidoNoTraeNada(String texto) {
+        lugar("Cruz Azul", "POI", "Pifo", 6);
+        lugar("Rafael Alberti", "STREET", "Pifo", 6);
+        lugar("Hospital IESS del Sur", "POI", "Pifo", 6);
+
+        assertThat(nombres(texto)).isEmpty();
+    }
+
     @Test
     void primeroLoQueEmpiezaComoLaBusquedaYLuegoElRango() {
         buscar("carolina")
