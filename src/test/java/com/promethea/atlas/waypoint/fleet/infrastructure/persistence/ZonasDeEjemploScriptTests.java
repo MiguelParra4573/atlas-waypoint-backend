@@ -66,6 +66,34 @@ class ZonasDeEjemploScriptTests {
         assertThat(contar("geofence WHERE purpose IN ('RISK', 'DEPOT', 'OTHER')")).isEqualTo(3);
     }
 
+    @Test
+    void actualizarSubeSoloLosRadiosCortosDeLosPuntosDeLaSemilla() throws Exception {
+        punto("La Carolina", -0.1826, -78.4847, 200);
+        punto("El Inca", -0.1470, -78.4800, 300);
+        punto("La Mariscal", -0.3000, -78.6000, 50);
+        punto("Mi bodega", -0.2000, -78.5000, 50);
+
+        ejecutar("actualizar-mapa-quito.sql");
+        ejecutar("actualizar-mapa-quito.sql");
+
+        assertThat(contar("location")).isEqualTo(4);
+        assertThat(contar("location WHERE name = 'La Carolina' AND radius_m = 250")).isEqualTo(1);
+        assertThat(contar("location WHERE name = 'El Inca' AND radius_m = 300")).isEqualTo(1);
+        // Ni el homónimo en otro lugar ni el punto propio son de la semilla.
+        assertThat(contar("location WHERE radius_m = 50")).isEqualTo(2);
+    }
+
+    private void punto(String nombre, double lat, double lon, int radio) {
+        db.sql("INSERT INTO location (name, lat, lon, radius_m) VALUES (:n, :lat, :lon, :r)")
+                .bind("n", nombre)
+                .bind("lat", lat)
+                .bind("lon", lon)
+                .bind("r", radio)
+                .fetch()
+                .rowsUpdated()
+                .block();
+    }
+
     private void geocerca(String nombre, String proposito) {
         db.sql("INSERT INTO geofence (name, polygon, purpose) VALUES (:n, '[]', :p)")
                 .bind("n", nombre)

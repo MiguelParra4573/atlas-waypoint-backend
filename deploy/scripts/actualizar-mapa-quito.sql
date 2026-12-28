@@ -1,7 +1,11 @@
 -- Pasa a las rutas y formas nuevas una base que ya tiene las antiguas de semilla-quito.sql:
 --   * reemplaza los puntos de «Quito Ruta 01» a «Quito Ruta 30» y crea las rutas que falten;
---   * cambia la forma de las geocercas «Quito Norte», «Quito Sur» y «Centro Histórico», si existen.
+--   * cambia la forma de las geocercas «Quito Norte», «Quito Sur» y «Centro Histórico», si existen;
+--   * sube el radio de los puntos de entrega de la semilla que hoy sea menor que el de la semilla.
+--     Nunca baja un radio, y un punto se reconoce por nombre y coordenadas: los demas no se tocan.
 -- No toca ninguna otra geocerca, ni limites, asignaciones, reglas, posiciones, alertas o entregas.
+-- AVISO: las entregas antiguas siguen con su vehiculo, aunque ahora recorra otra ruta que no pase
+-- por el origen o el destino. No se reasignan solas: hay que revisarlas en la aplicacion.
 -- Una sola transaccion: si algo falla, la base queda como estaba. Idempotente. No es una migracion.
 --
 --   podman compose --env-file .env exec postgres psql -U waypoint -d waypoint -f /scripts/actualizar-mapa-quito.sql
@@ -37,6 +41,21 @@ FROM mapa_zona z
 WHERE g.name = z.name
   AND z.name IN ('Quito Norte', 'Quito Sur', 'Centro Histórico')
   AND g.polygon IS DISTINCT FROM z.polygon;
+
+-- Las rutas nuevas pasan mas lejos de algunos puntos: con el radio antiguo no se entra ni se sale.
+UPDATE location l
+SET radius_m = s.radius
+FROM (VALUES
+  ('Quicentro',    -0.1766, -78.4797, 150),
+  ('El Recreo',    -0.2531, -78.5206, 150),
+  ('La Carolina',  -0.1826, -78.4847, 250),
+  ('Cumbayá',      -0.2030, -78.4400, 150),
+  ('Carcelén',     -0.0900, -78.4730, 150),
+  ('Quitumbe',     -0.2940, -78.5430, 150),
+  ('La Mariscal',  -0.2020, -78.4900, 120),
+  ('El Inca',      -0.1470, -78.4800, 250)
+) AS s (name, lat, lon, radius)
+WHERE l.name = s.name AND l.lat = s.lat AND l.lon = s.lon AND l.radius_m < s.radius;
 
 -- Si una ruta no quedo completa, cerrada y con todos sus puntos, no se guarda nada.
 DO $$
