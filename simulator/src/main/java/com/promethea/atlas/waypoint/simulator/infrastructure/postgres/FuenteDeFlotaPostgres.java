@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -18,25 +17,26 @@ import org.springframework.stereotype.Component;
  * orden de {@code seq}. Una ruta con menos de dos puntos se descarta, porque el vehículo se
  * quedaría quieto.
  *
- * <p>Las rutas se reparten por grupos de vehículos seguidos: con 100 operativos y 30 rutas, los
- * tres primeros por placa van a la primera, los tres siguientes a la segunda, y al acabarse las
- * rutas se vuelve a empezar. Así las placas que comparten geocerca recorren rutas de la misma zona.
- * El tamaño del grupo sale de toda la flota operativa y no de cuántos se piden, para que un
- * vehículo tenga siempre la misma ruta aunque la corrida sea más corta.
+ * <p>Las rutas se reparten por grupos de tres vehículos seguidos: los tres primeros por placa van a
+ * la primera, los tres siguientes a la segunda, y al acabarse las rutas se vuelve a empezar. Así
+ * las placas que comparten geocerca recorren rutas de la misma zona. La posición de cada uno cuenta
+ * toda la flota, incluidos los que no están operativos: retirar un vehículo, o pedir menos, no
+ * cambia la ruta de los demás.
  */
 @Component
 public class FuenteDeFlotaPostgres implements FuenteDeFlota {
 
     private static final String VEHICULOS =
             """
-            SELECT id FROM vehicle
+            SELECT id, posicion
+            FROM (SELECT id, plate, status, row_number() OVER (ORDER BY plate) - 1 AS posicion
+                  FROM vehicle) flota
             WHERE status IN ('IDLE', 'ACTIVE')
             ORDER BY plate
             LIMIT :cuantos
             """;
 
-    private static final String OPERATIVOS =
-            "SELECT count(*) FROM vehicle WHERE status IN ('IDLE', 'ACTIVE')";
+    private static final int VEHICULOS_POR_RUTA = 3;
 
     private static final String PUNTOS =
             """
@@ -54,19 +54,21 @@ public class FuenteDeFlotaPostgres implements FuenteDeFlota {
 
     @Override
     public List<VehiculoEnRuta> cargar(int cuantos) {
-        List<UUID> vehiculos =
-                jdbc.sql(VEHICULOS).param("cuantos", cuantos).query(UUID.class).list();
+        List<FilaDeVehiculo> vehiculos =
+                jdbc.sql(VEHICULOS).param("cuantos", cuantos).query(FilaDeVehiculo.class).list();
         List<Ruta> rutas = rutas();
         if (vehiculos.isEmpty() || rutas.isEmpty()) {
             return List.of();
         }
-        int operativos = jdbc.sql(OPERATIVOS).query(Integer.class).single();
-        int porRuta = Math.max(1, operativos / rutas.size());
-        return IntStream.range(0, vehiculos.size())
-                .mapToObj(
-                        i ->
+        return vehiculos.stream()
+                .map(
+                        vehiculo ->
                                 new VehiculoEnRuta(
-                                        vehiculos.get(i), rutas.get(i / porRuta % rutas.size())))
+                                        vehiculo.id(),
+                                        rutas.get(
+                                                vehiculo.posicion()
+                                                        / VEHICULOS_POR_RUTA
+                                                        % rutas.size())))
                 .toList();
     }
 
@@ -82,6 +84,9 @@ public class FuenteDeFlotaPostgres implements FuenteDeFlota {
                 .map(ruta -> new Ruta(ruta.getKey(), ruta.getValue()))
                 .toList();
     }
+
+    /** Un vehículo operativo y su posición por placa dentro de toda la flota, desde cero. */
+    record FilaDeVehiculo(UUID id, int posicion) {}
 
     /** Una fila de la consulta de puntos, ya ordenada por ruta y por {@code seq}. */
     record FilaDePunto(String name, double lat, double lon) {}
