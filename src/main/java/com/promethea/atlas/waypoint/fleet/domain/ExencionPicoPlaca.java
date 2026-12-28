@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.fleet.domain;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -13,6 +14,9 @@ import org.jspecify.annotations.Nullable;
 public record ExencionPicoPlaca(String reason, @Nullable LocalDate validUntil) {
 
     public static final int MOTIVO_MAXIMO = 120;
+
+    /** El «hoy» con el que se mira la vigencia es el de Ecuador. */
+    public static final ZoneId ZONA = ZoneId.of("America/Guayaquil");
 
     /** Al menos una letra o un número. */
     public static final String MOTIVO_CON_CONTENIDO = "(?s).*[\\p{L}\\p{N}].*";

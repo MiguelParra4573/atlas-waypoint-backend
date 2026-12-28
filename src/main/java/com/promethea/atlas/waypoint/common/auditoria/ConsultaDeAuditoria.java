@@ -16,13 +16,19 @@ import reactor.core.publisher.Mono;
 @Component
 public class ConsultaDeAuditoria {
 
-    /** Filtros opcionales; {@code desde} inclusive, {@code hasta} exclusive. */
+    /**
+     * Filtros opcionales; {@code desde} inclusive, {@code hasta} exclusive. {@code texto} se busca
+     * solo en el correo del actor y en la referencia del detalle: ni en la ruta, que lleva
+     * identificadores de sesión, ni en el resto del detalle.
+     */
     public record Filtro(
             @Nullable String entityType,
             @Nullable UUID entityId,
             @Nullable UUID actorId,
             @Nullable OffsetDateTime desde,
-            @Nullable OffsetDateTime hasta) {}
+            @Nullable OffsetDateTime hasta,
+            @Nullable String accion,
+            @Nullable String texto) {}
 
     public record Fila(
             UUID id,
@@ -51,6 +57,16 @@ public class ConsultaDeAuditoria {
         agregar(condiciones, parametros, "actor_id = :actor", "actor", filtro.actorId());
         agregar(condiciones, parametros, "at >= :desde", "desde", filtro.desde());
         agregar(condiciones, parametros, "at < :hasta", "hasta", filtro.hasta());
+        agregar(condiciones, parametros, "action = :accion", "accion", filtro.accion());
+        // strpos y no LIKE: así % y _ son letras como las demás.
+        agregar(
+                condiciones,
+                parametros,
+                "(strpos(lower(unaccent(coalesce(actor_email, ''))), lower(unaccent(:texto))) > 0"
+                        + " OR strpos(lower(unaccent(coalesce(detail ->> 'ref', ''))),"
+                        + " lower(unaccent(:texto))) > 0)",
+                "texto",
+                filtro.texto());
         String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
 
         Mono<Long> total =

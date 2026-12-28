@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.common.ParametrosDeFiltro;
 import com.promethea.atlas.waypoint.fleet.application.CambioDeExencion;
 import com.promethea.atlas.waypoint.fleet.application.VehicleService;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
@@ -120,19 +121,32 @@ public class VehicleController {
     @Operation(
             summary = "Consultar vehículos",
             description =
-                    "Lista los vehículos con paginación. Sin status, los operativos (todos menos"
-                        + " retirados); con status, solo ese estado. q busca un trozo de placa.")
+                    "Lista los vehículos por placa, con paginación. Sin status, los operativos"
+                            + " (todos menos retirados); con status, solo ese estado. Filtros"
+                            + " opcionales y combinables: q (trozo de placa, sin distinguir"
+                            + " mayúsculas ni guiones), type (código del tipo) y picoPlacaExempt"
+                            + " (true o false según haya una exención vigente hoy).")
     @ApiResponse(responseCode = "200", description = "Lista de vehículos obtenida exitosamente.")
+    @ApiResponse(responseCode = "422", description = "Algún filtro tiene un valor no válido.")
     public Mono<ResponseEntity<VehiclePageResponse>> listar(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
-            @RequestParam(required = false) @Nullable VehicleStatusDto status,
-            @RequestParam(required = false) @Nullable String q) {
-        return vehicleService
-                .listar(
-                        status == null ? null : VehicleStatus.valueOf(status.name()),
-                        q,
-                        new PageParams(page, size))
+            @RequestParam(required = false) @Nullable String status,
+            @RequestParam(required = false) @Nullable String q,
+            @RequestParam(required = false) @Nullable String type,
+            @RequestParam(required = false) @Nullable String picoPlacaExempt) {
+        return Mono.defer(
+                        () -> {
+                            VehicleStatusDto estado =
+                                    ParametrosDeFiltro.opcion(
+                                            VehicleStatusDto.class, "status", status);
+                            return vehicleService.listar(
+                                    estado == null ? null : VehicleStatus.valueOf(estado.name()),
+                                    ParametrosDeFiltro.texto("q", q),
+                                    ParametrosDeFiltro.texto("type", type),
+                                    ParametrosDeFiltro.siNo("picoPlacaExempt", picoPlacaExempt),
+                                    new PageParams(page, size));
+                        })
                 .map(VehiclePageResponse::desde)
                 .map(ResponseEntity::ok);
     }

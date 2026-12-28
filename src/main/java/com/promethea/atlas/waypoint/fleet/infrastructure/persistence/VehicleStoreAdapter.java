@@ -1,12 +1,13 @@
 package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.common.PageParams;
+import com.promethea.atlas.waypoint.fleet.application.FiltroDeVehiculos;
 import com.promethea.atlas.waypoint.fleet.application.VehicleStore;
+import com.promethea.atlas.waypoint.fleet.application.VehiculoElegible;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -53,20 +54,45 @@ public class VehicleStoreAdapter implements VehicleStore {
     }
 
     @Override
-    public Flux<Vehicle> listar(
-            @Nullable VehicleStatus status, @Nullable String q, PageParams pagina) {
+    public Flux<Vehicle> listar(FiltroDeVehiculos filtro, PageParams pagina) {
+        VehicleStatus status = filtro.status();
         return vehicleRepository
                 .findFiltrados(
                         status == null ? null : status.name(),
-                        q,
+                        filtro.placa(),
+                        filtro.type(),
+                        filtro.exento(),
+                        filtro.hoy(),
                         pagina.size(),
                         pagina.desplazamiento())
                 .map(VehicleMapper::aDominio);
     }
 
     @Override
-    public Mono<Long> contar(@Nullable VehicleStatus status, @Nullable String q) {
-        return vehicleRepository.countFiltrados(status == null ? null : status.name(), q);
+    public Mono<Long> contar(FiltroDeVehiculos filtro) {
+        VehicleStatus status = filtro.status();
+        return vehicleRepository.countFiltrados(
+                status == null ? null : status.name(),
+                filtro.placa(),
+                filtro.type(),
+                filtro.exento(),
+                filtro.hoy());
+    }
+
+    @Override
+    public Flux<VehiculoElegible> listarElegibles() {
+        return vehicleRepository
+                .findElegibles()
+                .map(
+                        fila ->
+                                new VehiculoElegible(
+                                        fila.id(),
+                                        fila.plate(),
+                                        fila.type(),
+                                        fila.typeName(),
+                                        fila.status().name(),
+                                        fila.capacityKg(),
+                                        fila.status().puedeRecibirEntregas()));
     }
 
     @Override

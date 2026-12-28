@@ -9,18 +9,24 @@ import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.TokensDePrueba;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -272,5 +278,92 @@ class AuditoriaIntegracionTests {
                 .isEqualTo("CREAR")
                 .jsonPath("$.items[0].actorEmail")
                 .isEqualTo("admin@flota.test");
+    }
+
+    @Test
+    void filtraPorAccionTextoYRangoSolosYCombinados() {
+        sembrar("ana@flota.test", "CREAR", "roles", "DESPACHO", "2026-12-01T23:59:59-05:00");
+        sembrar("ana@flota.test", "EDITAR", "vehicles", null, "2026-12-02T00:00:00-05:00");
+        sembrar("luis@flota.test", "EDITAR", "roles", "BODEGA_1", "2026-12-02T12:00:00-05:00");
+        sembrar("luis@flota.test", "BAJA", "vehicles", null, "2026-12-03T00:00:00-05:00");
+        String dia = "desde=2026-12-02T00:00:00-05:00&hasta=2026-12-03T00:00:00-05:00";
+
+        assertThat(acciones("action=editar")).containsExactly("EDITAR", "EDITAR");
+        assertThat(acciones("q=ANA@")).containsExactly("EDITAR", "CREAR");
+        assertThat(acciones("q=despacho")).containsExactly("CREAR");
+        assertThat(acciones("q=_1")).containsExactly("EDITAR");
+        assertThat(acciones("q=%")).isEmpty();
+        assertThat(acciones(dia)).containsExactly("EDITAR", "EDITAR");
+        assertThat(acciones(dia + "&action=EDITAR&q=luis&entityType=roles"))
+                .containsExactly("EDITAR");
+        assertThat(acciones("action=all&q=")).hasSize(4);
+    }
+
+    /** La ruta lleva identificadores de sesión: el texto no la mira. */
+    @Test
+    void elTextoNoBuscaEnLaRutaNiEnOtrosDatosDelDetalle() {
+        db.sql(
+                        "INSERT INTO audit_log (action, entity_type, http_method, path, status,"
+                                + " detail) VALUES ('CERRAR_SESION', 'users', 'DELETE',"
+                                + " '/users/x/sessions/secreto', 204, '{\"otro\":\"secreto\"}')")
+                .then()
+                .block();
+
+        assertThat(acciones("q=secreto")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "action=borrar todo, action",
+        "actorId=abc, actorId",
+        "entityId=abc, entityId",
+        "desde=ayer, desde",
+        "'desde=2026-12-03T00:00:00Z&hasta=2026-12-02T00:00:00Z', hasta"
+    })
+    void unFiltroNoValidoDevuelve422ConElCampo(String consulta, String campo) {
+        client.get()
+                .uri("/audit?" + consulta)
+                .headers(c -> c.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo(campo);
+    }
+
+    private List<String> acciones(String consulta) {
+        List<String> acciones = new ArrayList<>();
+        client.get()
+                .uri("/audit?" + consulta)
+                .headers(c -> c.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.items[*].action")
+                .value(new ParameterizedTypeReference<List<String>>() {}, acciones::addAll);
+        return acciones;
+    }
+
+    private void sembrar(
+            String correo, String accion, String entidad, @Nullable String ref, String momento) {
+        db.sql(
+                        "INSERT INTO audit_log (actor_email, action, entity_type, http_method,"
+                                + " path, status, at, detail) VALUES ('"
+                                + correo
+                                + "', '"
+                                + accion
+                                + "', '"
+                                + entidad
+                                + "', 'PUT', '/"
+                                + entidad
+                                + "', 200, '"
+                                + momento
+                                + "', "
+                                + (ref == null ? "NULL" : "'{\"ref\":\"" + ref + "\"}'")
+                                + ")")
+                .then()
+                .block();
     }
 }

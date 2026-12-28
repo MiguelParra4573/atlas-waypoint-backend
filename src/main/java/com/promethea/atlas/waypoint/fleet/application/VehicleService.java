@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.fleet.application;
 
+import com.promethea.atlas.waypoint.common.FiltroInvalidoException;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
 import com.promethea.atlas.waypoint.common.validacion.Placas;
@@ -13,10 +14,13 @@ import com.promethea.atlas.waypoint.fleet.domain.VehicleInUseException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleNotFoundException;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @Service
@@ -27,18 +31,21 @@ public class VehicleService {
     private final VehicleTypeStore tipos;
     private final GpsDeviceStore dispositivos;
     private final AlertasDeBaja alertas;
+    private final Clock reloj;
 
     public VehicleService(
             VehicleStore vehicleStore,
             OngoingDeliveries ongoingDeliveries,
             VehicleTypeStore tipos,
             GpsDeviceStore dispositivos,
-            AlertasDeBaja alertas) {
+            AlertasDeBaja alertas,
+            Clock reloj) {
         this.vehicleStore = vehicleStore;
         this.ongoingDeliveries = ongoingDeliveries;
         this.tipos = tipos;
         this.dispositivos = dispositivos;
         this.alertas = alertas;
+        this.reloj = reloj;
     }
 
     /** El tipo debe ser un código del catálogo y estar activo (422 en el campo {@code type}). */
@@ -228,18 +235,61 @@ public class VehicleService {
         return listar(null, null, pagina);
     }
 
+    public Mono<PagedResult<Vehicle>> listar(
+            @Nullable VehicleStatus status, @Nullable String q, PageParams pagina) {
+        return listar(status, q, null, null, pagina);
+    }
+
     /**
      * Listado de gestión. Sin {@code status} son los operativos (sin retirados); con {@code status}
      * solo ese estado, retirados incluidos. {@code q} busca por trozo de placa sin distinguir
-     * mayúsculas.
+     * mayúsculas ni guiones. {@code type} tiene que estar en el catálogo (dado de baja también
+     * vale: puede haber vehículos con él) y {@code exento} mira la exención vigente hoy.
      */
     public Mono<PagedResult<Vehicle>> listar(
-            @Nullable VehicleStatus status, @Nullable String q, PageParams pagina) {
-        String trozo = q == null || q.isBlank() ? null : Placas.normalizar(q);
-        return Mono.zip(
-                vehicleStore.listar(status, trozo, pagina).collectList(),
-                vehicleStore.contar(status, trozo),
-                (lista, total) -> new PagedResult<>(lista, pagina.page(), pagina.size(), total));
+            @Nullable VehicleStatus status,
+            @Nullable String q,
+            @Nullable String type,
+            @Nullable Boolean exento,
+            PageParams pagina) {
+        String trozo = q == null ? "" : Placas.normalizar(q).replace("-", "").replace(" ", "");
+        FiltroDeVehiculos filtro =
+                new FiltroDeVehiculos(
+                        status,
+                        trozo.isEmpty() ? null : trozo,
+                        type,
+                        exento,
+                        LocalDate.now(reloj.withZone(ExencionPicoPlaca.ZONA)));
+        Mono<Void> tipoConocido =
+                type == null
+                        ? Mono.empty()
+                        : tipos.buscar(type)
+                                .switchIfEmpty(
+                                        Mono.error(
+                                                () ->
+                                                        new FiltroInvalidoException(
+                                                                "type",
+                                                                "El tipo de vehículo del filtro no"
+                                                                        + " existe.",
+                                                                type)))
+                                .then();
+        return tipoConocido.then(
+                Mono.defer(
+                        () ->
+                                Mono.zip(
+                                        vehicleStore.listar(filtro, pagina).collectList(),
+                                        vehicleStore.contar(filtro),
+                                        (lista, total) ->
+                                                new PagedResult<>(
+                                                        lista,
+                                                        pagina.page(),
+                                                        pagina.size(),
+                                                        total))));
+    }
+
+    /** Toda la flota operativa por placa, haya o no reportado posición alguna vez. */
+    public Flux<VehiculoElegible> elegibles() {
+        return vehicleStore.listarElegibles();
     }
 
     public Mono<VehicleAvailability> disponibilidad(UUID id) {

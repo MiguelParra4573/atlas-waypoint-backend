@@ -1,10 +1,11 @@
 package com.promethea.atlas.waypoint.fleet.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,9 +15,11 @@ import com.promethea.atlas.waypoint.fleet.domain.PlateTakenException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
+import java.time.Clock;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -41,7 +44,8 @@ class VehicleServiceFiltrosYPlacaTests {
                         mock(OngoingDeliveries.class),
                         tipos,
                         dispositivos,
-                        mock(AlertasDeBaja.class));
+                        mock(AlertasDeBaja.class),
+                        Clock.systemUTC());
         when(store.guardar(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(store.buscarPorId(id))
                 .thenReturn(
@@ -98,8 +102,8 @@ class VehicleServiceFiltrosYPlacaTests {
 
     @Test
     void listarNormalizaElTrozoDePlacaYBlancoEsSinFiltro() {
-        when(store.listar(any(), any(), any())).thenReturn(Flux.empty());
-        when(store.contar(any(), any())).thenReturn(Mono.just(0L));
+        when(store.listar(any(), any())).thenReturn(Flux.empty());
+        when(store.contar(any())).thenReturn(Mono.just(0L));
 
         StepVerifier.create(service.listar(VehicleStatus.IDLE, " ab ", new PageParams(0, 10)))
                 .expectNextCount(1)
@@ -108,7 +112,11 @@ class VehicleServiceFiltrosYPlacaTests {
                 .expectNextCount(1)
                 .verifyComplete();
 
-        verify(store).listar(eq(VehicleStatus.IDLE), eq("AB"), any());
-        verify(store).listar(eq(null), eq(null), any());
+        ArgumentCaptor<FiltroDeVehiculos> filtros =
+                ArgumentCaptor.forClass(FiltroDeVehiculos.class);
+        verify(store, times(2)).listar(filtros.capture(), any());
+        assertThat(filtros.getAllValues())
+                .extracting(FiltroDeVehiculos::status, FiltroDeVehiculos::placa)
+                .containsExactly(tuple(VehicleStatus.IDLE, "AB"), tuple(null, null));
     }
 }

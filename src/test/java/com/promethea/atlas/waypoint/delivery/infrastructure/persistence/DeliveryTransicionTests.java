@@ -45,6 +45,8 @@ class DeliveryTransicionTests {
 
     @Autowired CicloDeEntregaService ciclo;
 
+    @Autowired ListadoDeEntregas listado;
+
     DeliveryStoreAdapter store;
     UUID vehiculoId;
     Delivery entrega;
@@ -53,7 +55,7 @@ class DeliveryTransicionTests {
     @BeforeEach
     void preparar() {
         limpiador.limpiar();
-        store = new DeliveryStoreAdapter(entregas);
+        store = new DeliveryStoreAdapter(entregas, listado);
         VehicleRow vehiculo = vehiculos.save(VehicleRows.nueva("TRN001", "TRUCK", 5000)).block();
         Location origen =
                 ubicaciones

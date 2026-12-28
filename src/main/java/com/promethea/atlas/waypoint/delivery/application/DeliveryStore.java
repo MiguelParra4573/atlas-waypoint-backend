@@ -6,7 +6,6 @@ import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import java.time.OffsetDateTime;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -16,10 +15,10 @@ public interface DeliveryStore {
 
     Mono<Delivery> buscarPorId(UUID id);
 
-    /** Todas las entregas, de la más reciente a la más antigua; {@code estado} nulo no filtra. */
-    Flux<Delivery> listar(@Nullable DeliveryStatus estado, PageParams pagina);
+    /** Una página de las entregas que cumplen el filtro, en el orden que este pide. */
+    Flux<Delivery> listar(FiltroDeEntregas filtro, PageParams pagina);
 
-    Mono<Long> contar(@Nullable DeliveryStatus estado);
+    Mono<Long> contar(FiltroDeEntregas filtro);
 
     Flux<Delivery> pendientes(PageParams pagina);
 
