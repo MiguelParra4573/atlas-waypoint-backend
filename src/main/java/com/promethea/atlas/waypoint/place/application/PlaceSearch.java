@@ -47,6 +47,11 @@ public class PlaceSearch {
                                             + LARGO_MAXIMO
                                             + " caracteres."));
         }
+        // Un carácter de control (el nulo, sobre todo) haría fallar la consulta en Postgres.
+        if (buscado.chars().anyMatch(Character::isISOControl)) {
+            return Mono.error(
+                    () -> new InvalidPlaceSearchException("El texto de búsqueda no es válido."));
+        }
         int tope = Math.clamp(limite, 1, LIMITE_MAXIMO);
         return lugares.palabras(buscado)
                 .map(palabras -> palabras.stream().distinct().limit(PALABRAS_MAXIMAS).toList())

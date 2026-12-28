@@ -198,6 +198,19 @@ class PlaceSearchControllerTests {
                 .isEqualTo("q");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"abc\u0000", "ama\u0007zonas"})
+    void conCaracteresDeControlDa422(String texto) {
+        client.get()
+                .uri("/places?q={q}", texto)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("q");
+    }
+
     @Test
     void sinTextoOConUnoEnormeDa422() {
         client.get().uri("/places").exchange().expectStatus().isEqualTo(422);
