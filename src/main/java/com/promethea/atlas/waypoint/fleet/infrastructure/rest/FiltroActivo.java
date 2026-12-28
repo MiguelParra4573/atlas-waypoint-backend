@@ -14,7 +14,7 @@ final class FiltroActivo {
             case "true" -> Boolean.TRUE;
             case "false" -> Boolean.FALSE;
             case "all" -> null;
-            default -> throw new InvalidActiveFilterException(active);
+            default -> throw new InvalidActiveFilterException();
         };
     }
 }

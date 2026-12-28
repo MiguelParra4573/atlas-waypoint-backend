@@ -108,8 +108,7 @@ public class DeliveryController {
                             if (inicio != null && fin != null && inicio.isAfter(fin)) {
                                 throw new FiltroInvalidoException(
                                         "hasta",
-                                        "La fecha inicial no puede ser posterior a la final.",
-                                        String.valueOf(hasta));
+                                        "La fecha inicial no puede ser posterior a la final.");
                             }
                             return new FiltroDeEntregas(
                                     ParametrosDeFiltro.opcion(

@@ -20,7 +20,7 @@ final class FiltroProposito {
         }
         String nombre = purpose.toUpperCase(Locale.ROOT);
         if (Arrays.stream(GeofencePurpose.values()).noneMatch(p -> p.name().equals(nombre))) {
-            throw new InvalidPurposeFilterException(purpose);
+            throw new InvalidPurposeFilterException();
         }
         return nombre;
     }

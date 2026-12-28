@@ -25,8 +25,7 @@ public final class ParametrosDeFiltro {
         String texto = valor.strip();
         // Un carácter de control (el nulo, sobre todo) haría fallar la consulta en Postgres.
         if (texto.length() > TEXTO_MAXIMO || texto.chars().anyMatch(Character::isISOControl)) {
-            throw new FiltroInvalidoException(
-                    parametro, "El texto de búsqueda no es válido.", valor);
+            throw new FiltroInvalidoException(parametro, "El texto de búsqueda no es válido.");
         }
         return texto;
     }
@@ -39,7 +38,7 @@ public final class ParametrosDeFiltro {
             return UUID.fromString(valor.strip());
         } catch (IllegalArgumentException e) {
             throw new FiltroInvalidoException(
-                    parametro, "El identificador del filtro no es válido.", valor);
+                    parametro, "El identificador del filtro no es válido.");
         }
     }
 
@@ -56,7 +55,7 @@ public final class ParametrosDeFiltro {
                 .orElseThrow(
                         () ->
                                 new FiltroInvalidoException(
-                                        parametro, "El valor del filtro no es válido.", valor));
+                                        parametro, "El valor del filtro no es válido."));
     }
 
     /** {@code true}, {@code false} o {@code all} (sin filtro). */
@@ -70,7 +69,7 @@ public final class ParametrosDeFiltro {
             case "all" -> null;
             default ->
                     throw new FiltroInvalidoException(
-                            parametro, "El valor del filtro no es válido.", valor);
+                            parametro, "El valor del filtro no es válido.");
         };
     }
 
@@ -88,6 +87,6 @@ public final class ParametrosDeFiltro {
         } catch (DateTimeParseException e) {
             // Cae al error de abajo.
         }
-        throw new FiltroInvalidoException(parametro, "La fecha del filtro no es válida.", valor);
+        throw new FiltroInvalidoException(parametro, "La fecha del filtro no es válida.");
     }
 }
