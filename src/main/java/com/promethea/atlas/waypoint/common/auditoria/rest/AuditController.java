@@ -53,8 +53,7 @@ public class AuditController {
                             if (inicio != null && fin != null && inicio.isAfter(fin)) {
                                 throw new FiltroInvalidoException(
                                         "hasta",
-                                        "La fecha inicial no puede ser posterior a la final.",
-                                        String.valueOf(hasta));
+                                        "La fecha inicial no puede ser posterior a la final.");
                             }
                             return new ConsultaDeAuditoria.Filtro(
                                     ParametrosDeFiltro.texto("entityType", entityType),
@@ -77,8 +76,7 @@ public class AuditController {
         }
         String accion = texto.toUpperCase(Locale.ROOT);
         if (!ACCION.matcher(accion).matches()) {
-            throw new FiltroInvalidoException(
-                    "action", "La acción del filtro no es válida.", texto);
+            throw new FiltroInvalidoException("action", "La acción del filtro no es válida.");
         }
         return accion;
     }

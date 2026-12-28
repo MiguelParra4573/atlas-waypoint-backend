@@ -120,12 +120,12 @@ class FuenteDeFlotaPostgresTests {
         vehiculo("SIM-001", "IDLE");
         vehiculo("SIM-002", "IDLE");
         vehiculo("SIM-003", "IDLE");
+        vehiculo("SIM-004", "IDLE");
         ruta("A", true, 2);
-        ruta("B", true, 2);
 
-        assertThat(fuente.cargar(3))
+        assertThat(fuente.cargar(4))
                 .extracting(vehiculo -> vehiculo.ruta().nombre())
-                .containsExactly("A", "B", "A");
+                .containsExactly("A", "A", "A", "A");
     }
 
     @Test
@@ -142,6 +142,21 @@ class FuenteDeFlotaPostgresTests {
         assertThat(fuente.cargar(4))
                 .extracting(vehiculo -> vehiculo.ruta().nombre())
                 .containsExactly("A", "A", "A", "B");
+    }
+
+    @Test
+    void retirarUnVehiculoNoCambiaLaRutaDeLosDemas() {
+        for (int i = 1; i <= 7; i++) {
+            vehiculo("SIM-00" + i, "IDLE");
+        }
+        ruta("A", true, 2);
+        ruta("B", true, 2);
+        admin.sql("UPDATE vehicle SET status = 'MAINTENANCE' WHERE plate = 'SIM-001'").update();
+        admin.sql("UPDATE vehicle SET status = 'DECOMMISSIONED' WHERE plate = 'SIM-004'").update();
+
+        assertThat(fuente.cargar(7))
+                .extracting(vehiculo -> vehiculo.ruta().nombre())
+                .containsExactly("A", "A", "B", "B", "A");
     }
 
     @Test

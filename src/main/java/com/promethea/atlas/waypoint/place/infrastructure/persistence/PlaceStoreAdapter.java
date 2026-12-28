@@ -28,6 +28,12 @@ public class PlaceStoreAdapter implements PlaceStore {
      */
     private static final String UMBRAL = "0.4";
 
+    /**
+     * Sin otra palabra escrita bien que la respalde, una palabra con erratas tiene que parecerse
+     * más que esto: con {@link #UMBRAL} casi cualquier texto sin sentido encuentra algo.
+     */
+    private static final String UMBRAL_SIN_RESPALDO = "0.5";
+
     /** En palabras más cortas o con números, un carácter distinto ya es otra cosa. */
     private static final int LARGO_CON_ERRATAS = 4;
 
@@ -89,8 +95,7 @@ public class PlaceStoreAdapter implements PlaceStore {
             valores.put("inicio" + i, "% " + escapar(palabra) + "%");
             if (admiteErratas(palabra)) {
                 valores.put("palabra" + i, palabra);
-                condiciones.add(
-                        "(search_text LIKE :inicio" + i + " OR :palabra" + i + " <% search_text)");
+                condiciones.add(condicionConErratas(i, palabras.size()));
                 puntajes.add("word_similarity(:palabra" + i + ", search_text)");
             } else {
                 condiciones.add("search_text LIKE :inicio" + i);
@@ -117,6 +122,27 @@ public class PlaceStoreAdapter implements PlaceStore {
                 .rowsUpdated()
                 .thenMany(consultar(sql, valores, limite))
                 .as(transaccion::transactional);
+    }
+
+    /**
+     * La palabra {@code i} empieza igual o se le parece: basta {@link #UMBRAL} si alguna de las
+     * otras coincide exacta; si no, hace falta pasar de {@link #UMBRAL_SIN_RESPALDO}.
+     */
+    private static String condicionConErratas(int i, int total) {
+        List<String> respaldos = new ArrayList<>();
+        respaldos.add("word_similarity(:palabra" + i + ", search_text) > " + UMBRAL_SIN_RESPALDO);
+        for (int j = 0; j < total; j++) {
+            if (j != i) {
+                respaldos.add("search_text LIKE :inicio" + j);
+            }
+        }
+        return "(search_text LIKE :inicio"
+                + i
+                + " OR (:palabra"
+                + i
+                + " <% search_text AND ("
+                + String.join(" OR ", respaldos)
+                + ")))";
     }
 
     private Flux<Place> consultar(String sql, Map<String, Object> valores, int limite) {

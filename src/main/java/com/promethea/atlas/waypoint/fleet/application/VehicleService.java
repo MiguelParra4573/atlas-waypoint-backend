@@ -270,8 +270,7 @@ public class VehicleService {
                                                         new FiltroInvalidoException(
                                                                 "type",
                                                                 "El tipo de vehículo del filtro no"
-                                                                        + " existe.",
-                                                                type)))
+                                                                        + " existe.")))
                                 .then();
         return tipoConocido.then(
                 Mono.defer(

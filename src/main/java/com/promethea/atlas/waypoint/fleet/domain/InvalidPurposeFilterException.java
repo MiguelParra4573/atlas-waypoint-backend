@@ -6,8 +6,8 @@ import java.util.Optional;
 /** El filtro {@code purpose} del listado no es un propósito conocido. */
 public class InvalidPurposeFilterException extends BusinessRuleException {
 
-    public InvalidPurposeFilterException(String valor) {
-        super("El filtro de propósito no es válido.", valor);
+    public InvalidPurposeFilterException() {
+        super("El filtro de propósito no es válido.");
     }
 
     @Override
