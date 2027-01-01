@@ -30,6 +30,7 @@ public class UserService {
     private final SecurityProperties propiedades;
     private final Clock clock;
     private final TransactionalOperator transaccion;
+    private final RecuperacionDeAcceso recuperacion;
 
     public UserService(
             UserStore usuarios,
@@ -39,7 +40,8 @@ public class UserService {
             RefreshTokenStore refreshTokens,
             SecurityProperties propiedades,
             Clock clock,
-            TransactionalOperator transaccion) {
+            TransactionalOperator transaccion,
+            RecuperacionDeAcceso recuperacion) {
         this.usuarios = usuarios;
         this.roles = roles;
         this.hasher = hasher;
@@ -48,6 +50,7 @@ public class UserService {
         this.propiedades = propiedades;
         this.clock = clock;
         this.transaccion = transaccion;
+        this.recuperacion = recuperacion;
     }
 
     public Mono<UserWithTemporaryPassword> crear(DatosDeUsuario datos, String role) {
@@ -66,6 +69,7 @@ public class UserService {
                                                                 : darDeAlta(datos, rol)));
     }
 
+    /** Con la invitación enviada no se entrega la temporal: el usuario crea su contraseña. */
     private Mono<UserWithTemporaryPassword> darDeAlta(DatosDeUsuario datos, String rol) {
         String temporal = generador.generar();
         return hasher.hash(temporal)
@@ -81,7 +85,15 @@ public class UserService {
                                                 hash,
                                                 rol,
                                                 vencimientoTemporal())))
-                .map(guardado -> new UserWithTemporaryPassword(guardado, temporal));
+                .flatMap(
+                        guardado ->
+                                recuperacion
+                                        .invitar(guardado)
+                                        .map(
+                                                invitado ->
+                                                        new UserWithTemporaryPassword(
+                                                                guardado,
+                                                                invitado ? null : temporal)));
     }
 
     public Mono<AppUser> obtener(UUID id) {

@@ -427,4 +427,15 @@ class AuthControllerTests {
     private static ResponseCookie cookie(ExchangeResult resultado) {
         return Objects.requireNonNull(resultado.getResponseCookies().getFirst(COOKIE));
     }
+
+    /** Por defecto no hay servidor de correo: se dice a quién acudir en vez de callar. */
+    @Test
+    void sinCorreoConfiguradoLaRecuperacionResponde503() {
+        client.post()
+                .uri("/auth/password-reset")
+                .bodyValue(Map.of("email", EMAIL))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(503);
+    }
 }

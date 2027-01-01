@@ -1,0 +1,25 @@
+# Enlace de un solo uso para que cada usuario ponga su propia contraseña (P05, P07).
+databaseChangeLog:
+  - changeSet:
+      id: 032-01-access-link
+      author: miguel
+      comment: >-
+        Una fila por usuario: pedir otro enlace anula el anterior. Del enlace solo se guarda su
+        huella, y credential_hash lo ata al correo y a la contraseña que había al emitirlo.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE access_link (
+                user_id uuid NOT NULL,
+                token_hash varchar(64) NOT NULL,
+                credential_hash varchar(64) NOT NULL,
+                expires_at timestamptz NOT NULL,
+                created_at timestamptz NOT NULL,
+                CONSTRAINT pk_access_link PRIMARY KEY (user_id),
+                CONSTRAINT uk_access_link_token UNIQUE (token_hash),
+                CONSTRAINT fk_access_link_user FOREIGN KEY (user_id)
+                  REFERENCES app_user (id) ON DELETE CASCADE
+              );
+      rollback:
+        - sql:
+            sql: DROP TABLE access_link;

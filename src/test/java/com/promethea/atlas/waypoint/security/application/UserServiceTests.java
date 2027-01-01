@@ -61,6 +61,8 @@ class UserServiceTests {
                         true,
                         "http://localhost:15373",
                         List.of("127.0.0.1/32"));
+        RecuperacionDeAcceso recuperacion = mock(RecuperacionDeAcceso.class);
+        when(recuperacion.invitar(any())).thenReturn(Mono.just(false));
         service =
                 new UserService(
                         usuarios,
@@ -70,7 +72,8 @@ class UserServiceTests {
                         refreshTokens,
                         propiedades,
                         Clock.fixed(AHORA, ZoneOffset.UTC),
-                        sinTransaccion());
+                        sinTransaccion(),
+                        recuperacion);
 
         when(roles.existe(any()))
                 .thenAnswer(inv -> Mono.just(ROLES.contains(inv.<String>getArgument(0))));
