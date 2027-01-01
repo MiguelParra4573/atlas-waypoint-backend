@@ -8,8 +8,8 @@ import java.time.ZoneOffset;
 import org.jspecify.annotations.Nullable;
 
 /**
- * El periodo sobre el que se calculan los cuatro KPIs: el mismo para todos, para que sean
- * comparables (P16, regla 1). Desde incluido, hasta excluido.
+ * El periodo sobre el que se calculan los KPIs: el mismo para todos, para que sean comparables
+ * (P16, regla 1). Desde incluido, hasta excluido.
  */
 public record RangoDeKpis(OffsetDateTime desde, OffsetDateTime hasta) {
 

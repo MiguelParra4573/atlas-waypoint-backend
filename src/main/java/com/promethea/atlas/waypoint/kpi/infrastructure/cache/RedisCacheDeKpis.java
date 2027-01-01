@@ -21,9 +21,12 @@ public class RedisCacheDeKpis implements CacheDeKpis {
         this.json = json;
     }
 
-    /** Un rango, una clave: cambiar el rango obliga a recalcular los cuatro. */
+    /**
+     * Un rango, una clave: cambiar el rango obliga a recalcular todos. La versión cambia con la
+     * forma de {@link Kpis}, para no leer lo que guardó un despliegue anterior.
+     */
     static String clave(RangoDeKpis rango) {
-        return "kpis:" + rango.desde() + ":" + rango.hasta();
+        return "kpis:v2:" + rango.desde() + ":" + rango.hasta();
     }
 
     @Override

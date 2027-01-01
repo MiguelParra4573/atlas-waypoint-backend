@@ -37,6 +37,7 @@ public class KpiController {
             summary = "KPIs de la flota en un rango",
             description =
                     "Entregas a tiempo, km recorridos, tiempo detenido y utilización de la flota,"
+                            + " entregas atrasadas y lo que dicen las alertas,"
                             + " calculados sobre el mismo rango [desde, hasta). Sin desde ni hasta,"
                             + " el día operativo actual en la zona configurada. El resultado puede"
                             + " venir de una caché de 30 s.")

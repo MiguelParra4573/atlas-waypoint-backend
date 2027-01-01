@@ -32,6 +32,7 @@ public record AccionAuditada(
                     "users",
                     "roles",
                     "alert-rules",
+                    "kpi-settings",
                     "holidays",
                     "distribution-centers",
                     "delivery-window-templates",
