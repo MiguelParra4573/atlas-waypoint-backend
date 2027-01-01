@@ -9,6 +9,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.PermissionDeniedDataAccessException;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -46,6 +51,16 @@ public class FuenteDeFlotaPostgres implements FuenteDeFlota {
             ORDER BY r.name, p.seq
             """;
 
+    private static final String SEMAFOROS =
+            """
+            SELECT r.name, s.distance_m
+            FROM route r JOIN route_traffic_light s ON s.route_id = r.id
+            WHERE r.active
+            ORDER BY r.name, s.distance_m
+            """;
+
+    private static final Logger LOG = LoggerFactory.getLogger(FuenteDeFlotaPostgres.class);
+
     private final JdbcClient jdbc;
 
     public FuenteDeFlotaPostgres(JdbcClient jdbc) {
@@ -79,14 +94,41 @@ public class FuenteDeFlotaPostgres implements FuenteDeFlota {
                     .computeIfAbsent(fila.name(), nombre -> new ArrayList<>())
                     .add(new PuntoDeRuta(fila.lat(), fila.lon()));
         }
+        Map<String, List<Double>> semaforosPorRuta = semaforos();
         return puntosPorRuta.entrySet().stream()
                 .filter(ruta -> ruta.getValue().size() >= 2)
-                .map(ruta -> new Ruta(ruta.getKey(), ruta.getValue()))
+                .map(
+                        ruta ->
+                                new Ruta(
+                                        ruta.getKey(),
+                                        ruta.getValue(),
+                                        semaforosPorRuta.getOrDefault(ruta.getKey(), List.of())))
                 .toList();
+    }
+
+    /**
+     * Los semáforos son opcionales: sin la tabla o sin permiso sobre ella, los vehículos corren sin
+     * parar en ellos. Se arregla repitiendo usuario-simulador.sql después de migrar el backend.
+     */
+    private Map<String, List<Double>> semaforos() {
+        try {
+            return jdbc.sql(SEMAFOROS).query(FilaDeSemaforo.class).list().stream()
+                    .collect(
+                            Collectors.groupingBy(
+                                    FilaDeSemaforo::name,
+                                    Collectors.mapping(
+                                            FilaDeSemaforo::distanceM, Collectors.toList())));
+        } catch (BadSqlGrammarException | PermissionDeniedDataAccessException e) {
+            LOG.warn("Corrida sin semáforos: no se pudo leer route_traffic_light", e);
+            return Map.of();
+        }
     }
 
     /** Un vehículo operativo y su posición por placa dentro de toda la flota, desde cero. */
     record FilaDeVehiculo(UUID id, int posicion) {}
+
+    /** Una fila de la consulta de semáforos. */
+    record FilaDeSemaforo(String name, double distanceM) {}
 
     /** Una fila de la consulta de puntos, ya ordenada por ruta y por {@code seq}. */
     record FilaDePunto(String name, double lat, double lon) {}

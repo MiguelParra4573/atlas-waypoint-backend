@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 /**
  * Caso de uso de P08: una corrida completa, de la carga de la flota al reporte.
  *
- * <p>Cada vehículo corre en su propio hilo virtual: mueve, publica y duerme de 2 a 5 segundos. Su
+ * <p>Cada vehículo corre en su propio hilo virtual: mueve, publica y duerme de 1 a 2 segundos. Su
  * semilla es la de la corrida más su posición en la lista, para que cada uno tenga su propio ruido
  * y la corrida entera se repita. Los que comparten ruta salen repartidos a lo largo de ella: el
  * primero del inicio, y no todos del mismo punto. Eso no depende del azar, así que no cambia el

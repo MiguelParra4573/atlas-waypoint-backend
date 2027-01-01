@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class VehiculoSimuladoTests {
@@ -29,7 +30,7 @@ class VehiculoSimuladoTests {
         Lectura a = primero.aPublicar().get(0);
         Lectura b = segundo.aPublicar().get(0);
         assertThat(a.vehicleId()).isEqualTo(id);
-        assertThat(a.speedKmh()).isEqualTo(VehiculoSimulado.CRUCERO_KMH);
+        assertThat(b.speedKmh()).isGreaterThan(a.speedKmh());
         assertThat(b.lat()).isGreaterThan(a.lat());
         assertThat(primero.ruido().tipo()).isEqualTo(TipoDeRuido.NINGUNO);
     }
@@ -77,9 +78,20 @@ class VehiculoSimuladoTests {
     void excesoSuperaElLimite() {
         VehiculoSimulado vehiculo = vehiculo(new ConfiguracionDeRuido(1, 0, 0, 0, 90, 3, 1));
 
-        Lectura lectura = vehiculo.paso(INICIO, TRES_SEGUNDOS).aPublicar().get(0);
+        List<Double> velocidades =
+                IntStream.range(0, 6)
+                        .mapToObj(
+                                i ->
+                                        vehiculo.paso(
+                                                        INICIO.plus(TRES_SEGUNDOS.multipliedBy(i)),
+                                                        TRES_SEGUNDOS)
+                                                .aPublicar()
+                                                .get(0)
+                                                .speedKmh())
+                        .toList();
 
-        assertThat(lectura.speedKmh()).isGreaterThan(90);
+        assertThat(velocidades).isSorted();
+        assertThat(velocidades.get(5)).isEqualTo(90 * VehiculoSimulado.FACTOR_EXCESO);
     }
 
     @Test

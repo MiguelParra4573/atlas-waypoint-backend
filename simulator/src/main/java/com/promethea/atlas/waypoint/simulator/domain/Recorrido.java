@@ -17,6 +17,7 @@ public class Recorrido {
     private static final double RADIO_TIERRA_METROS = 6_371_000;
 
     private final List<PuntoDeRuta> circuito;
+    private final double[] acumulado;
     private int tramo;
     private double metrosEnTramo;
     private PuntoDeRuta posicion;
@@ -33,6 +34,7 @@ public class Recorrido {
             throw new IllegalArgumentException("La salida va de 0 a 1, sin incluir el 1");
         }
         this.circuito = ruta.esCerrada() ? ruta.puntos() : idaYVuelta(ruta.puntos());
+        this.acumulado = acumular(circuito);
         this.posicion = circuito.get(0);
         this.rumbo = rumboGrados(circuito.get(0), circuito.get(1));
         if (salida > 0) {
@@ -98,12 +100,22 @@ public class Recorrido {
         return rumbo;
     }
 
-    private double largoDelCircuito() {
-        double largo = 0;
-        for (int i = 1; i < circuito.size(); i++) {
-            largo += distanciaMetros(circuito.get(i - 1), circuito.get(i));
+    /** Cuántos metros del circuito lleva en esta vuelta. */
+    public double metros() {
+        return acumulado[tramo] + metrosEnTramo;
+    }
+
+    public final double largoDelCircuito() {
+        return acumulado[acumulado.length - 1];
+    }
+
+    /** Los metros desde la salida hasta cada punto del circuito. */
+    private static double[] acumular(List<PuntoDeRuta> circuito) {
+        double[] acumulado = new double[circuito.size()];
+        for (int i = 1; i < acumulado.length; i++) {
+            acumulado[i] = acumulado[i - 1] + distanciaMetros(circuito.get(i - 1), circuito.get(i));
         }
-        return largo;
+        return acumulado;
     }
 
     private double largoDelTramo() {

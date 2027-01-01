@@ -49,6 +49,9 @@ class FuenteDeFlotaPostgresTests {
                             id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
                             route_id uuid NOT NULL REFERENCES route (id), seq int NOT NULL,
                             lat numeric(9,6) NOT NULL, lon numeric(9,6) NOT NULL);
+                        CREATE TABLE route_traffic_light (
+                            route_id uuid NOT NULL REFERENCES route (id),
+                            distance_m numeric(8,1) NOT NULL);
                         """)
                 .update();
         soloLectura = new HikariDataSource();
@@ -68,7 +71,7 @@ class FuenteDeFlotaPostgresTests {
 
     @BeforeEach
     void vaciar() {
-        admin.sql("TRUNCATE route_point, route, vehicle").update();
+        admin.sql("TRUNCATE route_traffic_light, route_point, route, vehicle").update();
     }
 
     private static UUID vehiculo(String placa, String estado) {
@@ -113,6 +116,36 @@ class FuenteDeFlotaPostgresTests {
         var puntos = fuente.cargar(1).get(0).ruta().puntos();
 
         assertThat(puntos).extracting(punto -> punto.lat()).containsExactly(4.601, 4.602, 4.603);
+    }
+
+    @Test
+    void cadaRutaTraeSusSemaforosEnOrden() {
+        for (int i = 1; i <= 4; i++) {
+            vehiculo("SIM-00" + i, "IDLE");
+        }
+        ruta("A", true, 2);
+        ruta("B", true, 2);
+        admin.sql(
+                        "INSERT INTO route_traffic_light SELECT id, m FROM route,"
+                                + " (VALUES (80.5), (20.0)) AS s (m) WHERE name = 'A'")
+                .update();
+
+        var flota = fuente.cargar(4);
+
+        assertThat(flota.get(0).ruta().semaforos()).containsExactly(20.0, 80.5);
+        assertThat(flota.get(3).ruta().semaforos()).isEmpty();
+    }
+
+    @Test
+    void sinLaTablaDeSemaforosLaFlotaCargaIgual() {
+        vehiculo("SIM-001", "IDLE");
+        ruta("A", true, 2);
+        admin.sql("ALTER TABLE route_traffic_light RENAME TO otra").update();
+        try {
+            assertThat(fuente.cargar(1).get(0).ruta().semaforos()).isEmpty();
+        } finally {
+            admin.sql("ALTER TABLE otra RENAME TO route_traffic_light").update();
+        }
     }
 
     @Test

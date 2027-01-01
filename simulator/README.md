@@ -1,8 +1,13 @@
 # Simulador de flota
 
-Proceso P08 de la Fase 3: cada vehículo recorre una ruta y publica su posición en `telemetry.raw` cada 2 a
-5 segundos, con ruido controlado y reproducible por semilla: excesos de velocidad, paradas, duplicados y
+Proceso P08 de la Fase 3: cada vehículo recorre una ruta y publica su posición en `telemetry.raw` cada 1 a
+2 segundos, con ruido controlado y reproducible por semilla: excesos de velocidad, paradas, duplicados y
 mensajes desordenados. Al terminar escribe un reporte con lo publicado.
+
+Los vehículos aceleran y frenan de forma gradual, van entre 35 y 46 km/h y se detienen en los semáforos en
+rojo (ciclo de 60 segundos, 25 en rojo). Los semáforos son los de OpenStreetMap sobre cada ruta y se cargan
+con `semaforos-quito.sql`; sin ellos la corrida funciona igual, sin esas paradas. Un exceso de velocidad no
+respeta semáforos.
 
 Una ruta cuyo último punto es el primero se recorre siempre hacia adelante; una abierta, de ida y vuelta.
 Las rutas se reparten por grupos de tres vehículos seguidos, en orden de placa y de nombre de ruta, y salen
@@ -10,7 +15,7 @@ repartidos a lo largo de ella. La posición de cada vehículo cuenta toda la flo
 operativos, así que retirar uno no cambia la ruta de los demás.
 
 Es un proyecto Maven aparte del backend, con los mismos gates de calidad. Su única salida es Kafka. La
-flota y las rutas las **lee** de Postgres (`vehicle`, `route` y `route_point`) con un usuario que solo
+flota y las rutas las **lee** de Postgres (`vehicle`, `route`, `route_point` y `route_traffic_light`) con un usuario que solo
 tiene `SELECT` y la conexión en solo lectura (G-WPT-033, opción a). No tiene driver de Redis.
 
 ```bash
