@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 
 public record UserRequest(
         @NotBlank @Size(max = 254) @Pattern(
-                        regexp = "^[^@\\s]+@[^@\\s]+\\.[^@\\s.]+$",
+                        regexp = "^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$",
                         message = "debe ser un correo válido, por ejemplo nombre@dominio.com")
                 String email,
         @NotBlank @Size(min = 1, max = 120) @NombrePersona String fullName,
