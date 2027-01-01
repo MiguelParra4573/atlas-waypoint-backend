@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.telemetry.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.alert.application.LimiteEnPunto;
 import com.promethea.atlas.waypoint.telemetry.application.ConductorActual;
 import com.promethea.atlas.waypoint.telemetry.application.DetalleDeVehiculo;
 import com.promethea.atlas.waypoint.telemetry.application.EntregaActual;
@@ -17,6 +18,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param lastPositionAt la hora de la última posición: la pantalla la muestra, porque puede ser de
  *     hace horas (V-WPT-13)
+ * @param speedLimitKmh el límite de velocidad que rige en la última posición; nulo si no hay
+ * @param speedLimitZone la geocerca que lo pone; nula si es el límite general
  */
 public record VehicleDetailResponse(
         UUID id,
@@ -30,6 +33,8 @@ public record VehicleDetailResponse(
         @Nullable BigDecimal lon,
         @Nullable BigDecimal speedKmh,
         @Nullable Short headingDeg,
+        @Nullable Integer speedLimitKmh,
+        @Nullable String speedLimitZone,
         @Nullable UUID deliveryId,
         @Nullable String deliveryStatus,
         @Nullable UUID driverId,
@@ -39,6 +44,7 @@ public record VehicleDetailResponse(
     public static VehicleDetailResponse desde(DetalleDeVehiculo detalle) {
         FichaDeVehiculo ficha = detalle.ficha();
         Position p = detalle.ultimaPosicion();
+        LimiteEnPunto limite = detalle.limite();
         EntregaActual entrega = ficha.entrega();
         ConductorActual conductor = ficha.conductor();
         return new VehicleDetailResponse(
@@ -53,6 +59,8 @@ public record VehicleDetailResponse(
                 p == null ? null : p.lon(),
                 p == null ? null : p.speedKmh(),
                 p == null ? null : p.headingDeg(),
+                limite == null ? null : limite.limiteKmh(),
+                limite == null ? null : limite.zonaDelLimite(),
                 entrega == null ? null : entrega.id(),
                 entrega == null ? null : entrega.status(),
                 conductor == null ? null : conductor.driverId(),

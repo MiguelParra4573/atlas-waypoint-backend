@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
 import com.promethea.atlas.waypoint.alert.application.DeteccionDeAlertas;
+import com.promethea.atlas.waypoint.alert.application.LimiteEnPunto;
 import com.promethea.atlas.waypoint.alert.application.PosicionEvaluada;
 import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
 import com.promethea.atlas.waypoint.delivery.application.PosicionDeVehiculo;
@@ -26,6 +27,7 @@ public class IngestaDeTelemetria {
     private final EventosDeFlota eventos;
     private final DeteccionDeAlertas alertas;
     private final CicloDeEntregaService entregas;
+    private final LimitesDePosiciones limites;
 
     public IngestaDeTelemetria(
             FlotaConocida flota,
@@ -33,13 +35,15 @@ public class IngestaDeTelemetria {
             UltimasPosiciones cache,
             EventosDeFlota eventos,
             DeteccionDeAlertas alertas,
-            CicloDeEntregaService entregas) {
+            CicloDeEntregaService entregas,
+            LimitesDePosiciones limites) {
         this.flota = flota;
         this.historial = historial;
         this.cache = cache;
         this.eventos = eventos;
         this.alertas = alertas;
         this.entregas = entregas;
+        this.limites = limites;
     }
 
     public Mono<ResultadoDeIngesta> ingerir(Position position) {
@@ -64,16 +68,17 @@ public class IngestaDeTelemetria {
      */
     private Mono<Void> alDia(Position position) {
         return cache.guardarSiEsMasNueva(UltimaPosicion.desde(position))
+                .filter(masNueva -> masNueva)
+                .flatMap(
+                        masNueva ->
+                                limites.de(position.vehicleId(), position.lat(), position.lon()))
                 .doOnNext(
-                        masNueva -> {
-                            if (masNueva) {
+                        limite ->
                                 eventos.publicar(
                                         EventoDeFlota.nuevo(
                                                 TipoDeEventoDeFlota.POSICION,
                                                 position.vehicleId(),
-                                                datos(position)));
-                            }
-                        })
+                                                datos(position, limite))))
                 .then();
     }
 
@@ -123,7 +128,7 @@ public class IngestaDeTelemetria {
                         });
     }
 
-    private static Map<String, Object> datos(Position position) {
+    private static Map<String, Object> datos(Position position, LimiteEnPunto limite) {
         var datos = new HashMap<String, Object>();
         datos.put("ts", position.ts().toString());
         datos.put("lat", position.lat());
@@ -133,6 +138,12 @@ public class IngestaDeTelemetria {
         }
         if (position.headingDeg() != null) {
             datos.put("headingDeg", position.headingDeg());
+        }
+        if (limite.limiteKmh() != null) {
+            datos.put("speedLimitKmh", limite.limiteKmh());
+        }
+        if (limite.zonaDelLimite() != null) {
+            datos.put("speedLimitZone", limite.zonaDelLimite());
         }
         return datos;
     }

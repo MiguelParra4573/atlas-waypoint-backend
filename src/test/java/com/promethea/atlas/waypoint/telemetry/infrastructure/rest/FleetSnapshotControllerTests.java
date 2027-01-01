@@ -6,6 +6,7 @@ import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.RedisDePrueba;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.TokensDePrueba;
+import com.promethea.atlas.waypoint.alert.application.LimiteEnPunto;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
@@ -102,7 +103,14 @@ class FleetSnapshotControllerTests {
         cache.guardarTodas(guardadas).block();
         List<UltimaPosicionResponse> esperadas =
                 guardadas.stream()
-                        .map(p -> UltimaPosicionResponse.desde(new MarcadorDeFlota(p, null, null)))
+                        .map(
+                                p ->
+                                        UltimaPosicionResponse.desde(
+                                                new MarcadorDeFlota(
+                                                        p,
+                                                        null,
+                                                        null,
+                                                        new LimiteEnPunto(90, null, false))))
                         .toList();
 
         for (int vez = 0; vez < 3; vez++) {

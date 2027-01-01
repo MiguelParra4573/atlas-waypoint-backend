@@ -87,6 +87,8 @@ class VehicleDetailControllerTests {
         assertThat(cuerpo.plate()).isEqualTo("DET001");
         assertThat(cuerpo.type()).isEqualTo("VAN");
         assertThat(cuerpo.typeName()).isEqualTo("Furgoneta");
+        assertThat(cuerpo.speedLimitKmh()).isEqualTo(90);
+        assertThat(cuerpo.speedLimitZone()).isNull();
         assertThat(cuerpo.lastPositionAt().toInstant())
                 .isEqualTo(ahora.toInstant().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
     }

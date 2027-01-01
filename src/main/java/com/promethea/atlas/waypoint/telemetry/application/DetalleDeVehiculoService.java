@@ -10,7 +10,6 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -27,6 +26,7 @@ public class DetalleDeVehiculoService {
     private final FichasDeVehiculos fichas;
     private final ConsultaDePosiciones posiciones;
     private final AlertasPorVehiculo alertas;
+    private final LimitesDePosiciones limites;
     private final DetalleProperties propiedades;
     private final Clock reloj;
 
@@ -34,11 +34,13 @@ public class DetalleDeVehiculoService {
             FichasDeVehiculos fichas,
             ConsultaDePosiciones posiciones,
             AlertasPorVehiculo alertas,
+            LimitesDePosiciones limites,
             DetalleProperties propiedades,
             Clock reloj) {
         this.fichas = fichas;
         this.posiciones = posiciones;
         this.alertas = alertas;
+        this.limites = limites;
         this.propiedades = propiedades;
         this.reloj = reloj;
     }
@@ -53,9 +55,15 @@ public class DetalleDeVehiculoService {
                         ficha ->
                                 posiciones
                                         .ultima(vehicleId)
-                                        .map(Optional::of)
-                                        .defaultIfEmpty(Optional.empty())
-                                        .map(p -> new DetalleDeVehiculo(ficha, p.orElse(null))));
+                                        .flatMap(
+                                                p ->
+                                                        limites.de(vehicleId, p.lat(), p.lon())
+                                                                .map(
+                                                                        limite ->
+                                                                                new DetalleDeVehiculo(
+                                                                                        ficha, p,
+                                                                                        limite)))
+                                        .defaultIfEmpty(new DetalleDeVehiculo(ficha, null, null)));
     }
 
     /**
