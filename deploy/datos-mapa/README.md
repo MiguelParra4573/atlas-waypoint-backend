@@ -7,9 +7,10 @@ Ningún programa de aquí usa la red: la aplicación y la semilla leen archivos 
 | --- | --- |
 | `definiciones.py` | Qué rutas y zonas se generan. Es lo que se edita para cambiarlas |
 | `rutas.json` | 30 circuitos cerrados sobre calles reales, en su sentido |
+| `semaforos.json` | A cuántos metros de la salida de cada ruta está cada semáforo (`highway=traffic_signals`) |
 | `zonas.json` | 11 geocercas con contorno real y su propósito (`DELIVERY`, `SLOW_ZONE`, `RISK`, `DEPOT`, `OTHER`) |
 | `lugares.csv.gz` | Lugares del Distrito Metropolitano y el cantón Rumiñahui, para el buscador del mapa |
-| `../scripts/datos-mapa-quito.sql` | Las rutas y zonas para `semilla-quito.sql`, `actualizar-mapa-quito.sql` y `zonas-de-ejemplo.sql` |
+| `../scripts/datos-mapa-quito.sql` | Las rutas, sus semáforos y las zonas para `semilla-quito.sql`, `actualizar-mapa-quito.sql`, `semaforos-quito.sql` y `zonas-de-ejemplo.sql` |
 
 ## Regenerar
 
@@ -18,7 +19,7 @@ Python 3.10 o posterior con `osmium` (`pip install osmium==4.4.0`) y el extracto
 
 ```bash
 python -I recortar.py ecuador.osm.pbf quito.osm.pbf   # 2 min; deja 19 MB
-python -I generar.py quito.osm.pbf                    # 4 min; o solo una parte: zonas, rutas, sql, lugares
+python -I generar.py quito.osm.pbf                    # 4 min; o solo una parte: zonas, rutas, semaforos, sql, lugares
 python -I comprobar.py quito.osm.pbf                  # 30 s; termina en 1 si algo no cumple
 ```
 
@@ -27,7 +28,7 @@ Con el mismo extracto salen archivos idénticos. Con uno nuevo hay que cambiar l
 
 `comprobar.py` vuelve a leer las vías, sin usar el grafo del generador, y mide cada 5 metros: distancia
 a la vía transitable más cercana (tope 25 m), que haya calzada en el sentido de la marcha, que el
-circuito cierre, que no salga de su zona, y que cada polígono pase la misma validación del backend.
+circuito cierre, que no salga de su zona, que cada semáforo esté sobre su ruta, y que cada polígono pase la misma validación del backend.
 
 ## `lugares.csv.gz`
 

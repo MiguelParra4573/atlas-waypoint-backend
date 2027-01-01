@@ -1,4 +1,4 @@
-"""Comprueba rutas.json, zonas.json y el SQL contra OpenStreetMap. Termina en 1 si algo no cumple.
+"""Comprueba rutas.json, semaforos.json, zonas.json y el SQL contra OpenStreetMap. Termina en 1 si algo no cumple.
 
     python -I comprobar.py quito.osm.pbf
 
@@ -148,6 +148,32 @@ def comprobar_zona(zona):
     return fallos
 
 
+def comprobar_semaforos(ruta, distancias, nodos):
+    """Vuelve a ubicar cada semaforo a sus metros de la salida y mide hasta el nodo mas cercano."""
+    fallos = []
+    largo = geo.largo(ruta["points"])
+    if distancias != sorted(set(distancias)) or not all(0 <= d < largo for d in distancias):
+        fallos.append("semaforos fuera de la ruta o desordenados")
+    peor = 0
+    for metros in distancias:
+        lugar = geo.plano(punto_a(ruta["points"], metros))
+        cerca = min(math.dist(lugar, n) for n in nodos)
+        peor = max(peor, cerca)
+        if cerca > generar.SEMAFORO_A_LA_RUTA_M + 1:
+            fallos.append(f"el semaforo del metro {metros} esta a {cerca:.1f} m del mas cercano")
+    return fallos, peor
+
+
+def punto_a(puntos, metros):
+    for a, b in zip(puntos, puntos[1:]):
+        tramo = geo.distancia(a, b)
+        if metros <= tramo:
+            f = metros / tramo
+            return a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+        metros -= tramo
+    return puntos[-1]
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -165,6 +191,15 @@ def main():
         todas += distancias
         metros += largo
         contra += sin_sentido
+    semaforos = {r["name"]: r["distances"] for r in generar.leer("semaforos.json")["routes"]}
+    nodos = generar.leer_semaforos(sys.argv[1])
+    lejos = 0
+    for ruta in rutas:
+        malos, peor = comprobar_semaforos(ruta, semaforos.get(ruta["name"], []), nodos)
+        fallos += [f"{ruta['name']}: {f}" for f in malos]
+        lejos = max(lejos, peor)
+    if semaforos.keys() != {r["name"] for r in rutas}:
+        fallos.append("semaforos.json no tiene las mismas rutas que rutas.json")
     if generar.SQL.read_text(encoding="utf-8") != generar.texto_sql():
         fallos.append(f"{generar.SQL.name} no corresponde a los JSON: correr generar.py ... sql")
     print(
@@ -173,6 +208,7 @@ def main():
         f"{sum(todas) / len(todas):.2f} m. Sin calzada en su sentido: {contra:.0f} m "
         f"({contra / metros:.2%})"
     )
+    print(f"{sum(map(len, semaforos.values()))} semaforos, a {lejos:.1f} m del nodo como mucho.")
     print("\n".join(["FALLA:", *fallos]) if fallos else "Todo cumple.")
     sys.exit(1 if fallos else 0)
 
