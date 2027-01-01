@@ -136,6 +136,7 @@ class AuthorizationMatrixTests {
                 new Regla(POST, "/deliveries", GESTIONAR_ENTREGAS),
                 new Regla(PUT, "/deliveries/{id}/vehicle", GESTIONAR_ENTREGAS),
                 new Regla(POST, "/deliveries/{id}/confirm", CONFIRMAR_ENTREGAS),
+                new Regla(POST, "/deliveries/{id}/fail", CONFIRMAR_ENTREGAS),
                 new Regla(GET, "/deliveries/pending", VER_OPERACION),
                 new Regla(GET, "/deliveries/assignable-vehicles", GESTIONAR_ENTREGAS),
                 new Regla(GET, "/deliveries", VER_OPERACION),

@@ -5,6 +5,7 @@ import com.promethea.atlas.waypoint.delivery.application.DeliveryStore;
 import com.promethea.atlas.waypoint.delivery.application.FiltroDeEntregas;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
+import com.promethea.atlas.waypoint.delivery.domain.FailureReason;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Set;
@@ -74,9 +75,11 @@ public class DeliveryStoreAdapter implements DeliveryStore {
 
     @Override
     public Mono<Boolean> transicionar(Delivery nueva, Set<DeliveryStatus> previos) {
+        FailureReason motivo = nueva.failureReason();
         return entregas.actualizarEstadoSiEstaba(
                         Objects.requireNonNull(nueva.id()),
                         nueva.status().name(),
+                        motivo == null ? null : motivo.name(),
                         nueva.actualDepartureAt(),
                         nueva.actualArrivalAt(),
                         previos.stream().map(DeliveryStatus::name).toList())

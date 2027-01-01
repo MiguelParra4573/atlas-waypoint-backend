@@ -6,6 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DeliveryTests {
 
@@ -66,6 +70,7 @@ class DeliveryTests {
                         DeliveryStatus.PENDING,
                         null,
                         null,
+                        null,
                         INICIO,
                         null,
                         null,
@@ -74,5 +79,33 @@ class DeliveryTests {
 
         assertThat(enSuOrigen.asignadaA(vehiculo).originArrivedAt()).isEqualTo(INICIO);
         assertThat(enSuOrigen.asignadaA(UUID.randomUUID()).originArrivedAt()).isNull();
+    }
+
+    @Test
+    void noEntregadaEsTerminalLlevaMotivoYNoCuentaComoATiempo() {
+        Delivery noEntregada =
+                nueva().enTransito(INICIO).noEntregada(FailureReason.RECIPIENT_ABSENT);
+
+        assertThat(noEntregada.status()).isEqualTo(DeliveryStatus.NOT_DELIVERED);
+        assertThat(noEntregada.status().terminal()).isTrue();
+        assertThat(noEntregada.status().enCurso()).isFalse();
+        assertThat(noEntregada.failureReason()).isEqualTo(FailureReason.RECIPIENT_ABSENT);
+        assertThat(noEntregada.actualArrivalAt()).isNull();
+        assertThat(noEntregada.aTiempo()).isFalse();
+        assertThat(noEntregada.admiteAsignacion()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = FailureReason.class, mode = EnumSource.Mode.EXCLUDE, names = "NOT_LOADED")
+    void unaPersonaPuedeDeclararCualquierMotivoMenosNoCargado(FailureReason motivo) {
+        assertThat(FailureReason.declarado(motivo.name())).isEqualTo(motivo);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"NOT_LOADED", "OTRO", "rejected"})
+    void unMotivoAusenteInternoODesconocidoSeRechaza(String motivo) {
+        assertThatThrownBy(() -> FailureReason.declarado(motivo))
+                .isInstanceOf(InvalidFailureReasonException.class);
     }
 }

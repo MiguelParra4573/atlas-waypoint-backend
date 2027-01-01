@@ -109,6 +109,7 @@ public record AccionAuditada(
             case "assign" -> "ASIGNAR";
             case "unassign", "release" -> "DESASIGNAR";
             case "confirm" -> "CONFIRMAR";
+            case "fail" -> "REGISTRAR_NO_ENTREGA";
             case "acknowledge" -> "RECONOCER";
             case "resolve" -> "RESOLVER";
             case "status" -> "CAMBIAR_ESTADO";

@@ -34,13 +34,14 @@ class AlertasDeEntregaAdapterTests {
                     null,
                     null,
                     null,
+                    null,
                     null);
 
     @Test
-    void entregadaCierraLasAlertasAbiertasDeLaEntrega() {
+    void cerradaCierraLasAlertasAbiertasDeLaEntrega() {
         when(alertas.resolverPorEntrega(id)).thenReturn(Mono.empty());
 
-        StepVerifier.create(adaptador.entregada(entrega)).verifyComplete();
+        StepVerifier.create(adaptador.cerrada(entrega)).verifyComplete();
 
         verify(alertas).resolverPorEntrega(id);
     }

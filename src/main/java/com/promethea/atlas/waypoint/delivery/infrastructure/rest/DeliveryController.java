@@ -7,6 +7,7 @@ import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
 import com.promethea.atlas.waypoint.delivery.application.DeliveryService;
 import com.promethea.atlas.waypoint.delivery.application.FiltroDeEntregas;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
+import com.promethea.atlas.waypoint.delivery.domain.FailureReason;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -81,7 +82,8 @@ public class DeliveryController {
             description =
                     "Lista paginada de entregas por inicio de la ventana, la más reciente primero"
                             + " (order=asc la invierte). Filtros opcionales y combinables: status"
-                            + " (PENDING, IN_TRANSIT, DELAYED, DELIVERED o all), vehicleId,"
+                            + " (PENDING, IN_TRANSIT, DELAYED, DELIVERED,"
+                            + " NOT_DELIVERED o all), vehicleId,"
                             + " originLocationId, originCenterId, destinationLocationId, unassigned"
                             + " (true: sin vehículo; false: con vehículo), desde y hasta (instantes"
                             + " con zona; entran las ventanas que se solapan con [desde, hasta)) y"
@@ -190,5 +192,25 @@ public class DeliveryController {
             description = "Vehículo fuera del radio del destino o estado que no admite confirmar")
     public ResponseEntity<Mono<DeliveryResponse>> confirmar(@PathVariable UUID id) {
         return ResponseEntity.ok(cicloDeEntrega.confirmar(id).map(DeliveryResponse::desde));
+    }
+
+    @PostMapping("/deliveries/{id}/fail")
+    @Operation(
+            summary = "Registrar que la entrega no se pudo hacer",
+            description =
+                    "Cierra como NOT_DELIVERED una entrega IN_TRANSIT o DELAYED, esté donde esté el"
+                        + " vehículo. reason: RECIPIENT_ABSENT, WRONG_ADDRESS, REJECTED, DAMAGED o"
+                        + " NO_TIME.")
+    @ApiResponse(responseCode = "200", description = "Entrega cerrada como NOT_DELIVERED")
+    @ApiResponse(responseCode = "403", description = "Sin permiso para confirmar entregas")
+    @ApiResponse(responseCode = "404", description = "Entrega no encontrada")
+    @ApiResponse(responseCode = "409", description = "El estado no admite cerrar la entrega")
+    @ApiResponse(responseCode = "422", description = "Motivo ausente o no válido")
+    public ResponseEntity<Mono<DeliveryResponse>> noEntregar(
+            @PathVariable UUID id,
+            @Nullable @RequestBody(required = false) DeliveryFailureRequest request) {
+        FailureReason motivo = FailureReason.declarado(request == null ? null : request.reason());
+        return ResponseEntity.ok(
+                cicloDeEntrega.noEntregar(id, motivo).map(DeliveryResponse::desde));
     }
 }

@@ -37,10 +37,10 @@ public class CambiosDeEntrega {
      * entonces, registra el evento. Devuelve {@code false}, sin evento, si otra transición ganó la
      * carrera y no se escribió nada.
      *
-     * <p>Al pasar a {@code DELIVERED} cierra además las alertas abiertas de la entrega (G-WPT-037),
-     * dentro de la misma transacción. También mueve el vehículo (G-WPT-016): IN_TRANSIT lo pasa de
-     * IDLE a ACTIVE y DELIVERED lo devuelve a IDLE si no le queda otra entrega en curso; DELAYED no
-     * lo toca.
+     * <p>Al pasar a un estado terminal ({@code DELIVERED} o {@code NOT_DELIVERED}) cierra además
+     * las alertas abiertas de la entrega (G-WPT-037), dentro de la misma transacción. También mueve
+     * el vehículo (G-WPT-016): IN_TRANSIT lo pasa de IDLE a ACTIVE y un estado terminal lo devuelve
+     * a IDLE si no le queda otra entrega en curso; DELAYED no lo toca.
      */
     @Transactional
     public Mono<Boolean> transicionar(Delivery nueva, Set<DeliveryStatus> previos) {
@@ -57,7 +57,7 @@ public class CambiosDeEntrega {
     }
 
     private Mono<Void> alAterrizar(Delivery nueva) {
-        return nueva.status() == DeliveryStatus.DELIVERED ? alertas.entregada(nueva) : Mono.empty();
+        return nueva.status().terminal() ? alertas.cerrada(nueva) : Mono.empty();
     }
 
     private Mono<Void> alMoverVehiculo(Delivery nueva) {
@@ -67,7 +67,7 @@ public class CambiosDeEntrega {
         }
         return switch (nueva.status()) {
             case IN_TRANSIT -> vehiculos.activarSiLibre(vehiculo).then();
-            case DELIVERED ->
+            case DELIVERED, NOT_DELIVERED ->
                     entregas.activasDelVehiculo(vehiculo)
                             .filter(
                                     otra ->
@@ -79,7 +79,7 @@ public class CambiosDeEntrega {
                                             quedan
                                                     ? Mono.<Void>empty()
                                                     : vehiculos.liberarSiActivo(vehiculo).then());
-            default -> Mono.empty();
+            case PENDING, DELAYED -> Mono.empty();
         };
     }
 }

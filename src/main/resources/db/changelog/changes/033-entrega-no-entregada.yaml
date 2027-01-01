@@ -1,0 +1,32 @@
+# Una entrega puede terminar como no entregada, con su motivo (P13, P24, G-WPT-054).
+databaseChangeLog:
+  - changeSet:
+      id: 033-01-entrega-no-entregada
+      author: miguel
+      comment: >-
+        Estado final NOT_DELIVERED y su motivo, que va si y solo si la entrega está en ese estado.
+        No cambia filas. El rollback falla, sin tocar nada, si ya hay entregas no entregadas: el
+        esquema anterior no tiene cómo guardarlas.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE delivery
+                DROP CONSTRAINT ck_delivery_status,
+                ADD COLUMN failure_reason varchar(20),
+                ADD CONSTRAINT ck_delivery_status
+                  CHECK (status IN ('PENDING','IN_TRANSIT','DELIVERED','DELAYED','NOT_DELIVERED')),
+                ADD CONSTRAINT ck_delivery_failure_reason
+                  CHECK (failure_reason IN ('RECIPIENT_ABSENT','WRONG_ADDRESS','REJECTED','DAMAGED',
+                    'NO_TIME','NOT_LOADED')),
+                ADD CONSTRAINT ck_delivery_failure_status
+                  CHECK ((status = 'NOT_DELIVERED') = (failure_reason IS NOT NULL));
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE delivery
+                DROP CONSTRAINT ck_delivery_failure_status,
+                DROP CONSTRAINT ck_delivery_failure_reason,
+                DROP CONSTRAINT ck_delivery_status,
+                DROP COLUMN failure_reason,
+                ADD CONSTRAINT ck_delivery_status
+                  CHECK (status IN ('PENDING','IN_TRANSIT','DELIVERED','DELAYED'));
