@@ -9,6 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.promethea.atlas.waypoint.alert.application.LimiteEnPunto;
+import com.promethea.atlas.waypoint.alert.application.LimiteVigente;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.RangoDeRecorrido;
 import com.promethea.atlas.waypoint.telemetry.domain.RangoInvalidoException;
@@ -37,6 +39,7 @@ class DetalleDeVehiculoServiceTests {
     private final FichasDeVehiculos fichas = mock(FichasDeVehiculos.class);
     private final ConsultaDePosiciones posiciones = mock(ConsultaDePosiciones.class);
     private final AlertasPorVehiculo alertas = mock(AlertasPorVehiculo.class);
+    private final LimiteVigente limites = mock(LimiteVigente.class);
     private final FichaDeVehiculo ficha =
             new FichaDeVehiculo(
                     id, "ABC123", "VAN", "Furgoneta", new BigDecimal("1000"), "IDLE", null, null);
@@ -46,8 +49,17 @@ class DetalleDeVehiculoServiceTests {
     void preparar() {
         DetalleProperties propiedades = new DetalleProperties(Duration.ofHours(2), null, null, 5);
         Clock reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
-        service = new DetalleDeVehiculoService(fichas, posiciones, alertas, propiedades, reloj);
+        service =
+                new DetalleDeVehiculoService(
+                        fichas,
+                        posiciones,
+                        alertas,
+                        new LimitesDePosiciones(limites),
+                        propiedades,
+                        reloj);
         when(fichas.buscar(id)).thenReturn(Mono.just(ficha));
+        when(limites.en(id, 4.71, -74.07))
+                .thenReturn(Mono.just(new LimiteEnPunto(50, "Quito Norte", true)));
     }
 
     private Position posicion() {
@@ -65,6 +77,8 @@ class DetalleDeVehiculoServiceTests {
                         d -> {
                             assertThat(d.ficha()).isEqualTo(ficha);
                             assertThat(d.ultimaPosicion()).isEqualTo(ultima);
+                            assertThat(d.limite().limiteKmh()).isEqualTo(50);
+                            assertThat(d.limite().zonaDelLimite()).isEqualTo("Quito Norte");
                         })
                 .verifyComplete();
     }
@@ -78,6 +92,7 @@ class DetalleDeVehiculoServiceTests {
                         d -> {
                             assertThat(d.ficha()).isEqualTo(ficha);
                             assertThat(d.ultimaPosicion()).isNull();
+                            assertThat(d.limite()).isNull();
                         })
                 .verifyComplete();
     }
@@ -158,7 +173,14 @@ class DetalleDeVehiculoServiceTests {
     void conMasPuntosQueElTopeLosReduceYLoAvisa() {
         var propiedades = new DetalleProperties(Duration.ofHours(2), Duration.ofHours(24), 10, 5);
         var reloj = Clock.fixed(Instant.parse("2026-12-15T10:00:00Z"), ZoneOffset.UTC);
-        var conTope = new DetalleDeVehiculoService(fichas, posiciones, alertas, propiedades, reloj);
+        var conTope =
+                new DetalleDeVehiculoService(
+                        fichas,
+                        posiciones,
+                        alertas,
+                        new LimitesDePosiciones(limites),
+                        propiedades,
+                        reloj);
         List<Position> recta = new java.util.ArrayList<>();
         for (int i = 0; i < 100; i++) {
             recta.add(

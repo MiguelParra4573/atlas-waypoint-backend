@@ -23,11 +23,17 @@ public class GeofenceService {
     private final GeofenceStore geocercas;
     private final VehicleStore vehiculos;
     private final PolygonFormat formato;
+    private final ZonasDeVehiculos zonas;
 
-    public GeofenceService(GeofenceStore geocercas, VehicleStore vehiculos, PolygonFormat formato) {
+    public GeofenceService(
+            GeofenceStore geocercas,
+            VehicleStore vehiculos,
+            PolygonFormat formato,
+            ZonasDeVehiculos zonas) {
         this.geocercas = geocercas;
         this.vehiculos = vehiculos;
         this.formato = formato;
+        this.zonas = zonas;
     }
 
     public Mono<Geofence> crear(
@@ -64,7 +70,7 @@ public class GeofenceService {
                                                                     polygon,
                                                                     speedLimitKmh,
                                                                     fleetWide);
-                                                    return geocercas.guardar(
+                                                    return guardar(
                                                             purpose == null
                                                                     ? geofence
                                                                     : geofence.conProposito(
@@ -114,7 +120,12 @@ public class GeofenceService {
                                                     }
                                                     return conNombre(editada, name);
                                                 }))
-                .flatMap(geocercas::guardar);
+                .flatMap(this::guardar);
+    }
+
+    /** Guarda y descarta la caché de {@link ZonasDeVehiculos}: el cambio rige desde ya. */
+    private Mono<Geofence> guardar(Geofence geocerca) {
+        return geocercas.guardar(geocerca).doOnSuccess(guardada -> zonas.invalidar());
     }
 
     private Mono<Geofence> conNombre(Geofence geocerca, @Nullable String name) {
@@ -150,7 +161,7 @@ public class GeofenceService {
                         geocerca ->
                                 geocerca.active()
                                         ? Mono.just(geocerca)
-                                        : geocercas.guardar(geocerca.conActividad(true)));
+                                        : guardar(geocerca.conActividad(true)));
     }
 
     /** Idempotente: quitar una geocerca que el vehículo no tenía no falla. 404 si no existen. */
@@ -159,7 +170,12 @@ public class GeofenceService {
                 .buscarPorId(vehicleId)
                 .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(vehicleId)))
                 .then(Mono.defer(() -> buscar(geofenceId)))
-                .then(Mono.defer(() -> geocercas.desasignar(vehicleId, geofenceId)));
+                .then(
+                        Mono.defer(
+                                () ->
+                                        geocercas
+                                                .desasignar(vehicleId, geofenceId)
+                                                .doOnSuccess(v -> zonas.invalidar())));
     }
 
     /** Vehículos con la geocerca asignada, por placa. Las globales no listan a nadie. */
@@ -186,7 +202,7 @@ public class GeofenceService {
                                 return Mono.just(existingGeofence);
                             }
                             Geofence deactivatedGeofence = existingGeofence.conActividad(false);
-                            return geocercas.guardar(deactivatedGeofence);
+                            return guardar(deactivatedGeofence);
                         });
     }
 
@@ -199,7 +215,11 @@ public class GeofenceService {
                                 .buscarPorId(geofenceId)
                                 .switchIfEmpty(
                                         Mono.error(() -> new GeofenceNotFoundException(geofenceId)))
-                                .flatMap(geofence -> geocercas.asignar(vehicleId, geofenceId)));
+                                .flatMap(
+                                        geofence ->
+                                                geocercas
+                                                        .asignar(vehicleId, geofenceId)
+                                                        .doOnSuccess(v -> zonas.invalidar())));
     }
 
     /** Por nombre, activas o no; {@code purpose} nulo no filtra. */

@@ -33,6 +33,7 @@ class GeofenceServiceHuecosTests {
     private final UUID vehiculoId = UUID.randomUUID();
     private GeofenceStore geocercas;
     private VehicleStore vehiculos;
+    private final ZonasDeVehiculos zonas = mock(ZonasDeVehiculos.class);
     private GeofenceService service;
     private Geofence existente;
 
@@ -41,7 +42,7 @@ class GeofenceServiceHuecosTests {
         geocercas = mock(GeofenceStore.class);
         vehiculos = mock(VehicleStore.class);
         PolygonFormat formato = mock(PolygonFormat.class);
-        service = new GeofenceService(geocercas, vehiculos, formato);
+        service = new GeofenceService(geocercas, vehiculos, formato, zonas);
         existente = new Geofence(id, "Centro", "X", null, true, null, false, GeofencePurpose.OTHER);
 
         when(formato.escribir(any())).thenReturn("Y");

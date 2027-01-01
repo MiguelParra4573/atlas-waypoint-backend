@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.telemetry.application;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -8,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.alert.application.DeteccionDeAlertas;
+import com.promethea.atlas.waypoint.alert.application.LimiteEnPunto;
+import com.promethea.atlas.waypoint.alert.application.LimiteVigente;
 import com.promethea.atlas.waypoint.delivery.application.CicloDeEntregaService;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.TipoDeEventoDeFlota;
@@ -28,8 +31,16 @@ class IngestaDeTelemetriaTests {
     private final EventosDeFlota eventos = mock(EventosDeFlota.class);
     private final DeteccionDeAlertas alertas = mock(DeteccionDeAlertas.class);
     private final CicloDeEntregaService entregas = mock(CicloDeEntregaService.class);
+    private final LimiteVigente limites = mock(LimiteVigente.class);
     private final IngestaDeTelemetria ingesta =
-            new IngestaDeTelemetria(flota, historial, cache, eventos, alertas, entregas);
+            new IngestaDeTelemetria(
+                    flota,
+                    historial,
+                    cache,
+                    eventos,
+                    alertas,
+                    entregas,
+                    new LimitesDePosiciones(limites));
 
     private final Position posicion =
             Position.deTelemetria(
@@ -46,6 +57,43 @@ class IngestaDeTelemetriaTests {
         when(cache.guardarSiEsMasNueva(any())).thenReturn(Mono.just(true));
         when(alertas.evaluar(any())).thenReturn(Mono.empty());
         when(entregas.alLlegarPosicion(any())).thenReturn(Mono.empty());
+        when(limites.en(any(), anyDouble(), anyDouble()))
+                .thenReturn(Mono.just(new LimiteEnPunto(50, "Quito Norte", true)));
+    }
+
+    @Test
+    void elEventoLlevaElLimiteDeVelocidadYLaZonaQueLoPone() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+        verify(eventos)
+                .publicar(
+                        argThat(
+                                e ->
+                                        e.datos().get("speedLimitKmh").equals(50)
+                                                && e.datos()
+                                                        .get("speedLimitZone")
+                                                        .equals("Quito Norte")));
+    }
+
+    @Test
+    void siElLimiteFallaLaPosicionSePublicaSinLimite() {
+        when(historial.guardar(any())).thenReturn(Mono.just(true));
+        when(limites.en(any(), anyDouble(), anyDouble()))
+                .thenReturn(Mono.error(new IllegalStateException("db")));
+
+        StepVerifier.create(ingesta.ingerir(posicion))
+                .expectNext(ResultadoDeIngesta.ACEPTADA)
+                .verifyComplete();
+        verify(eventos)
+                .publicar(
+                        argThat(
+                                e ->
+                                        e.datos().containsKey("speedKmh")
+                                                && !e.datos().containsKey("speedLimitKmh")
+                                                && !e.datos().containsKey("speedLimitZone")));
     }
 
     @Test

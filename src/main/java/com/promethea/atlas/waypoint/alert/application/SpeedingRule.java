@@ -4,25 +4,25 @@ import com.promethea.atlas.waypoint.alert.domain.AlertType;
 import com.promethea.atlas.waypoint.alert.domain.Candidata;
 import com.promethea.atlas.waypoint.alert.domain.MotivoDeAlerta;
 import com.promethea.atlas.waypoint.alert.domain.ReglaDeAlerta;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 /**
- * Regla {@code SPEEDING}: sobre el límite en N lecturas seguidas. El límite sale de la geocerca
- * donde está el vehículo y de la regla vigente para él ({@link ReglaDeAlerta#limiteDeVelocidad}).
- * El conteo vive en Redis.
+ * Regla {@code SPEEDING}: sobre el límite en N lecturas seguidas. El límite lo calcula {@link
+ * LimiteVigente}, el mismo que ve la pantalla. El conteo vive en Redis.
  *
  * <p>Reevaluar la misma lectura suma dos veces: la regla no es idempotente (G-WPT-019).
  */
 @Component
 public class SpeedingRule implements AlertRule {
 
-    private final ZonasDelVehiculo zonas;
+    private final LimiteVigente limites;
     private final EstadoDeVentanas ventanas;
     private final ReglasDeAlerta reglas;
 
-    public SpeedingRule(ZonasDelVehiculo zonas, EstadoDeVentanas ventanas, ReglasDeAlerta reglas) {
-        this.zonas = zonas;
+    public SpeedingRule(LimiteVigente limites, EstadoDeVentanas ventanas, ReglasDeAlerta reglas) {
+        this.limites = limites;
         this.ventanas = ventanas;
         this.reglas = reglas;
     }
@@ -39,17 +39,12 @@ public class SpeedingRule implements AlertRule {
         if (velocidad == null) {
             return Mono.just(false);
         }
-        return reglas.vigente(AlertType.SPEEDING, posicion.vehicleId())
-                .flatMap(
-                        regla ->
-                                zonas.situacion(posicion.vehicleId(), posicion.punto())
-                                        .map(
-                                                situacion -> {
-                                                    Integer limite =
-                                                            regla.limiteDeVelocidad(
-                                                                    situacion.limiteKmh());
-                                                    return limite != null && velocidad <= limite;
-                                                }));
+        return limites.en(posicion.vehicleId(), posicion.lat(), posicion.lon())
+                .map(
+                        rige -> {
+                            Integer limite = rige.limiteKmh();
+                            return limite != null && velocidad <= limite;
+                        });
     }
 
     @Override
@@ -69,10 +64,10 @@ public class SpeedingRule implements AlertRule {
         if (lecturasDeExceso == null) {
             return Mono.empty();
         }
-        return zonas.situacion(posicion.vehicleId(), posicion.punto())
+        return limites.segun(regla, posicion.vehicleId(), posicion.punto())
                 .flatMap(
-                        situacion -> {
-                            Integer limite = regla.limiteDeVelocidad(situacion.limiteKmh());
+                        rige -> {
+                            Integer limite = rige.limiteKmh();
                             // G-WPT-006: sin límite global configurado no hay con qué comparar.
                             if (limite == null) {
                                 return Mono.empty();
@@ -88,16 +83,17 @@ public class SpeedingRule implements AlertRule {
                                                     Candidata.de(posicion.vehicleId(), tipo())
                                                             .conMotivo(
                                                                     motivo(
-                                                                            posicion, velocidad,
-                                                                            limite, situacion)));
+                                                                            posicion,
+                                                                            velocidad,
+                                                                            limite,
+                                                                            rige.zona())));
                         });
     }
 
     private static MotivoDeAlerta motivo(
-            PosicionEvaluada posicion, double velocidad, int limite, SituacionEnZona situacion) {
+            PosicionEvaluada posicion, double velocidad, int limite, @Nullable String zona) {
         return MotivoDeAlerta.en(posicion.punto())
                 .conMedida(velocidad, (double) limite)
-                // Fuera de todas sus zonas, el nombre que venga no es donde iba rápido.
-                .conZona(situacion.dentro() ? situacion.zona() : null);
+                .conZona(zona);
     }
 }

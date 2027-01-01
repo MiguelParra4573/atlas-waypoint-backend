@@ -11,8 +11,9 @@ import java.util.UUID;
  *
  * <p>Los campos de {@code datos} dependen del tipo (contrato decidido en G-WPT-023). Mínimo de la
  * ficha: posición con {@code ts}, {@code lat}, {@code lon} y {@code speedKmh} (y {@code headingDeg}
- * si el dispositivo lo manda); entrega con {@code deliveryId}, estado y hora real; alerta con
- * {@code alertId}, {@code type} y estado.
+ * si el dispositivo lo manda, y {@code speedLimitKmh} y {@code speedLimitZone} si hay límite y lo
+ * pone una geocerca); entrega con {@code deliveryId}, estado y hora real; alerta con {@code
+ * alertId}, {@code type} y estado.
  *
  * <p>{@code datos} admite valores nulos ({@code plate} de una alerta sin vehículo conocido, por
  * ejemplo): el contrato dice {@code |null}, no ausente. Conserva el orden de inserción.

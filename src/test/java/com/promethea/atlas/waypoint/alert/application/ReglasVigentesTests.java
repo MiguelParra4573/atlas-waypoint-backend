@@ -79,7 +79,7 @@ class ReglasVigentesTests {
     }
 
     private SpeedingRule velocidad() {
-        return new SpeedingRule(zonas, ventanas, reglas);
+        return new SpeedingRule(new LimiteVigente(reglas, zonas), ventanas, reglas);
     }
 
     @Test

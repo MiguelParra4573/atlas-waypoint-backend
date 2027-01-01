@@ -10,6 +10,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * Un marcador del mapa: la última posición de un vehículo, con su placa y su estado, tal como la
  * recibe el frontend. Placa y estado son nulos si el vehículo ya no está en el catálogo.
+ *
+ * @param speedLimitKmh el límite de velocidad que rige en esa posición; nulo si no hay
+ * @param speedLimitZone la geocerca que lo pone; nula si es el límite general
  */
 public record UltimaPosicionResponse(
         UUID vehicleId,
@@ -19,7 +22,9 @@ public record UltimaPosicionResponse(
         @Nullable BigDecimal speedKmh,
         @Nullable Short headingDeg,
         @Nullable String plate,
-        @Nullable String status) {
+        @Nullable String status,
+        @Nullable Integer speedLimitKmh,
+        @Nullable String speedLimitZone) {
 
     public static UltimaPosicionResponse desde(MarcadorDeFlota marcador) {
         UltimaPosicion posicion = marcador.posicion();
@@ -31,6 +36,8 @@ public record UltimaPosicionResponse(
                 posicion.speedKmh(),
                 posicion.headingDeg(),
                 marcador.plate(),
-                marcador.status());
+                marcador.status(),
+                marcador.limite().limiteKmh(),
+                marcador.limite().zonaDelLimite());
     }
 }

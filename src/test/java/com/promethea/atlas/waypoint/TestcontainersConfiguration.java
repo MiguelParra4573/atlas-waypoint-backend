@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint;
 
+import com.promethea.atlas.waypoint.fleet.application.ZonasDeVehiculos;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -35,8 +37,8 @@ public class TestcontainersConfiguration {
     }
 
     @Bean
-    DatabaseCleaner databaseCleaner(DatabaseClient client) {
-        return new DatabaseCleaner(client);
+    DatabaseCleaner databaseCleaner(DatabaseClient client, ObjectProvider<ZonasDeVehiculos> zonas) {
+        return new DatabaseCleaner(client, zonas);
     }
 
     @Bean

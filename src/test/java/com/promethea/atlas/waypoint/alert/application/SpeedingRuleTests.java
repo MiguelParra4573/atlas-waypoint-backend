@@ -29,6 +29,10 @@ class SpeedingRuleTests {
         return ReglasDePrueba.con(ReglasDePrueba.speeding(3, limiteGlobal));
     }
 
+    private SpeedingRule regla(ReglasDeAlerta reglas) {
+        return new SpeedingRule(new LimiteVigente(reglas, zonas), ventanas, reglas);
+    }
+
     @BeforeEach
     void preparar() {
         when(zonas.situacion(any(), any()))
@@ -39,7 +43,7 @@ class SpeedingRuleTests {
     void lecturasSobreElLimiteHastaLlegarANDanUnaCandidata() {
         when(ventanas.sumarExceso(vehicleId)).thenReturn(Mono.just(3L));
 
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
+        StepVerifier.create(regla(propiedades(80)).evaluar(posicion))
                 .expectNextMatches(c -> c.type() == SPEEDING && c.vehicleId().equals(vehicleId))
                 .verifyComplete();
     }
@@ -48,8 +52,7 @@ class SpeedingRuleTests {
     void conMenosDeNLecturasNoHayCandidata() {
         when(ventanas.sumarExceso(vehicleId)).thenReturn(Mono.just(2L));
 
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
-                .verifyComplete();
+        StepVerifier.create(regla(propiedades(80)).evaluar(posicion)).verifyComplete();
     }
 
     @Test
@@ -58,8 +61,7 @@ class SpeedingRuleTests {
                 new PosicionEvaluada(vehicleId, posicion.ts(), posicion.lat(), posicion.lon(), 60d);
         when(ventanas.reiniciar(vehicleId, SPEEDING)).thenReturn(Mono.empty());
 
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(lenta))
-                .verifyComplete();
+        StepVerifier.create(regla(propiedades(80)).evaluar(lenta)).verifyComplete();
         verify(ventanas).reiniciar(vehicleId, SPEEDING);
     }
 
@@ -69,15 +71,13 @@ class SpeedingRuleTests {
                 .thenReturn(Mono.just(new SituacionEnZona(true, true, 120, null)));
         when(ventanas.reiniciar(vehicleId, SPEEDING)).thenReturn(Mono.empty());
 
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
-                .verifyComplete();
+        StepVerifier.create(regla(propiedades(80)).evaluar(posicion)).verifyComplete();
         verify(ventanas).reiniciar(vehicleId, SPEEDING);
     }
 
     @Test
     void sinLimiteNiGlobalNoSeEvalua() {
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(null)).evaluar(posicion))
-                .verifyComplete();
+        StepVerifier.create(regla(propiedades(null)).evaluar(posicion)).verifyComplete();
         verifyNoInteractions(ventanas);
     }
 
@@ -87,9 +87,7 @@ class SpeedingRuleTests {
                 new PosicionEvaluada(
                         vehicleId, posicion.ts(), posicion.lat(), posicion.lon(), null);
 
-        StepVerifier.create(
-                        new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(sinVelocidad))
-                .verifyComplete();
+        StepVerifier.create(regla(propiedades(80)).evaluar(sinVelocidad)).verifyComplete();
         verifyNoInteractions(zonas, ventanas);
     }
 
@@ -97,8 +95,7 @@ class SpeedingRuleTests {
     void sinNConfiguradoNoSeEvalua() {
         var sinN = ReglasDePrueba.con(ReglasDePrueba.speeding(null, 80));
 
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, sinN).evaluar(posicion))
-                .verifyComplete();
+        StepVerifier.create(regla(sinN).evaluar(posicion)).verifyComplete();
         verifyNoInteractions(zonas, ventanas);
     }
 
@@ -107,21 +104,19 @@ class SpeedingRuleTests {
         var lenta =
                 new PosicionEvaluada(vehicleId, posicion.ts(), posicion.lat(), posicion.lon(), 60d);
 
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).cesa(lenta))
-                .expectNext(true)
-                .verifyComplete();
+        StepVerifier.create(regla(propiedades(80)).cesa(lenta)).expectNext(true).verifyComplete();
     }
 
     @Test
     void noCesaMientrasSigaSobreElLimiteNiSinDatos() {
-        var regla = new SpeedingRule(zonas, ventanas, propiedades(80));
+        var regla = regla(propiedades(80));
         var sinVelocidad =
                 new PosicionEvaluada(
                         vehicleId, posicion.ts(), posicion.lat(), posicion.lon(), null);
 
         StepVerifier.create(regla.cesa(posicion)).expectNext(false).verifyComplete();
         StepVerifier.create(regla.cesa(sinVelocidad)).expectNext(false).verifyComplete();
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(null)).cesa(posicion))
+        StepVerifier.create(regla(propiedades(null)).cesa(posicion))
                 .expectNext(false)
                 .verifyComplete();
     }
@@ -132,7 +127,7 @@ class SpeedingRuleTests {
                 .thenReturn(Mono.just(new SituacionEnZona(true, true, 60, "Centro")));
         when(ventanas.sumarExceso(vehicleId)).thenReturn(Mono.just(3L));
 
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
+        StepVerifier.create(regla(propiedades(80)).evaluar(posicion))
                 .assertNext(
                         c ->
                                 assertThat(c.motivo())
@@ -149,7 +144,7 @@ class SpeedingRuleTests {
                 .thenReturn(Mono.just(new SituacionEnZona(true, false, null, "Centro")));
         when(ventanas.sumarExceso(vehicleId)).thenReturn(Mono.just(3L));
 
-        StepVerifier.create(new SpeedingRule(zonas, ventanas, propiedades(80)).evaluar(posicion))
+        StepVerifier.create(regla(propiedades(80)).evaluar(posicion))
                 .assertNext(c -> assertThat(c.motivo().zoneName()).isNull())
                 .verifyComplete();
     }
