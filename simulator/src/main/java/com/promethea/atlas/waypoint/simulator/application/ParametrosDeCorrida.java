@@ -5,7 +5,7 @@ import java.time.Duration;
 
 /**
  * Lo que recibe una corrida (etapa 1). Los intervalos son parámetros para que las pruebas corran en
- * milisegundos; en una corrida de verdad son 2 y 5 segundos.
+ * milisegundos; en una corrida de verdad son 1 y 2 segundos.
  *
  * @param vehiculos cuántos vehículos simular, N
  * @param semilla la del generador de ruido: misma semilla, mismo ruido
