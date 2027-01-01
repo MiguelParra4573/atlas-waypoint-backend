@@ -82,6 +82,8 @@ class AuthorizationMatrixTests {
             Set.of(
                     "POST /auth/login",
                     "POST /auth/refresh",
+                    "POST /auth/password-reset",
+                    "POST /auth/password-reset/confirm",
                     "POST /auth/logout",
                     "POST /auth/password",
                     "GET /auth/me",

@@ -7,7 +7,7 @@ import java.util.Optional;
 public class TemporaryPasswordExpiredException extends UnauthorizedException {
 
     public TemporaryPasswordExpiredException() {
-        super("Tu contraseña temporal venció. Pide a un administrador que la restablezca.");
+        super("Tu contraseña temporal venció. Usa «¿Olvidaste tu contraseña?» para crear otra.");
     }
 
     @Override

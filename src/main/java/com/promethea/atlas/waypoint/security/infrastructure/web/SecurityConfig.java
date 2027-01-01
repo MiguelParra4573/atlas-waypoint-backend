@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.security.infrastructure.web;
 
 import com.promethea.atlas.waypoint.common.auditoria.AuditoriaFilter;
 import com.promethea.atlas.waypoint.common.auditoria.RegistroDeAuditoria;
+import com.promethea.atlas.waypoint.security.application.AccesoProperties;
 import com.promethea.atlas.waypoint.security.application.SecurityProperties;
 import com.promethea.atlas.waypoint.security.domain.Permission;
 import java.util.List;
@@ -34,7 +35,7 @@ import reactor.core.publisher.Mono;
 
 @Configuration(proxyBeanMethods = false)
 @EnableWebFluxSecurity
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableConfigurationProperties({SecurityProperties.class, AccesoProperties.class})
 public class SecurityConfig {
 
     @Bean
@@ -69,7 +70,12 @@ public class SecurityConfig {
 
     private static void reglas(
             ServerHttpSecurity.AuthorizeExchangeSpec rutas, SecurityProperties properties) {
-        rutas.pathMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh")
+        rutas.pathMatchers(
+                        HttpMethod.POST,
+                        "/auth/login",
+                        "/auth/refresh",
+                        "/auth/password-reset",
+                        "/auth/password-reset/confirm")
                 .permitAll()
                 .pathMatchers(HttpMethod.POST, "/auth/logout", "/auth/password")
                 .authenticated()
