@@ -1,5 +1,5 @@
 -- Usuario de solo lectura del simulador (G-WPT-033, opcion a): SELECT sobre las
--- tres tablas que lee, vehicle, route y route_point, y nada mas. Idempotente: si
+-- cuatro tablas que lee, vehicle, route, route_point y route_traffic_light, y nada mas. Idempotente: si
 -- el usuario ya existe, solo le cambia la contrasena y repite los GRANT.
 --
 -- Se corre desde platform/, con el backend ya arrancado una vez para que Liquibase
@@ -20,4 +20,4 @@ ALTER ROLE waypoint_simulador SET default_transaction_read_only = on;
 GRANT CONNECT ON DATABASE waypoint TO waypoint_simulador;
 GRANT USAGE ON SCHEMA public TO waypoint_simulador;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM waypoint_simulador;
-GRANT SELECT ON vehicle, route, route_point TO waypoint_simulador;
+GRANT SELECT ON vehicle, route, route_point, route_traffic_light TO waypoint_simulador;

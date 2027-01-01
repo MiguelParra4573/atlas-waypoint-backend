@@ -83,6 +83,43 @@ class ZonasDeEjemploScriptTests {
         assertThat(contar("location WHERE radius_m = 50")).isEqualTo(2);
     }
 
+    @Test
+    void cargaLosSemaforosSoloEnLasRutasDelMapaYSePuedeRepetir() throws Exception {
+        ejecutar("semilla-quito.sql");
+        long todos = contar("route_traffic_light");
+        assertThat(
+                        contar(
+                                "route r WHERE EXISTS (SELECT 1 FROM route_traffic_light t"
+                                        + " WHERE t.route_id = r.id)"))
+                .isEqualTo(30);
+
+        // Uno borrado vuelve, uno que sobra se va y una ruta editada a mano no se toca.
+        sql("DELETE FROM route_traffic_light WHERE route_id = " + ruta("Quito Ruta 01"));
+        sql(
+                "INSERT INTO route_traffic_light (route_id, distance_m) VALUES ("
+                        + ruta("Quito Ruta 02")
+                        + ", 0.5)");
+        sql("DELETE FROM route_point WHERE seq = 2 AND route_id = " + ruta("Quito Ruta 03"));
+        sql("DELETE FROM route_traffic_light WHERE route_id = " + ruta("Quito Ruta 03"));
+        ejecutar("semaforos-quito.sql");
+        ejecutar("semaforos-quito.sql");
+
+        assertThat(contar("route_traffic_light WHERE route_id = " + ruta("Quito Ruta 03")))
+                .isZero();
+        assertThat(contar("route_traffic_light WHERE distance_m = 0.5")).isZero();
+
+        ejecutar("actualizar-mapa-quito.sql");
+        assertThat(contar("route_traffic_light")).isEqualTo(todos);
+    }
+
+    private static String ruta(String nombre) {
+        return "(SELECT id FROM route WHERE name = '" + nombre + "')";
+    }
+
+    private void sql(String sentencia) {
+        db.sql(sentencia).fetch().rowsUpdated().block();
+    }
+
     private void punto(String nombre, double lat, double lon, int radio) {
         db.sql("INSERT INTO location (name, lat, lon, radius_m) VALUES (:n, :lat, :lon, :r)")
                 .bind("n", nombre)
@@ -104,7 +141,8 @@ class ZonasDeEjemploScriptTests {
     }
 
     private void ejecutar(String script) throws Exception {
-        for (String archivo : new String[] {"datos-mapa-quito.sql", script}) {
+        for (String archivo :
+                new String[] {"datos-mapa-quito.sql", "semaforos-quito.sql", script}) {
             PsqlDelContenedor.copiar(
                     postgres, Path.of("deploy/scripts", archivo), "/tmp/mapa/" + archivo);
         }

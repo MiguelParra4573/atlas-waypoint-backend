@@ -1,12 +1,12 @@
 -- Datos de prueba centrados en Quito, Ecuador: 100 vehiculos (PBA-0001 a PBA-0100) con su GPS,
 -- 40 conductores con cedula valida, 30 rutas activas, 11 geocercas, 8 puntos de entrega y 20
--- entregas PENDING. Requiere las migraciones 014 y 015 (catalogo de tipos y dispositivos GPS) y la 029 (proposito de
--- las geocercas).
+-- entregas PENDING. Requiere las migraciones 014 y 015 (catalogo de tipos y dispositivos GPS), la 029
+-- (proposito de las geocercas) y la 030 (semaforos de las rutas).
 -- Idempotente: lo que ya existe no se toca. Una base sembrada con las rutas en linea recta de antes
 -- se pasa a las nuevas con actualizar-mapa-quito.sql. No es una migracion.
 --
 -- Rutas y geocercas: (c) colaboradores de OpenStreetMap, ODbL 1.0. Salen de datos-mapa-quito.sql,
--- que tiene que estar en esta misma carpeta.
+-- que tiene que estar en esta misma carpeta, con semaforos-quito.sql.
 --
 --   podman compose --env-file .env exec postgres psql -U waypoint -d waypoint -f /scripts/semilla-quito.sql
 
@@ -71,6 +71,8 @@ FROM mapa_ruta m
 JOIN route ruta ON ruta.name = m.name
 CROSS JOIN LATERAL jsonb_array_elements(m.points) WITH ORDINALITY AS p (punto, seq)
 WHERE NOT EXISTS (SELECT 1 FROM route_point x WHERE x.route_id = ruta.id);
+
+\ir semaforos-quito.sql
 
 INSERT INTO geofence (name, polygon, speed_limit_kmh, active, fleet_wide, purpose)
 SELECT name, polygon, speed_limit_kmh, true, false, purpose FROM mapa_zona ORDER BY name
