@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint.kpi.domain;
 
+import java.util.Arrays;
+
 /**
  * El catálogo cerrado de indicadores de la torre: uno nuevo se programa, no se configura. Los dos
  * primeros los cuenta el navegador con lo que recibe en vivo; los demás salen de {@code GET /kpis}.
@@ -31,5 +33,16 @@ public enum Indicador {
 
     double metaMaxima() {
         return metaMaxima;
+    }
+
+    /** El indicador de ese código; uno que no está en el catálogo es un dato inválido. */
+    public static Indicador desdeCodigo(String codigo) {
+        return Arrays.stream(values())
+                .filter(i -> i.name().equals(codigo))
+                .findFirst()
+                .orElseThrow(
+                        () ->
+                                new IndicadoresInvalidosException(
+                                        "No existe el indicador " + codigo));
     }
 }

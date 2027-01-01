@@ -95,4 +95,17 @@ class IndicadoresControllerTests {
 
         guardar(ajustes).expectStatus().isEqualTo(422);
     }
+
+    @Test
+    void unCodigoFueraDelCatalogoDa422() {
+        List<String> ajustes = todos();
+        ajustes.set(0, "{\"code\":\"INVENTADO\",\"visible\":true}");
+
+        guardar(ajustes)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("indicators");
+    }
 }

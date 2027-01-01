@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.kpi.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.kpi.application.ConfiguracionDeIndicadores;
+import com.promethea.atlas.waypoint.kpi.domain.PanelDeIndicadores;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
@@ -40,7 +41,7 @@ public class IndicadoresController {
                     "Falta o se repite un indicador, no queda ninguno visible o la meta"
                             + " está fuera de rango.")
     public Mono<IndicadoresDto> guardar(@Valid @RequestBody IndicadoresDto cuerpo) {
-        return Mono.fromCallable(cuerpo::aPanel)
+        return Mono.fromCallable(() -> new PanelDeIndicadores(cuerpo.aAjustes()))
                 .flatMap(configuracion::guardar)
                 .map(IndicadoresDto::desde);
     }
