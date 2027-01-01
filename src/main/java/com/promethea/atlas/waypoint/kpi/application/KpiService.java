@@ -11,9 +11,9 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 /**
- * Caso de uso de P16: los cuatro KPIs de un rango, desde la caché o recalculados. Solo consulta: no
- * emite eventos ni alertas. Con la caché guardada 30 s, el cálculo corre como máximo dos veces por
- * minuto por rango, sin importar cuántos usuarios abran el dashboard.
+ * Caso de uso de P16: los KPIs de un rango, desde la caché o recalculados. Solo consulta: no emite
+ * eventos ni alertas. Con la caché guardada 30 s, el cálculo corre como máximo dos veces por minuto
+ * por rango, sin importar cuántos usuarios abran el dashboard.
  */
 @Service
 public class KpiService {
@@ -23,6 +23,8 @@ public class KpiService {
     private final EntregasCerradas entregas;
     private final HistorialDeMovimiento historial;
     private final FlotaOperativa flota;
+    private final EntregasAtrasadas atrasadas;
+    private final AlertasDelRango alertas;
     private final CacheDeKpis cache;
     private final Clock reloj;
     private final KpisProperties propiedades;
@@ -31,12 +33,16 @@ public class KpiService {
             EntregasCerradas entregas,
             HistorialDeMovimiento historial,
             FlotaOperativa flota,
+            EntregasAtrasadas atrasadas,
+            AlertasDelRango alertas,
             CacheDeKpis cache,
             Clock reloj,
             KpisProperties propiedades) {
         this.entregas = entregas;
         this.historial = historial;
         this.flota = flota;
+        this.atrasadas = atrasadas;
+        this.alertas = alertas;
         this.cache = cache;
         this.reloj = reloj;
         this.propiedades = propiedades;
@@ -61,7 +67,9 @@ public class KpiService {
         return Mono.zip(
                         entregas.cumplimiento(rango),
                         historial.muestras(rango).collectList(),
-                        flota.utilizacion())
+                        flota.utilizacion(),
+                        atrasadas.contar(),
+                        alertas.resumen(rango))
                 .map(
                         tupla ->
                                 new Kpis(
@@ -71,6 +79,8 @@ public class KpiService {
                                                 tupla.getT2(), propiedades.velocidadMaximaKmh()),
                                         TiempoDetenido.sumar(tupla.getT2()),
                                         tupla.getT3(),
+                                        tupla.getT4(),
+                                        tupla.getT5(),
                                         OffsetDateTime.now(reloj)));
     }
 }
