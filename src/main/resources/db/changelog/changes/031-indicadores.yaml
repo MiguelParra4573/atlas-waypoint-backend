@@ -1,0 +1,49 @@
+# P16: qué indicadores se ven en la torre, en qué orden y con qué meta. Una fila por código del enum
+# kpi.domain.Indicador; las filas no se crean ni se borran desde la aplicación, solo se editan.
+databaseChangeLog:
+  - changeSet:
+      id: 031-01-indicadores
+      author: miguel
+      comment: >-
+        target nulo es "sin meta": el indicador se ve sin color. Su unidad es la del indicador
+        (porcentaje, conteo, kilómetros o minutos).
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE kpi_setting (
+                code varchar(40) CONSTRAINT pk_kpi_setting PRIMARY KEY,
+                visible boolean NOT NULL,
+                position int NOT NULL,
+                target numeric(12,2),
+                CONSTRAINT ck_kpi_setting_target CHECK (target >= 0)
+              );
+              INSERT INTO kpi_setting (code, visible, position, target) VALUES
+                ('VEHICULOS_CON_SENAL', true, 1, 95),
+                ('ALERTAS_SIN_RECONOCER', true, 2, 10),
+                ('ENTREGAS_A_TIEMPO', true, 3, 90),
+                ('UTILIZACION', true, 4, 60),
+                ('KM_RECORRIDOS', true, 5, NULL),
+                ('TIEMPO_DETENIDO', true, 6, NULL),
+                ('ENTREGAS_ATRASADAS', false, 7, 0),
+                ('EXCESOS_DE_VELOCIDAD', false, 8, NULL),
+                ('SALIDAS_DE_ZONA', false, 9, NULL),
+                ('TIEMPO_DE_RECONOCIMIENTO', false, 10, 15);
+      rollback:
+        - sql:
+            sql: DROP TABLE kpi_setting;
+  - changeSet:
+      id: 031-02-permiso-gestionar-indicadores
+      author: miguel
+      comment: Quien elige los indicadores de la torre. Coincide con security.domain.Permission.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO permission (code, description) VALUES
+                ('GESTIONAR_INDICADORES', 'Gestionar los indicadores de la torre');
+              INSERT INTO role_permission (role_code, permission_code) VALUES
+                ('ADMIN', 'GESTIONAR_INDICADORES');
+      rollback:
+        - sql:
+            sql: |
+              DELETE FROM role_permission WHERE permission_code = 'GESTIONAR_INDICADORES';
+              DELETE FROM permission WHERE code = 'GESTIONAR_INDICADORES';

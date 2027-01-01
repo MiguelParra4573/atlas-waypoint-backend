@@ -108,8 +108,11 @@ public class SecurityConfig {
                         "/deliveries",
                         "/geofences",
                         "/locations",
-                        "/kpis")
+                        "/kpis",
+                        "/kpi-settings")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
+                .pathMatchers("/kpi-settings")
+                .hasAnyAuthority(Permission.GESTIONAR_INDICADORES.name())
                 .pathMatchers(HttpMethod.GET, "/distribution-centers", "/delivery-window-templates")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .pathMatchers("/distribution-centers/**", "/delivery-window-templates/**")

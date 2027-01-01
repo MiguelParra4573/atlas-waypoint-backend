@@ -5,6 +5,7 @@ import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_ENTREGAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_FLOTA;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_GEOCERCAS;
+import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_INDICADORES;
 import static com.promethea.atlas.waypoint.security.domain.Permission.GESTIONAR_USUARIOS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.RECONOCER_ALERTAS;
 import static com.promethea.atlas.waypoint.security.domain.Permission.VER_OPERACION;
@@ -123,6 +124,8 @@ class AuthorizationMatrixTests {
                         "/vehicles/{vehicleId}/geofences/{geofenceId}",
                         GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/kpis", VER_OPERACION),
+                new Regla(GET, "/kpi-settings", VER_OPERACION),
+                new Regla(PUT, "/kpi-settings", GESTIONAR_INDICADORES),
                 new Regla(GET, "/places", GESTIONAR_GEOCERCAS, GESTIONAR_ENTREGAS),
                 new Regla(POST, "/locations", GESTIONAR_GEOCERCAS),
                 new Regla(GET, "/locations", VER_OPERACION),

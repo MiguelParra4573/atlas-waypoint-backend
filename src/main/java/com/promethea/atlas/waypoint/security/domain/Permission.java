@@ -30,7 +30,9 @@ public enum Permission {
     /** Confirmar una entrega como entregada (G-WPT-017); la usará P13. */
     CONFIRMAR_ENTREGAS,
     /** Editar las reglas de alerta: activación, severidad y umbrales (P18). */
-    GESTIONAR_ALERTAS;
+    GESTIONAR_ALERTAS,
+    /** Elegir los indicadores de la torre, su orden y sus metas (P16). */
+    GESTIONAR_INDICADORES;
 
     public static Permission desde(String codigo) {
         return Arrays.stream(values())
