@@ -1,5 +1,7 @@
 package com.promethea.atlas.waypoint;
 
+import com.promethea.atlas.waypoint.fleet.application.ZonasDeVehiculos;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.r2dbc.core.DatabaseClient;
 
 /**
@@ -82,9 +84,11 @@ public class DatabaseCleaner {
     private static final String SEMBRADOS = "('ADMIN', 'DESPACHADOR', 'SUPERVISOR')";
 
     private final DatabaseClient client;
+    private final ObjectProvider<ZonasDeVehiculos> zonas;
 
-    DatabaseCleaner(DatabaseClient client) {
+    DatabaseCleaner(DatabaseClient client, ObjectProvider<ZonasDeVehiculos> zonas) {
         this.client = client;
+        this.zonas = zonas;
     }
 
     public void limpiar() {
@@ -99,5 +103,7 @@ public class DatabaseCleaner {
                 .rowsUpdated()
                 .block();
         client.sql("DELETE FROM role WHERE code NOT IN " + SEMBRADOS).fetch().rowsUpdated().block();
+        // Las pruebas insertan geocercas por SQL: sin esto verían las de la prueba anterior.
+        zonas.ifAvailable(ZonasDeVehiculos::invalidar);
     }
 }

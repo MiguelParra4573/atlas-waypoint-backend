@@ -35,6 +35,7 @@ class GeofenceServiceTests {
     private GeofenceStore geocercas;
     private VehicleStore vehiculos;
     private PolygonFormat formato;
+    private final ZonasDeVehiculos zonas = mock(ZonasDeVehiculos.class);
     private GeofenceService service;
 
     @BeforeEach
@@ -42,7 +43,7 @@ class GeofenceServiceTests {
         geocercas = mock(GeofenceStore.class);
         vehiculos = mock(VehicleStore.class);
         formato = mock(PolygonFormat.class);
-        service = new GeofenceService(geocercas, vehiculos, formato);
+        service = new GeofenceService(geocercas, vehiculos, formato, zonas);
 
         when(formato.escribir(any())).thenReturn("X");
         when(geocercas.existeNombre(any())).thenReturn(Mono.just(false));
