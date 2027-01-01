@@ -1,0 +1,65 @@
+# Horario de trabajo de la empresa y excepciones por centro (P23, G-WPT-064).
+databaseChangeLog:
+  - changeSet:
+      id: 034-01-work-schedule
+      author: miguel
+      comment: >-
+        La fila con center_id nulo es el horario general y hay una sola: la restricción única no
+        distingue nulos. Un día sin fila en work_schedule_day no es laborable.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE work_schedule (
+                id uuid NOT NULL DEFAULT gen_random_uuid(),
+                center_id uuid,
+                load_minutes integer NOT NULL,
+                closing_margin_minutes integer NOT NULL,
+                break_minutes integer,
+                notice_minutes integer NOT NULL,
+                service_minutes integer NOT NULL,
+                CONSTRAINT pk_work_schedule PRIMARY KEY (id),
+                CONSTRAINT uk_work_schedule_center UNIQUE NULLS NOT DISTINCT (center_id),
+                CONSTRAINT fk_work_schedule_center FOREIGN KEY (center_id)
+                  REFERENCES distribution_center (id) ON DELETE CASCADE,
+                CONSTRAINT ck_work_schedule_load CHECK (load_minutes BETWEEN 0 AND 480),
+                CONSTRAINT ck_work_schedule_margin CHECK (closing_margin_minutes BETWEEN 0 AND 480),
+                CONSTRAINT ck_work_schedule_break CHECK (break_minutes BETWEEN 0 AND 240),
+                CONSTRAINT ck_work_schedule_notice CHECK (notice_minutes BETWEEN 0 AND 1440),
+                CONSTRAINT ck_work_schedule_service CHECK (service_minutes BETWEEN 0 AND 240)
+              );
+              CREATE TABLE work_schedule_day (
+                schedule_id uuid NOT NULL,
+                day_of_week integer NOT NULL,
+                start_time time NOT NULL,
+                end_time time NOT NULL,
+                CONSTRAINT pk_work_schedule_day PRIMARY KEY (schedule_id, day_of_week),
+                CONSTRAINT fk_work_schedule_day_schedule FOREIGN KEY (schedule_id)
+                  REFERENCES work_schedule (id) ON DELETE CASCADE,
+                CONSTRAINT ck_work_schedule_day_week CHECK (day_of_week BETWEEN 1 AND 7),
+                CONSTRAINT ck_work_schedule_day_range CHECK (end_time > start_time)
+              );
+      rollback:
+        - sql:
+            sql: |
+              DROP TABLE work_schedule_day;
+              DROP TABLE work_schedule;
+  - changeSet:
+      id: 034-02-work-schedule-inicial
+      author: miguel
+      comment: Lunes a viernes de 8:00 a 18:00; son valores de partida que cada empresa edita.
+      changes:
+        - sql:
+            sql: |
+              WITH general AS (
+                INSERT INTO work_schedule
+                  (center_id, load_minutes, closing_margin_minutes, break_minutes, notice_minutes,
+                   service_minutes)
+                VALUES (NULL, 60, 60, NULL, 120, 5)
+                RETURNING id
+              )
+              INSERT INTO work_schedule_day (schedule_id, day_of_week, start_time, end_time)
+              SELECT general.id, dia, TIME '08:00', TIME '18:00'
+              FROM general, generate_series(1, 5) AS dia;
+      rollback:
+        - sql:
+            sql: DELETE FROM work_schedule WHERE center_id IS NULL;

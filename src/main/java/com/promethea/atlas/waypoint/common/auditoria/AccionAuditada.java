@@ -36,6 +36,7 @@ public record AccionAuditada(
                     "holidays",
                     "distribution-centers",
                     "delivery-window-templates",
+                    "work-schedules",
                     "gps-devices",
                     "vehicle-types",
                     "alerts");
@@ -60,13 +61,15 @@ public record AccionAuditada(
             return Optional.of(new AccionAuditada("RECONOCER", segmentos[0], null, null));
         }
         // En /alert-rules/custom/{id}, "custom" es una subcolección: la entidad va un segmento más
-        // adentro.
-        int posicion =
+        // adentro. Lo mismo con "centers" en /work-schedules/centers/{centerId}.
+        boolean enSubcoleccion =
                 segmentos.length > 1
-                                && "alert-rules".equals(segmentos[0])
-                                && "custom".equals(segmentos[1])
-                        ? 2
-                        : 1;
+                        && switch (segmentos[0]) {
+                            case "alert-rules" -> "custom".equals(segmentos[1]);
+                            case "work-schedules" -> "centers".equals(segmentos[1]);
+                            default -> false;
+                        };
+        int posicion = enSubcoleccion ? 2 : 1;
         UUID id = null;
         String referencia = posicion == 2 ? segmentos[1] : null;
         if (segmentos.length > posicion) {
