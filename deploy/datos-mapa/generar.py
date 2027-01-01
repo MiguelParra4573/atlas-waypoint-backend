@@ -1,6 +1,6 @@
-"""Genera las rutas del simulador, las geocercas y el catalogo de lugares desde OpenStreetMap.
+"""Genera las rutas del simulador, sus semaforos, las geocercas y los lugares desde OpenStreetMap.
 
-    python -I generar.py quito.osm.pbf [zonas|rutas|sql|lugares ...]
+    python -I generar.py quito.osm.pbf [zonas|rutas|semaforos|sql|lugares ...]
 
 Sin mas argumentos lo genera todo. Lee el recorte que deja recortar.py y no usa la red.
 """
@@ -21,6 +21,10 @@ FUENTE = "© colaboradores de OpenStreetMap, ODbL 1.0; extracto de Geofabrik del
 TOLERANCIA_RUTA_M = 3
 MARGEN_DE_ZONA_M = 60
 MAX_VERTICES, MIN_VERTICES = 60, 8
+# La ruta se simplifico con 3 m de tolerancia: un semaforo de su calzada queda a menos de estos metros.
+SEMAFORO_A_LA_RUTA_M = 5
+# Los de un mismo cruce, uno por calzada que se atraviesa, cuentan como uno.
+MISMO_CRUCE_M = 45
 
 
 def redondear(puntos):
@@ -189,6 +193,62 @@ def cerrar(red, paradas, permitidos):
     return mejor
 
 
+# --- Semaforos -----------------------------------------------------------------------------------
+
+
+def leer_semaforos(archivo):
+    """Los nodos highway=traffic_signals, en metros (este, norte)."""
+    import osmium
+
+    lector = osmium.FileProcessor(archivo, osmium.osm.NODE).with_filter(
+        osmium.filter.TagFilter(("highway", "traffic_signals"))
+    )
+    return [geo.plano((n.lat, n.lon)) for n in lector]
+
+
+def generar_semaforos(archivo):
+    nodos = leer_semaforos(archivo)
+    rutas = []
+    for ruta in leer("rutas.json")["routes"]:
+        distancias = semaforos_de(ruta["points"], nodos)
+        rutas.append({"name": ruta["name"], "distances": distancias})
+        print(f"  {ruta['name']}: {len(distancias)} semaforos en {ruta['km']} km")
+    escribir_json("semaforos.json", {"attribution": FUENTE, "routes": rutas})
+
+
+def semaforos_de(puntos, nodos):
+    """A cuantos metros de la salida esta cada semaforo de un circuito, en orden de marcha.
+
+    Si el circuito pasa dos veces por el mismo cruce salen las dos. Se mide con haversine, como el
+    simulador, para que los dos cuenten los mismos metros.
+    """
+    m = [geo.plano(p) for p in puntos]
+    encontrados, recorrido = [], 0
+    for i, (a, b) in enumerate(zip(m, m[1:])):
+        largo = geo.distancia(puntos[i], puntos[i + 1])
+        for q in nodos:
+            if abs(q[0] - a[0]) > largo + 50 or abs(q[1] - a[1]) > largo + 50:
+                continue
+            if geo.al_segmento(q, a, b) <= SEMAFORO_A_LA_RUTA_M:
+                encontrados.append(recorrido + largo * avance(q, a, b))
+        recorrido += largo
+    cruces, anterior = [], None
+    for metros in sorted(encontrados):
+        if anterior is None or metros - anterior > MISMO_CRUCE_M:
+            cruces.append(round(metros, 1))
+        anterior = metros
+    # La salida y la llegada del circuito son el mismo lugar.
+    if len(cruces) > 1 and cruces[0] + recorrido - cruces[-1] <= MISMO_CRUCE_M:
+        cruces.pop()
+    return cruces
+
+
+def avance(p, a, b):
+    """De 0 a 1, a que altura del segmento ab cae p."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    return max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+
+
 # --- Lugares --------------------------------------------------------------------------------------
 
 
@@ -239,12 +299,17 @@ def texto_sql():
         )
         for z in leer("zonas.json")["zones"]
     ]
+    semaforos = [
+        f"({literal(r['name'])}, {literal(json.dumps(r['distances'], separators=(',', ':')))})"
+        for r in leer("semaforos.json")["routes"]
+    ]
     return f"""-- GENERADO por deploy/datos-mapa/generar.py: no se edita a mano.
 -- {FUENTE}.
--- Deja las rutas y las zonas en dos tablas temporales de la sesion. Lo incluyen semilla-quito.sql,
--- actualizar-mapa-quito.sql y zonas-de-ejemplo.sql, que tienen que estar en esta misma carpeta.
+-- Deja las rutas, sus semaforos y las zonas en tablas temporales de la sesion. Lo incluyen
+-- semilla-quito.sql, actualizar-mapa-quito.sql, semaforos-quito.sql y zonas-de-ejemplo.sql, que
+-- tienen que estar en esta misma carpeta.
 
-DROP TABLE IF EXISTS pg_temp.mapa_ruta, pg_temp.mapa_zona;
+DROP TABLE IF EXISTS pg_temp.mapa_ruta, pg_temp.mapa_zona, pg_temp.mapa_semaforo;
 CREATE TEMP TABLE mapa_ruta (name varchar(100) PRIMARY KEY, points jsonb NOT NULL);
 CREATE TEMP TABLE mapa_zona (
     name varchar(100) PRIMARY KEY,
@@ -252,12 +317,17 @@ CREATE TEMP TABLE mapa_zona (
     speed_limit_kmh int,
     polygon text NOT NULL
 );
+-- distances: metros desde la salida del circuito hasta cada semaforo
+CREATE TEMP TABLE mapa_semaforo (name varchar(100) PRIMARY KEY, distances jsonb NOT NULL);
 
 INSERT INTO mapa_ruta (name, points) VALUES
 {(","+chr(10)).join(rutas)};
 
 INSERT INTO mapa_zona (name, purpose, speed_limit_kmh, polygon) VALUES
 {(","+chr(10)).join(zonas)};
+
+INSERT INTO mapa_semaforo (name, distances) VALUES
+{(","+chr(10)).join(semaforos)};
 """
 
 
@@ -265,11 +335,13 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     sys.stdout.reconfigure(encoding="utf-8")
-    archivo, partes = sys.argv[1], sys.argv[2:] or ["zonas", "rutas", "sql", "lugares"]
+    archivo, partes = sys.argv[1], sys.argv[2:] or ["zonas", "rutas", "semaforos", "sql", "lugares"]
     if "zonas" in partes:
         generar_zonas(archivo)
     if "rutas" in partes:
         generar_rutas(archivo)
+    if "semaforos" in partes:
+        generar_semaforos(archivo)
     if "sql" in partes:
         SQL.write_text(texto_sql(), encoding="utf-8", newline="\n")
         print(f"  {SQL.name}: {SQL.stat().st_size} bytes")

@@ -1,5 +1,6 @@
 -- Pasa a las rutas y formas nuevas una base que ya tiene las antiguas de semilla-quito.sql:
 --   * reemplaza los puntos de «Quito Ruta 01» a «Quito Ruta 30» y crea las rutas que falten;
+--   * carga los semaforos de esas rutas (semaforos-quito.sql, en esta misma carpeta);
 --   * cambia la forma de las geocercas «Quito Norte», «Quito Sur» y «Centro Histórico», si existen;
 --   * sube el radio de los puntos de entrega de la semilla que hoy sea menor que el de la semilla.
 --     Nunca baja un radio, y un punto se reconoce por nombre y coordenadas: los demas no se tocan.
@@ -76,6 +77,8 @@ BEGIN
         RAISE EXCEPTION 'Rutas mal cargadas: %', malas;
     END IF;
 END $$;
+
+\ir semaforos-quito.sql
 
 COMMIT;
 

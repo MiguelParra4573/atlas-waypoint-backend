@@ -1,0 +1,25 @@
+# P08: dónde hay un semáforo en cada ruta del simulador. Como route y route_point, es insumo del
+# simulador y no del dominio de entregas (G-WPT-003): el backend no la lee. La migración solo crea la
+# tabla; las filas las carga deploy/scripts/semaforos-quito.sql.
+databaseChangeLog:
+  - changeSet:
+      id: 030-01-semaforos-de-ruta
+      author: miguel
+      comment: >-
+        distance_m son los metros desde la salida de la ruta, medidos sobre sus puntos: el simulador
+        avanza en metros, y así no tiene que buscar dónde cae cada semáforo.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE route_traffic_light (
+                id uuid NOT NULL DEFAULT gen_random_uuid()
+                  CONSTRAINT pk_route_traffic_light PRIMARY KEY,
+                route_id uuid NOT NULL
+                  CONSTRAINT fk_route_traffic_light_route REFERENCES route (id) ON DELETE CASCADE,
+                distance_m numeric(8,1) NOT NULL,
+                CONSTRAINT uk_route_traffic_light UNIQUE (route_id, distance_m),
+                CONSTRAINT ck_route_traffic_light_distance CHECK (distance_m >= 0)
+              );
+      rollback:
+        - sql:
+            sql: DROP TABLE route_traffic_light;
