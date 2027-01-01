@@ -45,14 +45,16 @@ public interface PositionRepository extends ReactiveCrudRepository<Position, Lon
     Mono<Position> findFirstByVehicleIdOrderByTsDesc(UUID vehicleId);
 
     /**
-     * Última posición de cada vehículo. Es la consulta que reconstruye Redis cuando se reinicia y
-     * el snapshot queda vacío (H09).
+     * Última posición de cada vehículo que no está de baja. Es la consulta que reconstruye Redis
+     * cuando se reinicia y el snapshot queda vacío (H09).
      */
     @Query(
             """
-            SELECT DISTINCT ON (vehicle_id) *
-            FROM position
-            ORDER BY vehicle_id, ts DESC
+            SELECT DISTINCT ON (p.vehicle_id) p.*
+            FROM position p
+            JOIN vehicle v ON v.id = p.vehicle_id
+            WHERE v.status <> 'DECOMMISSIONED'
+            ORDER BY p.vehicle_id, p.ts DESC
             """)
     Flux<Position> findUltimaPorVehiculo();
 }

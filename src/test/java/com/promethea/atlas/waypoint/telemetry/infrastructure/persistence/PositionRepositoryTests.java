@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRow;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
@@ -120,6 +121,17 @@ class PositionRepositoryTests {
                                 .findFirstByVehicleIdOrderByTsDesc(vehiculo.id())
                                 .map(p -> p.speedKmh().intValue()))
                 .expectNext(40)
+                .verifyComplete();
+    }
+
+    @Test
+    void laReconstruccionNoTraeVehiculosDeBaja() {
+        posiciones.save(lectura(vehiculo, ahora.minusMinutes(1), "40.0")).block();
+        posiciones.save(lectura(otroVehiculo, ahora.minusMinutes(2), "25.0")).block();
+        vehiculos.save(VehicleRows.conEstado(otroVehiculo, VehicleStatus.DECOMMISSIONED)).block();
+
+        StepVerifier.create(posiciones.findUltimaPorVehiculo().map(Position::vehicleId))
+                .expectNext(vehiculo.id())
                 .verifyComplete();
     }
 
