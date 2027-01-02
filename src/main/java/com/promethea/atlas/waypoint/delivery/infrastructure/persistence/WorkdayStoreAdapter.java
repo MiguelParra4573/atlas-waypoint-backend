@@ -138,12 +138,15 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                 .then();
     }
 
-    private Mono<PackageRow> insertar(
-            WorkdayPackage paquete, WorkdayRow jornada, WorkdayStopRow parada) {
-        return paquetes.save(PackageRow.de(paquete, jornada, parada))
+    private Mono<Void> insertar(WorkdayPackage paquete, WorkdayRow jornada, WorkdayStopRow parada) {
+        PackageRow fila = PackageRow.de(paquete, jornada, parada);
+        return paquetes.recuperarLibre(fila)
+                .filter(recuperadas -> recuperadas > 0)
+                .switchIfEmpty(Mono.defer(() -> paquetes.save(fila).thenReturn(1)))
                 .onErrorMap(
                         viola("uq_delivery_package"),
-                        ex -> new PackageCodeInUseException(paquete.code()));
+                        ex -> new PackageCodeInUseException(paquete.code()))
+                .then();
     }
 
     private Mono<UUID> conId(Location ubicacion) {

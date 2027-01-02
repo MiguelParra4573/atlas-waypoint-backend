@@ -312,8 +312,8 @@ class RevisionDePaquetesTests {
 
     @Test
     void unCodigoYaUsadoAvisaYElNoEntregadoSeReprograma() {
-        usados.add(new UltimoIntento("EN-CURSO", DeliveryStatus.PENDING));
-        usados.add(new UltimoIntento("FALLIDO", DeliveryStatus.NOT_DELIVERED));
+        usados.add(new UltimoIntento("EN-CURSO", DeliveryStatus.PENDING, false));
+        usados.add(new UltimoIntento("FALLIDO", DeliveryStatus.NOT_DELIVERED, false));
 
         soloError(fila("EN-CURSO"), "code", "Ya hay un paquete");
         soloError(fila("FALLIDO"), "code", "reprográmalo");

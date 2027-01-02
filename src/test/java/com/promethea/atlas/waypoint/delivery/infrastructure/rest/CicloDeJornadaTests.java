@@ -202,6 +202,19 @@ class CicloDeJornadaTests extends JornadasPorApi {
     }
 
     @Test
+    void laListaDeUnaRutaCanceladaSePuedeVolverACargar() {
+        UUID id = guardar(fila("A", -0.2), fila("B", -0.3)).get(0).id();
+        jornada(pasar(id, "confirm", 0));
+        jornada(pasar(id, "cancel", 1));
+
+        WorkdayResponse otra = guardar(fila("A", -0.2), fila("B", -0.3)).get(0);
+
+        assertThat(otra.id()).isNotEqualTo(id);
+        assertThat(codigos(otra)).containsExactlyInAnyOrder("A", "B");
+        assertThat(contar("delivery WHERE package_code IN ('A', 'B')")).isEqualTo(2);
+    }
+
+    @Test
     void unBorradorTambienSeCancela() {
         UUID id = guardar(fila("A", -0.2)).get(0).id();
 

@@ -46,7 +46,13 @@ public interface WorkdayStore {
      */
     Flux<JornadaVigente> vigentes(Collection<UUID> vehiculos, Collection<LocalDate> fechas);
 
-    record UltimoIntento(String packageCode, DeliveryStatus status) {}
+    /**
+     * El último intento de un código.
+     *
+     * @param reusable si quedó libre al cancelarse su jornada, sin haber salido nunca: se puede
+     *     volver a cargar, y al guardarlo toma los datos nuevos
+     */
+    record UltimoIntento(String packageCode, DeliveryStatus status, boolean reusable) {}
 
     record JornadaVigente(
             UUID id,
