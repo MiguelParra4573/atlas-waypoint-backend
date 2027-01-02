@@ -325,7 +325,7 @@ class PasswordResetControllerTests {
 
     private List<String> acciones() {
         return Objects.requireNonNull(
-                base.sql("SELECT action FROM audit_log WHERE entity_id = :id ORDER BY id")
+                base.sql("SELECT action FROM audit_log WHERE entity_id = :id ORDER BY at")
                         .bind("id", id)
                         .mapValue(String.class)
                         .all()
