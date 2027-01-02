@@ -13,6 +13,10 @@ public enum ProblemaDeJornada {
     /** El regreso previsto pasa de la hora límite. Avisa, pero no impide confirmar. */
     OVERTIME;
 
+    boolean impideSalir() {
+        return this != OVERTIME;
+    }
+
     /** Una jornada que ya salió, se cerró o se canceló no tiene nada que resolver. */
     static List<ProblemaDeJornada> de(
             WorkdayStatus estado,

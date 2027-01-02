@@ -116,6 +116,7 @@ public class SecurityConfig {
                         "/locations",
                         "/workdays",
                         "/workdays/{id}",
+                        "/workday-notices/current",
                         "/kpis",
                         "/kpi-settings")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())

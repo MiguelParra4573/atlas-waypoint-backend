@@ -16,6 +16,9 @@ public interface DistributionCenterStore {
     /** {@code activo} nulo lista activos e inactivos. */
     Flux<DistributionCenter> listar(@Nullable Boolean activo, PageParams pagina);
 
+    /** Todos los activos, sin paginar. */
+    Flux<DistributionCenter> activos();
+
     Mono<Long> contar(@Nullable Boolean activo);
 
     /** Si otro centro (distinto de {@code excepto}) ya usa ese nombre. */

@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.delivery.application.PaqueteSinProgramar;
 import com.promethea.atlas.waypoint.delivery.application.WorkdayStore;
 import java.util.Collection;
 import java.util.UUID;
@@ -53,6 +54,20 @@ interface PackageRepository extends ReactiveCrudRepository<PackageRow, UUID> {
               AND workday_id IS NULL AND vehicle_id IS NULL
             """)
     Mono<Integer> recuperarLibre(PackageRow p);
+
+    @Query(
+            """
+            SELECT d.id AS delivery_id, d.package_code AS code, d.recipient,
+                   CASE WHEN d.status = 'PENDING' THEN 'FREE' ELSE 'NOT_DELIVERED' END AS reason
+            FROM delivery d
+            WHERE d.package_code IS NOT NULL
+              AND ((d.status = 'PENDING' AND d.workday_id IS NULL)
+                OR (d.status = 'NOT_DELIVERED' AND NOT EXISTS (
+                      SELECT 1 FROM delivery e
+                      WHERE e.package_code = d.package_code AND e.attempt > d.attempt)))
+            ORDER BY d.package_code
+            """)
+    Flux<PaqueteSinProgramar> sinProgramar();
 
     @Query(
             """

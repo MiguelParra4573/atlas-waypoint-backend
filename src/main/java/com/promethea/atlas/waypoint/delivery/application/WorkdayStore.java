@@ -47,6 +47,12 @@ public interface WorkdayStore {
     Flux<JornadaVigente> vigentes(Collection<UUID> vehiculos, Collection<LocalDate> fechas);
 
     /**
+     * Los paquetes pendientes sin jornada y los no entregados sin intento posterior, por código, en
+     * una sola consulta. Las entregas sueltas no cuentan.
+     */
+    Flux<PaqueteSinProgramar> sinProgramar();
+
+    /**
      * El último intento de un código.
      *
      * @param reusable si quedó libre al cancelarse su jornada, sin haber salido nunca: se puede

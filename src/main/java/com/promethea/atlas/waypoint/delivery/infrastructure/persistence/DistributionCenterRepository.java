@@ -21,6 +21,9 @@ public interface DistributionCenterRepository
             """)
     Flux<DistributionCenter> findPagina(@Nullable Boolean activo, int size, long offset);
 
+    @Query("SELECT * FROM distribution_center WHERE active")
+    Flux<DistributionCenter> findActivos();
+
     @Query(
             """
             SELECT count(*) FROM distribution_center
