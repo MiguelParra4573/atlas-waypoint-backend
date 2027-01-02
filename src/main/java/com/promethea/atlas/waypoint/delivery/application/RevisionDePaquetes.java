@@ -141,6 +141,7 @@ public class RevisionDePaquetes {
                         .filter(Objects::nonNull)
                         .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
         return jornadas.ultimosIntentos(veces.keySet())
+                .filter(intento -> !intento.reusable())
                 .collectMap(
                         WorkdayStore.UltimoIntento::packageCode, WorkdayStore.UltimoIntento::status)
                 .doOnNext(usados -> filas.forEach(fila -> revisarCodigo(fila, veces, usados)))

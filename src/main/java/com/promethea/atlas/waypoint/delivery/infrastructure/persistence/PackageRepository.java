@@ -35,9 +35,31 @@ interface PackageRepository extends ReactiveCrudRepository<PackageRow, UUID> {
             """)
     Mono<Integer> soltar(UUID jornada);
 
+    /**
+     * El paquete que dejó libre una jornada cancelada pasa a esta parada con los datos nuevos.
+     * Conserva su id, porque una alerta puede apuntarle. Devuelve 0 si no había ninguno libre.
+     */
+    @Modifying
     @Query(
             """
-            SELECT DISTINCT ON (package_code) package_code, status FROM delivery
+            UPDATE delivery
+            SET workday_id = :#{#p.workdayId}, workday_stop_id = :#{#p.workdayStopId},
+                origin_location_id = :#{#p.originLocationId},
+                destination_location_id = :#{#p.destinationLocationId},
+                recipient = :#{#p.recipient}, cargo_kg = :#{#p.cargoKg},
+                planned_start = :#{#p.plannedStart}, planned_end = :#{#p.plannedEnd},
+                updated_at = now()
+            WHERE package_code = :#{#p.packageCode} AND status = 'PENDING' AND attempt = 1
+              AND workday_id IS NULL AND vehicle_id IS NULL
+            """)
+    Mono<Integer> recuperarLibre(PackageRow p);
+
+    @Query(
+            """
+            SELECT DISTINCT ON (package_code) package_code, status,
+                   (status = 'PENDING' AND attempt = 1 AND workday_id IS NULL
+                     AND vehicle_id IS NULL) AS reusable
+            FROM delivery
             WHERE package_code IN (:codigos)
             ORDER BY package_code, attempt DESC
             """)
