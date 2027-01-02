@@ -16,6 +16,9 @@ import org.springframework.data.relational.core.mapping.Table;
  *
  * <p>La ventana planificada es obligatoria porque de ella dependen la regla {@code
  * DELIVERY_DELAYED} y el KPI de entregas a tiempo.
+ *
+ * @param packageCode código del paquete, si lo es: entonces pertenece a una jornada ({@link
+ *     Workday}) y solo ella lo mueve. Nulo en una entrega suelta (G-WPT-053)
  */
 @Table("delivery")
 public record Delivery(
@@ -31,6 +34,7 @@ public record Delivery(
         @Nullable OffsetDateTime actualDepartureAt,
         @Nullable OffsetDateTime actualArrivalAt,
         @Nullable OffsetDateTime originArrivedAt,
+        @Nullable String packageCode,
         @CreatedDate @Nullable OffsetDateTime createdAt,
         @CreatedBy @Nullable UUID createdBy,
         @LastModifiedBy @Nullable UUID updatedBy,
@@ -65,6 +69,7 @@ public record Delivery(
                 actualDepartureAt,
                 actualArrivalAt,
                 originArrivedAt,
+                packageCode,
                 createdAt,
                 createdBy,
                 updatedBy,
@@ -77,6 +82,11 @@ public record Delivery(
      */
     public boolean estuvoEnElOrigenAntesDe(OffsetDateTime momento) {
         return originArrivedAt != null && momento.isAfter(originArrivedAt);
+    }
+
+    /** Un paquete no sigue el ciclo de las entregas sueltas: lo mueve su jornada. */
+    public boolean esPaquete() {
+        return packageCode != null;
     }
 
     public boolean admiteAsignacion() {
@@ -105,6 +115,7 @@ public record Delivery(
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -123,6 +134,7 @@ public record Delivery(
                 actualDepartureAt,
                 actualArrivalAt,
                 vehicle.equals(vehicleId) ? originArrivedAt : null,
+                packageCode,
                 createdAt,
                 createdBy,
                 updatedBy,
@@ -144,6 +156,7 @@ public record Delivery(
                 salida,
                 actualArrivalAt,
                 originArrivedAt,
+                packageCode,
                 createdAt,
                 createdBy,
                 updatedBy,
@@ -164,6 +177,7 @@ public record Delivery(
                 actualDepartureAt,
                 llegada,
                 originArrivedAt,
+                packageCode,
                 createdAt,
                 createdBy,
                 updatedBy,
@@ -184,6 +198,7 @@ public record Delivery(
                 actualDepartureAt,
                 actualArrivalAt,
                 originArrivedAt,
+                packageCode,
                 createdAt,
                 createdBy,
                 updatedBy,
@@ -205,6 +220,7 @@ public record Delivery(
                 actualDepartureAt,
                 actualArrivalAt,
                 originArrivedAt,
+                packageCode,
                 createdAt,
                 createdBy,
                 updatedBy,

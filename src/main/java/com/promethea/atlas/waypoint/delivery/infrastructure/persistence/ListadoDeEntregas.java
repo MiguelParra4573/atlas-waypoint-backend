@@ -16,8 +16,9 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * El listado filtrado de entregas. El {@code WHERE} se arma solo con los filtros que vienen: las
- * condiciones son texto fijo de esta clase y los valores van siempre enlazados.
+ * El listado filtrado de entregas sueltas; los paquetes se ven en su jornada. El {@code WHERE} se
+ * arma solo con los filtros que vienen: las condiciones son texto fijo de esta clase y los valores
+ * van siempre enlazados.
  */
 @Component
 class ListadoDeEntregas {
@@ -61,6 +62,7 @@ class ListadoDeEntregas {
 
         static Where de(FiltroDeEntregas f) {
             Where where = new Where();
+            where.condiciones.add("d.package_code IS NULL");
             where.si("d.status = :estado", "estado", f.estado() == null ? null : f.estado().name());
             where.si("d.vehicle_id = :vehiculo", "vehiculo", f.vehicleId());
             where.si("d.origin_location_id = :origen", "origen", f.originLocationId());
@@ -122,7 +124,7 @@ class ListadoDeEntregas {
         }
 
         String sql() {
-            return condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+            return " WHERE " + String.join(" AND ", condiciones);
         }
 
         DatabaseClient.GenericExecuteSpec enlazar(DatabaseClient.GenericExecuteSpec sql) {

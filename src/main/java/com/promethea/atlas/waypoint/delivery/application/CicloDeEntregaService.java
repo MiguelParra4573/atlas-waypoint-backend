@@ -6,6 +6,7 @@ import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotFoundException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryOutsideDestinationException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import com.promethea.atlas.waypoint.delivery.domain.FailureReason;
+import com.promethea.atlas.waypoint.delivery.domain.PackageManagedByWorkdayException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Objects;
@@ -55,8 +56,9 @@ public class CicloDeEntregaService {
 
     /**
      * Una posición nueva puede significar que el vehículo llegó al origen de una entrega pendiente
-     * o que ya salió de él. Se evalúan todas las pendientes (G-WPT-032), de a una y en el orden de
-     * {@code planned_start}.
+     * o que ya salió de él. Se evalúan todas las pendientes sueltas (G-WPT-032), de a una y en el
+     * orden de {@code planned_start}. Los paquetes no: salen con su jornada, y si no, el lunes
+     * saldrían los de toda la semana.
      */
     public Mono<Void> alLlegarPosicion(PosicionDeVehiculo posicion) {
         return entregas.activasDelVehiculo(posicion.vehicleId())
@@ -113,8 +115,7 @@ public class CicloDeEntregaService {
 
     /** Confirma la entrega si el vehículo está dentro del radio del destino. */
     public Mono<Delivery> confirmar(UUID deliveryId) {
-        return entregas.buscarPorId(deliveryId)
-                .switchIfEmpty(Mono.error(() -> new DeliveryNotFoundException(deliveryId)))
+        return suelta(deliveryId)
                 .flatMap(
                         entrega -> {
                             if (!entrega.status().enCurso()) {
@@ -153,8 +154,7 @@ public class CicloDeEntregaService {
      * motivo como la dirección equivocada se descubre fuera de su radio.
      */
     public Mono<Delivery> noEntregar(UUID deliveryId, FailureReason motivo) {
-        return entregas.buscarPorId(deliveryId)
-                .switchIfEmpty(Mono.error(() -> new DeliveryNotFoundException(deliveryId)))
+        return suelta(deliveryId)
                 .flatMap(
                         entrega ->
                                 entrega.status().enCurso()
@@ -164,6 +164,14 @@ public class CicloDeEntregaService {
                                         : Mono.error(
                                                 DeliveryNotConfirmableException.alNoEntregar(
                                                         deliveryId, entrega.status())));
+    }
+
+    /** La entrega a cerrar. El resultado de un paquete no se registra por aquí. */
+    private Mono<Delivery> suelta(UUID deliveryId) {
+        return entregas.buscarPorId(deliveryId)
+                .switchIfEmpty(Mono.error(() -> new DeliveryNotFoundException(deliveryId)))
+                .filter(entrega -> !entrega.esPaquete())
+                .switchIfEmpty(Mono.error(() -> new PackageManagedByWorkdayException(deliveryId)));
     }
 
     /** Escribe el estado final solo si la entrega sigue en curso; si no, otra petición ganó. */

@@ -40,7 +40,7 @@ public class CambiosDeEntrega {
      * <p>Al pasar a un estado terminal ({@code DELIVERED} o {@code NOT_DELIVERED}) cierra además
      * las alertas abiertas de la entrega (G-WPT-037), dentro de la misma transacción. También mueve
      * el vehículo (G-WPT-016): IN_TRANSIT lo pasa de IDLE a ACTIVE y un estado terminal lo devuelve
-     * a IDLE si no le queda otra entrega en curso; DELAYED no lo toca.
+     * a IDLE si no le queda otra entrega ni paquete en curso; DELAYED no lo toca.
      */
     @Transactional
     public Mono<Boolean> transicionar(Delivery nueva, Set<DeliveryStatus> previos) {
@@ -68,12 +68,7 @@ public class CambiosDeEntrega {
         return switch (nueva.status()) {
             case IN_TRANSIT -> vehiculos.activarSiLibre(vehiculo).then();
             case DELIVERED, NOT_DELIVERED ->
-                    entregas.activasDelVehiculo(vehiculo)
-                            .filter(
-                                    otra ->
-                                            otra.status() == DeliveryStatus.IN_TRANSIT
-                                                    || otra.status() == DeliveryStatus.DELAYED)
-                            .hasElements()
+                    entregas.tieneEnCurso(vehiculo)
                             .flatMap(
                                     quedan ->
                                             quedan

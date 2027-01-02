@@ -75,6 +75,7 @@ class DeliveryTests {
                         null,
                         null,
                         null,
+                        null,
                         null);
 
         assertThat(enSuOrigen.asignadaA(vehiculo).originArrivedAt()).isEqualTo(INICIO);

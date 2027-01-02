@@ -219,7 +219,7 @@ class ReglasVigentesTests {
                         List.of("MOTORCYCLE"));
         enLaBase(motos);
         EntregasVigiladas entregas = mock(EntregasVigiladas.class);
-        when(entregas.puntosActivos()).thenReturn(Flux.empty());
+        when(entregas.puntosCercanos(any())).thenReturn(Flux.empty());
         OffsetDateTime hace = AHORA.minusSeconds(300).atOffset(ZoneOffset.UTC);
         when(ventanas.inicioDeParada(any(), any())).thenReturn(Mono.just(hace));
         var regla = new LongStopRule(entregas, ventanas, reglas);

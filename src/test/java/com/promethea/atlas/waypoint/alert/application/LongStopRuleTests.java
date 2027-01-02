@@ -35,7 +35,7 @@ class LongStopRuleTests {
 
     @BeforeEach
     void preparar() {
-        when(entregas.puntosActivos()).thenReturn(Flux.just(punto));
+        when(entregas.puntosCercanos(any())).thenReturn(Flux.just(punto));
         when(ventanas.reiniciar(any(), any())).thenReturn(Mono.empty());
     }
 

@@ -12,6 +12,7 @@ import com.promethea.atlas.waypoint.delivery.domain.DistributionCenter;
 import com.promethea.atlas.waypoint.delivery.domain.InvalidDeliveryLocationException;
 import com.promethea.atlas.waypoint.delivery.domain.InvalidDeliveryOriginException;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
+import com.promethea.atlas.waypoint.delivery.domain.PackageManagedByWorkdayException;
 import com.promethea.atlas.waypoint.delivery.domain.VehicleNotAvailableException;
 import com.promethea.atlas.waypoint.fleet.application.VehiculoElegible;
 import java.time.LocalDate;
@@ -205,6 +206,10 @@ public class DeliveryService {
                 .switchIfEmpty(Mono.error(() -> new DeliveryNotFoundException(deliveryId)))
                 .flatMap(
                         entrega -> {
+                            if (entrega.esPaquete()) {
+                                return Mono.error(
+                                        () -> new PackageManagedByWorkdayException(deliveryId));
+                            }
                             if (!entrega.admiteAsignacion()) {
                                 return Mono.error(
                                         () ->

@@ -3,8 +3,10 @@ package com.promethea.atlas.waypoint.kpi.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.PaquetesDePrueba;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.kpi.domain.RangoDeKpis;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -87,6 +89,36 @@ class EntregasCerradasAdapterTests {
 
         assertThat(resultado).isNotNull();
         assertThat(resultado.cerradas()).isZero();
+    }
+
+    /** Un paquete entregado es una entrega más; su llegada es la de la parada. */
+    @Test
+    void cuentaLosPaquetesEntregadosYNoLosAbiertos() {
+        UUID vehiculo =
+                db.sql(
+                                "INSERT INTO vehicle (plate, type) VALUES ('KPI001', 'VAN')"
+                                        + " RETURNING id")
+                        .mapValue(UUID.class)
+                        .one()
+                        .block();
+        UUID entregado = paquete(vehiculo, LocalDate.of(2026, 12, 15), "DELIVERED");
+        paquete(vehiculo, LocalDate.of(2026, 12, 16), "PENDING");
+        db.sql("UPDATE delivery SET actual_arrival_at = :llegada WHERE id = :id")
+                .bind("llegada", BASE)
+                .bind("id", entregado)
+                .then()
+                .block();
+
+        var resultado = adapter.cumplimiento(RANGO).block();
+
+        assertThat(resultado).isNotNull();
+        assertThat(resultado.aTiempo()).isEqualTo(1);
+        assertThat(resultado.cerradas()).isEqualTo(1);
+    }
+
+    private UUID paquete(UUID vehiculo, LocalDate fecha, String estado) {
+        return PaquetesDePrueba.guardar(
+                db, vehiculo, fecha, "CONFIRMED", estado, fecha + "T23:00:00Z");
     }
 
     @Test

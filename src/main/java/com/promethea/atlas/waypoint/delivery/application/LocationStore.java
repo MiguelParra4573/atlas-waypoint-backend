@@ -14,12 +14,16 @@ public interface LocationStore {
 
     Mono<Location> buscarPorId(UUID id);
 
-    /** {@code activo} nulo lista activos e inactivos. */
+    /**
+     * {@code activo} nulo lista activos e inactivos. Solo los reutilizables, igual que al contar.
+     */
     Flux<Location> listar(@Nullable Boolean activo, PageParams pagina);
 
     Mono<Long> contar(@Nullable Boolean activo);
 
-    /** Punto activo con ese nombre y esas coordenadas, si existe (lo reutiliza P20). */
+    /**
+     * Punto activo y reutilizable con ese nombre y esas coordenadas, si existe (lo reutiliza P20).
+     */
     Mono<Location> buscarActivoPorCoordenadas(String name, BigDecimal lat, BigDecimal lon);
 
     Mono<Boolean> estaReferenciado(UUID id);

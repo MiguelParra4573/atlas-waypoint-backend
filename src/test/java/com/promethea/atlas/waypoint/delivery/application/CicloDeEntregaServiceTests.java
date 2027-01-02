@@ -61,6 +61,7 @@ class CicloDeEntregaServiceTests {
         when(vehiculos.activarSiLibre(any())).thenReturn(Mono.just(true));
         when(vehiculos.liberarSiActivo(any())).thenReturn(Mono.just(true));
         when(entregas.activasDelVehiculo(any())).thenReturn(Flux.empty());
+        when(entregas.tieneEnCurso(any())).thenReturn(Mono.just(false));
         when(notificador.cambio(any())).thenReturn(Mono.empty());
         service =
                 new CicloDeEntregaService(
@@ -334,8 +335,7 @@ class CicloDeEntregaServiceTests {
         Delivery entrega = pendiente(INICIO).enTransito(INICIO);
         cuandoSeBusca(entrega);
         cuandoLaPosicionEs(LAT_DESTINO + 0.00045);
-        Delivery otra = pendiente(INICIO).enTransito(INICIO).retrasada();
-        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.just(otra));
+        when(entregas.tieneEnCurso(vehiculo)).thenReturn(Mono.just(true));
 
         StepVerifier.create(service.confirmar(entrega.id())).expectNextCount(1).verifyComplete();
 
@@ -347,8 +347,6 @@ class CicloDeEntregaServiceTests {
         Delivery entrega = pendiente(INICIO).enTransito(INICIO);
         cuandoSeBusca(entrega);
         cuandoLaPosicionEs(LAT_DESTINO + 0.00045);
-        when(entregas.activasDelVehiculo(vehiculo))
-                .thenReturn(Flux.just(pendiente(INICIO.plusHours(2))));
 
         StepVerifier.create(service.confirmar(entrega.id())).expectNextCount(1).verifyComplete();
 
@@ -371,7 +369,6 @@ class CicloDeEntregaServiceTests {
         Delivery entrega = pendiente(INICIO).enTransito(INICIO);
         cuandoSeBusca(entrega);
         cuandoLaPosicionEs(LAT_DESTINO + 0.00045);
-        when(entregas.activasDelVehiculo(vehiculo)).thenReturn(Flux.empty());
 
         StepVerifier.create(service.confirmar(entrega.id()))
                 .assertNext(
@@ -504,8 +501,7 @@ class CicloDeEntregaServiceTests {
     void noEntregarConOtraEntregaEnCursoNoLiberaElVehiculo() {
         Delivery entrega = pendiente(INICIO).enTransito(INICIO);
         cuandoSeBusca(entrega);
-        when(entregas.activasDelVehiculo(vehiculo))
-                .thenReturn(Flux.just(pendiente(INICIO).enTransito(INICIO)));
+        when(entregas.tieneEnCurso(vehiculo)).thenReturn(Mono.just(true));
 
         StepVerifier.create(service.noEntregar(entrega.id(), FailureReason.REJECTED))
                 .expectNextCount(1)
@@ -566,6 +562,7 @@ class CicloDeEntregaServiceTests {
                 e.actualDepartureAt(),
                 e.actualArrivalAt(),
                 INICIO,
+                e.packageCode(),
                 e.createdAt(),
                 e.createdBy(),
                 e.updatedBy(),
@@ -608,6 +605,7 @@ class CicloDeEntregaServiceTests {
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -618,6 +616,7 @@ class CicloDeEntregaServiceTests {
                 BigDecimal.valueOf(lat),
                 BigDecimal.valueOf(LON),
                 150,
+                true,
                 true);
     }
 }

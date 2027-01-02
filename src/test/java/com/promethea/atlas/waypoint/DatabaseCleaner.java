@@ -22,6 +22,7 @@ public class DatabaseCleaner {
             """
             TRUNCATE audit_log, outbox, alert, position, delivery, driver_assignment, vehicle_geofence,
                      route_point, route, geofence, location, distribution_center, delivery_window_template,
+                     workday, workday_stop,
                      work_schedule, work_schedule_day,
                      driver, gps_device, gps_device_signal, vehicle, vehicle_type, app_user, alert_rule_config, holiday,
                      pico_placa_time_range, pico_placa_digit, pico_placa_excluded_type, place

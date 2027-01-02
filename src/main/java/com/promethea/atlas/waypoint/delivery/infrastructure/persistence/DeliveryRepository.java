@@ -16,38 +16,58 @@ import reactor.core.publisher.Mono;
 @Repository
 public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUID> {
 
+    /** Todas las del vehículo, también los paquetes de sus jornadas. */
     Flux<Delivery> findByVehicleId(UUID vehicleId);
+
+    /** Las entregas sueltas del vehículo, sin los paquetes de sus jornadas. */
+    Flux<Delivery> findByVehicleIdAndPackageCodeIsNull(UUID vehicleId);
 
     Flux<Delivery> findByStatus(DeliveryStatus status);
 
-    /** Si alguna entrega usa el punto como origen o destino: entonces no se puede borrar. */
+    /** Si alguna entrega o jornada usa el punto: entonces no se puede borrar. */
     @Query(
-            "SELECT EXISTS (SELECT 1 FROM delivery WHERE origin_location_id = :locationId OR"
-                    + " destination_location_id = :locationId)")
+            """
+            SELECT EXISTS (SELECT 1 FROM delivery
+                           WHERE origin_location_id = :locationId
+                              OR destination_location_id = :locationId)
+                OR EXISTS (SELECT 1 FROM workday_stop WHERE location_id = :locationId)
+                OR EXISTS (SELECT 1 FROM workday WHERE origin_location_id = :locationId)
+            """)
     Mono<Boolean> existsByLocationId(UUID locationId);
 
     /**
-     * Las entregas abiertas de un vehículo, de la más antigua a la más nueva: un vehículo puede
-     * tener varias a la vez (G-WPT-032).
+     * Las entregas sueltas abiertas de un vehículo, de la más antigua a la más nueva: un vehículo
+     * puede tener varias a la vez (G-WPT-032).
      */
     @Query(
             """
             SELECT * FROM delivery
             WHERE vehicle_id = :vehicleId
+              AND package_code IS NULL
               AND status IN ('PENDING', 'IN_TRANSIT', 'DELAYED')
             ORDER BY planned_start
             """)
     Flux<Delivery> findActivasPorVehiculo(UUID vehicleId);
 
+    /** Si el vehículo lleva algo en curso, sea una entrega suelta o un paquete. */
+    @Query(
+            """
+            SELECT EXISTS (SELECT 1 FROM delivery
+                           WHERE vehicle_id = :vehicleId
+                             AND status IN ('IN_TRANSIT', 'DELAYED'))
+            """)
+    Mono<Boolean> existeEnCurso(UUID vehicleId);
+
     /** Cuántas entregas hay en la bandeja de pendientes: el total de su página. */
-    @Query("SELECT count(*) FROM delivery WHERE vehicle_id IS NULL")
+    @Query("SELECT count(*) FROM delivery WHERE vehicle_id IS NULL AND package_code IS NULL")
     Mono<Long> contarSinAsignar();
 
-    /** Entregas cuya ventana ya venció y siguen sin entregar: disparan DELIVERY_DELAYED. */
+    /** Entregas sueltas cuya ventana ya venció sin entregar: disparan DELIVERY_DELAYED. */
     @Query(
             """
             SELECT * FROM delivery
             WHERE planned_end < :momento
+              AND package_code IS NULL
               AND status IN ('PENDING', 'IN_TRANSIT')
             """)
     Flux<Delivery> findVencidasSinEntregar(OffsetDateTime momento);
@@ -89,10 +109,13 @@ public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUI
             """)
     Mono<Integer> anotarLlegadaAlOrigen(UUID id, UUID vehicleId, OffsetDateTime llegada);
 
-    /** Entregas sin vehículo: la bandeja de pendientes del despachador. */
+    /** Entregas sueltas sin vehículo: la bandeja de pendientes del despachador. */
     @Query(
-            "SELECT * FROM delivery WHERE vehicle_id IS NULL ORDER BY planned_start, id LIMIT"
-                    + " :size OFFSET :offset")
+            """
+            SELECT * FROM delivery
+            WHERE vehicle_id IS NULL AND package_code IS NULL
+            ORDER BY planned_start, id LIMIT :size OFFSET :offset
+            """)
     Flux<Delivery> findSinAsignar(int size, long offset);
 
     /** Numerador y denominador del KPI de entregas a tiempo, en una sola consulta. */

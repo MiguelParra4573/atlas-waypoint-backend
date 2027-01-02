@@ -1,0 +1,163 @@
+# La jornada de un vehículo: una fecha, sus paradas en orden y los paquetes de cada una (P23, P24).
+# Un paquete es una fila de delivery con package_code (G-WPT-053); sin código, es entrega suelta.
+# El cambio del paquete va al final para que el rollback empiece por él y pueda negarse.
+databaseChangeLog:
+  - changeSet:
+      id: 035-01-ubicacion-reutilizable
+      author: miguel
+      comment: >-
+        reusable falso es una ubicación creada por un paquete: no sale en /locations ni en los
+        selectores. Las que ya había siguen visibles. El nombre crece a 200 porque ahí va la
+        dirección escrita del paquete. El índice sirve a LONG_STOP, que busca los
+        puntos cercanos a una posición.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE location
+                ADD COLUMN reusable boolean NOT NULL DEFAULT true,
+                ALTER COLUMN name TYPE varchar(200);
+              CREATE INDEX ix_location_lat_lon ON location (lat, lon) WHERE active;
+      rollback:
+        - sql:
+            sql: |
+              DROP INDEX ix_location_lat_lon;
+              ALTER TABLE location
+                DROP COLUMN reusable,
+                ALTER COLUMN name TYPE varchar(120) USING left(name, 120);
+  - changeSet:
+      id: 035-02-jornada
+      author: miguel
+      comment: >-
+        Guarda las horas con que se planificó, porque cambiar el horario no altera las jornadas ya
+        hechas. El origen es el punto del centro: el centro se puede editar después. El trazo va por
+        tramo, uno por parada y el de regreso en la jornada; es nulo entero si falta. El orden es
+        único al confirmar la transacción, para poder reordenar.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE workday (
+                id uuid NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_workday PRIMARY KEY,
+                vehicle_id uuid NOT NULL CONSTRAINT fk_workday_vehicle REFERENCES vehicle (id),
+                work_date date NOT NULL,
+                center_id uuid NOT NULL
+                  CONSTRAINT fk_workday_center REFERENCES distribution_center (id),
+                origin_location_id uuid NOT NULL
+                  CONSTRAINT fk_workday_origin REFERENCES location (id),
+                status varchar(20) NOT NULL DEFAULT 'DRAFT',
+                version integer NOT NULL DEFAULT 0,
+                departure_at timestamp with time zone NOT NULL,
+                return_limit_at timestamp with time zone NOT NULL,
+                service_minutes integer NOT NULL,
+                break_minutes integer NOT NULL DEFAULT 0,
+                return_polyline text,
+                distance_m integer,
+                duration_s integer,
+                planned_return_at timestamp with time zone,
+                loaded_at timestamp with time zone,
+                departed_at timestamp with time zone,
+                departure_estimated boolean NOT NULL DEFAULT false,
+                closed_at timestamp with time zone,
+                created_at timestamp with time zone NOT NULL DEFAULT now(),
+                created_by uuid CONSTRAINT fk_workday_created_by REFERENCES app_user (id),
+                updated_at timestamp with time zone NOT NULL DEFAULT now(),
+                updated_by uuid CONSTRAINT fk_workday_updated_by REFERENCES app_user (id),
+                CONSTRAINT ck_workday_status
+                  CHECK (status IN ('DRAFT','CONFIRMED','IN_PROGRESS','CLOSED','CANCELLED')),
+                CONSTRAINT ck_workday_hours CHECK (return_limit_at > departure_at),
+                CONSTRAINT ck_workday_minutes CHECK (service_minutes >= 0 AND break_minutes >= 0),
+                CONSTRAINT ck_workday_route CHECK (
+                  num_nonnulls(return_polyline, distance_m, duration_s, planned_return_at) IN (0, 4)
+                  AND distance_m >= 0 AND duration_s >= 0),
+                CONSTRAINT ck_workday_departed CHECK (
+                  (status IN ('IN_PROGRESS','CLOSED')) = (departed_at IS NOT NULL)
+                  AND (departed_at IS NOT NULL OR NOT departure_estimated)),
+                CONSTRAINT ck_workday_closed CHECK ((status = 'CLOSED') = (closed_at IS NOT NULL))
+              );
+              CREATE UNIQUE INDEX uq_workday_vehicle_date ON workday (vehicle_id, work_date)
+                WHERE status <> 'CANCELLED';
+              CREATE INDEX ix_workday_date ON workday (work_date);
+              CREATE TABLE workday_stop (
+                id uuid NOT NULL DEFAULT gen_random_uuid() CONSTRAINT pk_workday_stop PRIMARY KEY,
+                workday_id uuid NOT NULL CONSTRAINT fk_workday_stop_workday REFERENCES workday (id),
+                location_id uuid NOT NULL
+                  CONSTRAINT fk_workday_stop_location REFERENCES location (id),
+                position integer NOT NULL,
+                leg_polyline text,
+                planned_arrival_at timestamp with time zone,
+                arrived_at timestamp with time zone,
+                departed_at timestamp with time zone,
+                CONSTRAINT uq_workday_stop_position UNIQUE (workday_id, position)
+                  DEFERRABLE INITIALLY DEFERRED,
+                CONSTRAINT uq_workday_stop_location UNIQUE (workday_id, location_id),
+                CONSTRAINT uq_workday_stop_workday UNIQUE (id, workday_id),
+                CONSTRAINT ck_workday_stop_position CHECK (position >= 1),
+                CONSTRAINT ck_workday_stop_leg
+                  CHECK ((leg_polyline IS NULL) = (planned_arrival_at IS NULL)),
+                CONSTRAINT ck_workday_stop_departed CHECK (
+                  departed_at IS NULL OR (arrived_at IS NOT NULL AND departed_at >= arrived_at))
+              );
+              CREATE INDEX ix_workday_stop_location ON workday_stop (location_id);
+      rollback:
+        - sql:
+            sql: |
+              DROP TABLE workday_stop;
+              DROP TABLE workday;
+  - changeSet:
+      id: 035-03-paquete
+      author: miguel
+      comment: >-
+        Columnas del paquete. Las filas que ya había quedan como entregas sueltas. Del mismo código
+        solo puede haber un intento que no haya fallado: uno abierto, o el que se entregó. La clave
+        foránea doble garantiza que la parada es de la misma jornada. El rollback falla, sin tocar
+        nada, si ya hay paquetes: sin su código pasarían a despacharse como entregas sueltas.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE delivery
+                ADD COLUMN workday_id uuid,
+                ADD COLUMN workday_stop_id uuid,
+                ADD COLUMN package_code varchar(60),
+                ADD COLUMN attempt integer,
+                ADD COLUMN recipient varchar(150),
+                ADD COLUMN loaded boolean NOT NULL DEFAULT false,
+                ADD CONSTRAINT fk_delivery_workday_stop FOREIGN KEY (workday_stop_id, workday_id)
+                  REFERENCES workday_stop (id, workday_id),
+                ADD CONSTRAINT uq_delivery_package_attempt UNIQUE (package_code, attempt),
+                ADD CONSTRAINT ck_delivery_package CHECK (
+                  CASE WHEN package_code IS NULL
+                    THEN num_nonnulls(workday_id, attempt, recipient) = 0 AND NOT loaded
+                    ELSE num_nulls(attempt, recipient, cargo_kg) = 0 AND attempt >= 1
+                      AND btrim(package_code) <> ''
+                  END),
+                ADD CONSTRAINT ck_delivery_workday
+                  CHECK ((workday_id IS NULL) = (workday_stop_id IS NULL));
+              CREATE UNIQUE INDEX uq_delivery_package_current ON delivery (package_code)
+                WHERE package_code IS NOT NULL AND status <> 'NOT_DELIVERED';
+              CREATE INDEX ix_delivery_workday ON delivery (workday_id, workday_stop_id)
+                WHERE workday_id IS NOT NULL;
+      rollback:
+        - sql:
+            splitStatements: false
+            sql: |
+              DO $$
+              BEGIN
+                IF EXISTS (SELECT 1 FROM delivery WHERE package_code IS NOT NULL) THEN
+                  RAISE EXCEPTION 'Hay paquetes guardados: no se puede deshacer la migración 035';
+                END IF;
+              END
+              $$
+        - sql:
+            sql: |
+              DROP INDEX uq_delivery_package_current;
+              DROP INDEX ix_delivery_workday;
+              ALTER TABLE delivery
+                DROP CONSTRAINT ck_delivery_workday,
+                DROP CONSTRAINT ck_delivery_package,
+                DROP CONSTRAINT uq_delivery_package_attempt,
+                DROP CONSTRAINT fk_delivery_workday_stop,
+                DROP COLUMN loaded,
+                DROP COLUMN recipient,
+                DROP COLUMN attempt,
+                DROP COLUMN package_code,
+                DROP COLUMN workday_stop_id,
+                DROP COLUMN workday_id;
