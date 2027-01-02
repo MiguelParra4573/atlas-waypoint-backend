@@ -566,6 +566,7 @@ class CicloDeEntregaServiceTests {
                 e.actualDepartureAt(),
                 e.actualArrivalAt(),
                 INICIO,
+                e.packageCode(),
                 e.createdAt(),
                 e.createdBy(),
                 e.updatedBy(),
@@ -608,6 +609,7 @@ class CicloDeEntregaServiceTests {
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -618,6 +620,7 @@ class CicloDeEntregaServiceTests {
                 BigDecimal.valueOf(lat),
                 BigDecimal.valueOf(LON),
                 150,
+                true,
                 true);
     }
 }

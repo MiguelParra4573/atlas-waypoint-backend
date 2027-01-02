@@ -55,6 +55,7 @@ class DeliveryChangeNotifierOutboxTests {
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 

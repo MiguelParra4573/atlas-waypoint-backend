@@ -14,6 +14,7 @@ import org.springframework.data.relational.core.mapping.Table;
  *     legítimas
  * @param active falso cuando el punto se dio de baja: deja de listarse, pero las entregas que lo
  *     usan lo conservan (decisión G-WPT-028)
+ * @param reusable falso en la que creó un paquete: solo sirve a su jornada
  */
 @Table("location")
 public record Location(
@@ -22,10 +23,16 @@ public record Location(
         BigDecimal lat,
         BigDecimal lon,
         int radiusM,
-        boolean active) {
+        boolean active,
+        boolean reusable) {
 
     public static Location nueva(String name, BigDecimal lat, BigDecimal lon, int radiusM) {
-        return new Location(null, name, lat, lon, radiusM, true);
+        return new Location(null, name, lat, lon, radiusM, true, true);
+    }
+
+    /** La de un paquete: no aparece en la lista de puntos ni en los selectores. */
+    public static Location dePaquete(String name, BigDecimal lat, BigDecimal lon, int radiusM) {
+        return new Location(null, name, lat, lon, radiusM, true, false);
     }
 
     /** Si el punto dado queda a {@code radiusM} metros o menos del centro (G-WPT-002). */
@@ -35,6 +42,6 @@ public record Location(
     }
 
     public Location desactivada() {
-        return new Location(id, name, lat, lon, radiusM, false);
+        return new Location(id, name, lat, lon, radiusM, false, reusable);
     }
 }

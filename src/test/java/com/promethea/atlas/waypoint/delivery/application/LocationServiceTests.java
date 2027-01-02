@@ -23,7 +23,7 @@ class LocationServiceTests {
     private static final BigDecimal LON = new BigDecimal("-74.050000");
 
     private final UUID puntoId = UUID.randomUUID();
-    private final Location punto = new Location(puntoId, "Bodega norte", LAT, LON, 150, true);
+    private final Location punto = new Location(puntoId, "Bodega norte", LAT, LON, 150, true, true);
 
     private LocationStore puntos;
     private LocationService service;
