@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.common.auditoria;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -51,13 +52,20 @@ public class AuditoriaFilter implements WebFilter {
                 AccionAuditada.derivar(metodo, ruta)
                         .orElseThrow()
                         .precisada(exchange.getAttribute(AccionAuditada.ATRIBUTO));
+        List<UUID> entidades =
+                exchange.getAttributeOrDefault(AccionAuditada.ATRIBUTO_ENTIDADES, List.of());
         return ReactiveSecurityContextHolder.getContext()
                 .map(contexto -> actorDe(contexto.getAuthentication()))
                 .defaultIfEmpty(Optional.empty())
                 .flatMap(
                         actor ->
                                 registro.registrar(
-                                        actor.orElse(null), accion, metodo, ruta, estado.value()))
+                                        actor.orElse(null),
+                                        accion,
+                                        entidades,
+                                        metodo,
+                                        ruta,
+                                        estado.value()))
                 .onErrorResume(
                         error -> {
                             LOG.error(

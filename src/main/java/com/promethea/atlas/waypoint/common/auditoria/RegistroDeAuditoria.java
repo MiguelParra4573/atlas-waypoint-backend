@@ -1,6 +1,9 @@
 package com.promethea.atlas.waypoint.common.auditoria;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Component;
@@ -21,8 +24,18 @@ public class RegistroDeAuditoria {
 
     public Mono<Void> registrar(
             @Nullable UUID actor, AccionAuditada accion, String metodo, String ruta, int estado) {
-        String detalle =
-                accion.referencia() == null ? null : "{\"ref\":\"" + accion.referencia() + "\"}";
+        return registrar(actor, accion, List.of(), metodo, ruta, estado);
+    }
+
+    /** {@code entidades}: las que guardó una petición sobre varias; van en el detalle. */
+    public Mono<Void> registrar(
+            @Nullable UUID actor,
+            AccionAuditada accion,
+            List<UUID> entidades,
+            String metodo,
+            String ruta,
+            int estado) {
+        String detalle = detalle(accion.referencia(), entidades);
         DatabaseClient.GenericExecuteSpec sql =
                 client.sql(
                         """
@@ -44,6 +57,20 @@ public class RegistroDeAuditoria {
                 .bind("ruta", ruta.length() > 300 ? ruta.substring(0, 300) : ruta)
                 .bind("estado", (short) estado)
                 .then();
+    }
+
+    private static @Nullable String detalle(@Nullable String referencia, List<UUID> entidades) {
+        List<String> campos = new ArrayList<>();
+        if (referencia != null) {
+            campos.add("\"ref\":\"" + referencia + "\"");
+        }
+        if (!entidades.isEmpty()) {
+            campos.add(
+                    entidades.stream()
+                            .map(id -> "\"" + id + "\"")
+                            .collect(Collectors.joining(",", "\"ids\":[", "]")));
+        }
+        return campos.isEmpty() ? null : "{" + String.join(",", campos) + "}";
     }
 
     private static <T> DatabaseClient.GenericExecuteSpec bindNulable(
