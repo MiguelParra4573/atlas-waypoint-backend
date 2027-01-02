@@ -137,6 +137,8 @@ public record AccionAuditada(
             case "permissions" -> "CAMBIAR_PERMISOS";
             case "token" -> "GENERAR_TOKEN";
             case "route" -> "TRAZAR_RUTA";
+            case "order" -> "REORDENAR_PARADAS";
+            case "packages" -> metodo.equals("DELETE") ? "QUITAR_PAQUETE" : "AGREGAR_PAQUETE";
             default ->
                     metodo.equals("DELETE") ? "BAJA" : s.toUpperCase(Locale.ROOT).replace('-', '_');
         };

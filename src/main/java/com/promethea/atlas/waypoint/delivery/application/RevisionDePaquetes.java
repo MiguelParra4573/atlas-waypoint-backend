@@ -263,10 +263,10 @@ public class RevisionDePaquetes {
                             + existente.centerName()
                             + ".";
             case CONFIRMED ->
-                    "El vehículo ya tiene una jornada confirmada ese día: reábrela para sumar"
+                    "El vehículo ya tiene una ruta confirmada ese día: reábrela para sumar"
                             + " paquetes.";
-            case IN_PROGRESS -> "El vehículo ya salió en su jornada de ese día.";
-            case CLOSED -> "La jornada de ese vehículo y día ya está cerrada.";
+            case IN_PROGRESS -> "El vehículo ya salió en su ruta de ese día.";
+            case CLOSED -> "La ruta de ese vehículo y día ya está cerrada.";
             case CANCELLED ->
                     throw new IllegalStateException("Una jornada cancelada no está vigente");
         };

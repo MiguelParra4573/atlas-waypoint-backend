@@ -2,8 +2,10 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
@@ -27,6 +29,20 @@ public interface LocationRepository extends ReactiveCrudRepository<Location, UUI
 
     Mono<Location> findFirstByNameAndLatAndLonAndActiveTrueAndReusableTrue(
             String name, BigDecimal lat, BigDecimal lon);
+
+    /** Borra las que creó un paquete y ya no usa ninguna entrega ni jornada. */
+    @Modifying
+    @Query(
+            """
+            DELETE FROM location l
+            WHERE l.id IN (:ids) AND NOT l.reusable
+              AND NOT EXISTS (SELECT 1 FROM delivery d
+                              WHERE d.origin_location_id = l.id
+                                 OR d.destination_location_id = l.id)
+              AND NOT EXISTS (SELECT 1 FROM workday_stop s WHERE s.location_id = l.id)
+              AND NOT EXISTS (SELECT 1 FROM workday w WHERE w.origin_location_id = l.id)
+            """)
+    Mono<Integer> borrarSinUso(Collection<UUID> ids);
 
     @Query(
             """

@@ -1,14 +1,10 @@
 package com.promethea.atlas.waypoint.delivery.application;
 
-import com.promethea.atlas.waypoint.common.ValidacionMultipleException;
-import com.promethea.atlas.waypoint.common.ValidacionMultipleException.ErrorDeCampo;
 import com.promethea.atlas.waypoint.delivery.domain.DistributionCenter;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import com.promethea.atlas.waypoint.delivery.domain.PlannedHours;
 import com.promethea.atlas.waypoint.delivery.domain.Workday;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayChangedException;
-import com.promethea.atlas.waypoint.delivery.domain.WorkdayPackage;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -51,30 +47,11 @@ public class CargaDePaquetes {
      */
     public Mono<List<Workday>> guardar(UUID centerId, List<FilaPegada> pegadas) {
         return revision.revisar(centerId, pegadas)
-                .doOnNext(CargaDePaquetes::exigirSinErrores)
+                .doOnNext(revisada -> revisada.exigirSinErrores(fila -> "rows[" + fila + "]."))
                 .flatMap(revisada -> borradores(centerId, revisada))
                 .flatMapMany(planificador::planificar)
                 .collectList()
                 .flatMap(this::guardarTodas);
-    }
-
-    private static void exigirSinErrores(Revision revisada) {
-        List<ErrorDeCampo> errores = new ArrayList<>();
-        for (int i = 0; i < revisada.filas().size(); i++) {
-            Revision.Fila fila = revisada.filas().get(i);
-            String prefijo = "rows[" + i + "].";
-            fila.errores()
-                    .forEach(e -> errores.add(new ErrorDeCampo(prefijo + e.field(), e.message())));
-            if (fila.estado() == Revision.Estado.UNRESOLVED) {
-                errores.add(
-                        new ErrorDeCampo(
-                                prefijo + "address",
-                                "Ubica la dirección en el mapa antes de guardar."));
-            }
-        }
-        if (!errores.isEmpty()) {
-            throw new ValidacionMultipleException(errores);
-        }
     }
 
     private Mono<List<Workday>> borradores(UUID centerId, Revision revisada) {
@@ -127,23 +104,9 @@ public class CargaDePaquetes {
         Workday jornada = borrador;
         for (Revision.Fila fila : revisada.filas()) {
             Revision.Paquete paquete = Objects.requireNonNull(fila.paquete());
-            Revision.Punto punto = Objects.requireNonNull(fila.ubicacion());
             if (paquete.vehicleId().equals(jornada.vehicleId())
                     && paquete.date().equals(jornada.date())) {
-                jornada =
-                        jornada.conPaquete(
-                                Location.dePaquete(
-                                        paquete.address(),
-                                        punto.lat(),
-                                        punto.lon(),
-                                        LocationService.RADIO_POR_DEFECTO),
-                                WorkdayPackage.nuevo(
-                                        paquete.code(),
-                                        1,
-                                        paquete.recipient(),
-                                        paquete.cargoKg(),
-                                        paquete.windowStart(),
-                                        paquete.windowEnd()));
+                jornada = fila.sumarA(jornada);
             }
         }
         return jornada;

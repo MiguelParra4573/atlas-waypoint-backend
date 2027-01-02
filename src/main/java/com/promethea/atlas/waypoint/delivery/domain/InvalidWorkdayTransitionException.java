@@ -6,7 +6,14 @@ import com.promethea.atlas.waypoint.common.ConflictException;
 public class InvalidWorkdayTransitionException extends ConflictException {
 
     public InvalidWorkdayTransitionException(WorkdayStatus actual, WorkdayStatus destino) {
-        super("La jornada está " + nombre(actual) + " y no puede pasar a " + nombre(destino) + ".");
+        super(
+                actual == destino
+                        ? "La ruta ya está " + nombre(actual) + "."
+                        : "La ruta está "
+                                + nombre(actual)
+                                + " y no puede pasar a "
+                                + nombre(destino)
+                                + ".");
     }
 
     private static String nombre(WorkdayStatus estado) {

@@ -1,13 +1,20 @@
 package com.promethea.atlas.waypoint.delivery.application;
 
+import com.promethea.atlas.waypoint.common.ValidacionMultipleException;
 import com.promethea.atlas.waypoint.common.ValidacionMultipleException.ErrorDeCampo;
 import com.promethea.atlas.waypoint.delivery.domain.DistributionCenter;
+import com.promethea.atlas.waypoint.delivery.domain.Location;
 import com.promethea.atlas.waypoint.delivery.domain.WorkSchedule;
+import com.promethea.atlas.waypoint.delivery.domain.Workday;
+import com.promethea.atlas.waypoint.delivery.domain.WorkdayPackage;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,6 +30,31 @@ public record Revision(
         WorkSchedule horario,
         List<Fila> filas,
         List<CargaDelDia> cargas) {
+
+    /**
+     * Para guardar hace falta que todas las filas estén bien y ubicadas; si no, falla con los
+     * errores de todas.
+     *
+     * @param prefijo lo que va antes de cada campo, según la posición de su fila
+     */
+    void exigirSinErrores(IntFunction<String> prefijo) {
+        List<ErrorDeCampo> errores = new ArrayList<>();
+        for (int i = 0; i < filas.size(); i++) {
+            Fila fila = filas.get(i);
+            String antes = prefijo.apply(i);
+            fila.errores()
+                    .forEach(e -> errores.add(new ErrorDeCampo(antes + e.field(), e.message())));
+            if (fila.estado() == Estado.UNRESOLVED) {
+                errores.add(
+                        new ErrorDeCampo(
+                                antes + "address",
+                                "Ubica la dirección en el mapa antes de guardar."));
+            }
+        }
+        if (!errores.isEmpty()) {
+            throw new ValidacionMultipleException(errores);
+        }
+    }
 
     public enum Estado {
         OK,
@@ -42,7 +74,27 @@ public record Revision(
             List<ErrorDeCampo> errores,
             @Nullable Punto ubicacion,
             List<Punto> candidatos,
-            @Nullable Paquete paquete) {}
+            @Nullable Paquete paquete) {
+
+        /** La jornada con el paquete de esta fila, que tiene que ser {@link Estado#OK}. */
+        Workday sumarA(Workday jornada) {
+            Paquete nuevo = Objects.requireNonNull(paquete);
+            Punto punto = Objects.requireNonNull(ubicacion);
+            return jornada.conPaquete(
+                    Location.dePaquete(
+                            nuevo.address(),
+                            punto.lat(),
+                            punto.lon(),
+                            LocationService.RADIO_POR_DEFECTO),
+                    WorkdayPackage.nuevo(
+                            nuevo.code(),
+                            1,
+                            nuevo.recipient(),
+                            nuevo.cargoKg(),
+                            nuevo.windowStart(),
+                            nuevo.windowEnd()));
+        }
+    }
 
     /** Coordenadas con los seis decimales que guarda la base. */
     public record Punto(BigDecimal lat, BigDecimal lon, String texto) {}

@@ -14,6 +14,7 @@ import com.promethea.atlas.waypoint.delivery.domain.PlannedLeg;
 import com.promethea.atlas.waypoint.delivery.domain.PlannedRoute;
 import com.promethea.atlas.waypoint.delivery.domain.Workday;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayAlreadyExistsException;
+import com.promethea.atlas.waypoint.delivery.domain.WorkdayChangedException;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayPackage;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayStatus;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayStop;
@@ -200,6 +201,69 @@ class WorkdayStoreAdapterTests {
                 .expectError(PackageCodeInUseException.class)
                 .verify();
         StepVerifier.create(jornadas.crear(reintento)).expectNextCount(1).verifyComplete();
+    }
+
+    @Test
+    void guardarElPlanBorraLoQueLaJornadaYaNoTrae() {
+        Location reutilizable =
+                puntos.save(
+                                Location.nueva(
+                                        "Tienda",
+                                        new BigDecimal("-0.300000"),
+                                        new BigDecimal("-78.500000"),
+                                        100))
+                        .block();
+        Workday antes =
+                jornadas.crear(
+                                jornada(
+                                        vehiculo,
+                                        LUNES,
+                                        null,
+                                        List.of(
+                                                WorkdayStop.nueva(
+                                                        reutilizable, null, List.of(paquete("P1"))),
+                                                WorkdayStop.nueva(
+                                                        punto(1), null, List.of(paquete("P2"))),
+                                                WorkdayStop.nueva(
+                                                        punto(2),
+                                                        null,
+                                                        List.of(paquete("P3"), paquete("P4"))))))
+                        .block();
+        Workday otra = jornadas.crear(jornada(otroVehiculo, LUNES, "P5")).block();
+        Workday recortada = antes;
+        for (String codigo : List.of("P1", "P2", "P3")) {
+            recortada = recortada.sinPaquete(idDe(antes, codigo));
+        }
+
+        Workday despues = jornadas.guardarPlan(recortada).block();
+
+        assertThat(despues.version()).isEqualTo(1);
+        assertThat(despues.stops())
+                .singleElement()
+                .satisfies(
+                        parada -> {
+                            assertThat(parada.id()).isEqualTo(antes.stops().get(2).id());
+                            assertThat(parada.packages())
+                                    .extracting(WorkdayPackage::code)
+                                    .containsExactly("P4");
+                        });
+        assertThat(puntos.existsById(reutilizable.id()).block()).isTrue();
+        assertThat(puntos.existsById(antes.stops().get(1).location().id()).block()).isFalse();
+        assertThat(jornadas.buscarPorId(otra.id()).block()).isEqualTo(otra);
+
+        StepVerifier.create(jornadas.guardarPlan(antes))
+                .expectError(WorkdayChangedException.class)
+                .verify();
+        assertThat(jornadas.buscarPorId(antes.id()).block()).isEqualTo(despues);
+    }
+
+    private static UUID idDe(Workday jornada, String codigo) {
+        return jornada.stops().stream()
+                .flatMap(parada -> parada.packages().stream())
+                .filter(paquete -> paquete.code().equals(codigo))
+                .map(WorkdayPackage::deliveryId)
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test

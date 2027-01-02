@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.common.FiltroInvalidoException;
 import com.promethea.atlas.waypoint.common.ParametrosDeFiltro;
 import com.promethea.atlas.waypoint.common.auditoria.AccionAuditada;
 import com.promethea.atlas.waypoint.delivery.application.CargaDePaquetes;
+import com.promethea.atlas.waypoint.delivery.application.EdicionDeJornada;
 import com.promethea.atlas.waypoint.delivery.application.FiltroDeJornadas;
 import com.promethea.atlas.waypoint.delivery.application.RevisionDePaquetes;
 import com.promethea.atlas.waypoint.delivery.application.WorkdayService;
@@ -17,9 +18,11 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,12 +38,17 @@ public class WorkdayController {
     private final RevisionDePaquetes revision;
     private final CargaDePaquetes carga;
     private final WorkdayService jornadas;
+    private final EdicionDeJornada edicion;
 
     public WorkdayController(
-            RevisionDePaquetes revision, CargaDePaquetes carga, WorkdayService jornadas) {
+            RevisionDePaquetes revision,
+            CargaDePaquetes carga,
+            WorkdayService jornadas,
+            EdicionDeJornada edicion) {
         this.revision = revision;
         this.carga = carga;
         this.jornadas = jornadas;
+        this.edicion = edicion;
     }
 
     @PostMapping("/preview")
@@ -128,6 +136,59 @@ public class WorkdayController {
     public Mono<WorkdayResponse> trazar(
             @PathVariable UUID id, @Valid @RequestBody WorkdayVersionRequest request) {
         return jornadas.trazar(id, request.version()).map(WorkdayResponse::desde);
+    }
+
+    @PutMapping("/{id}/order")
+    @Operation(
+            summary = "Cambia el orden de las paradas de un borrador",
+            description =
+                    "Recalcula el trazo y las horas en ese orden. Si el motor de rutas no responde,"
+                            + " el orden se guarda y la jornada queda sin trazo.")
+    @ApiResponse(responseCode = "200", description = "La jornada con el orden nuevo")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe")
+    @ApiResponse(responseCode = "409", description = "La jornada cambió o no está en borrador")
+    @ApiResponse(responseCode = "422", description = "Falta, sobra o se repite una parada")
+    public Mono<WorkdayResponse> ordenar(
+            @PathVariable UUID id, @Valid @RequestBody StopOrderRequest request) {
+        return edicion.ordenar(id, request.version(), request.stopIds())
+                .map(WorkdayResponse::desde);
+    }
+
+    @PostMapping("/{id}/packages")
+    @Operation(
+            summary = "Agrega un paquete a un borrador",
+            description =
+                    "Se revisa como una fila de /workdays/preview, con los mismos nombres de campo"
+                            + " en errors. Si abre una parada nueva, va al final y se recalcula el"
+                            + " trazo.")
+    @ApiResponse(responseCode = "200", description = "La jornada con el paquete")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe")
+    @ApiResponse(
+            responseCode = "409",
+            description = "La jornada cambió, no está en borrador u otra petición usó el código")
+    @ApiResponse(responseCode = "422", description = "Datos con error o dirección sin ubicar")
+    public Mono<WorkdayResponse> agregar(
+            @PathVariable UUID id, @Valid @RequestBody WorkdayPackageRequest request) {
+        return edicion.agregar(id, request.version(), request.paquete())
+                .map(WorkdayResponse::desde);
+    }
+
+    @DeleteMapping("/{id}/packages/{deliveryId}")
+    @Operation(
+            summary = "Quita un paquete de un borrador",
+            description =
+                    "Lo borra: su código se puede volver a cargar. Si su parada se queda sin"
+                            + " paquetes, desaparece y se recalcula el trazo.")
+    @ApiResponse(responseCode = "200", description = "La jornada sin el paquete")
+    @ApiResponse(responseCode = "400", description = "Falta la versión")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe o no lleva el paquete")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "La jornada cambió, no está en borrador o es su único paquete: se cancela")
+    public Mono<WorkdayResponse> quitar(
+            @PathVariable UUID id, @PathVariable UUID deliveryId, @RequestParam int version) {
+        return edicion.quitar(id, version, deliveryId).map(WorkdayResponse::desde);
     }
 
     private static LocalDate dia(String parametro, @Nullable String valor, String siFalta) {

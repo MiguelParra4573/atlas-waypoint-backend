@@ -6,6 +6,6 @@ import com.promethea.atlas.waypoint.common.ConflictException;
 public class WorkdayNotEditableException extends ConflictException {
 
     public WorkdayNotEditableException() {
-        super("La jornada ya no está en borrador: no se pueden cambiar sus paradas.");
+        super("La ruta ya no está en borrador: no se pueden cambiar sus paradas.");
     }
 }

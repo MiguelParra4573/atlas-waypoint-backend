@@ -4,8 +4,13 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -81,6 +86,43 @@ public record Workday(
         }
         nuevas.add(WorkdayStop.nueva(ubicacion, null, List.of(paquete)));
         return conParadas(nuevas);
+    }
+
+    /**
+     * Quita un paquete. Si era el último de su parada, la parada también se va y el trazo que había
+     * deja de valer.
+     */
+    public Workday sinPaquete(UUID deliveryId) {
+        exigirBorrador();
+        List<WorkdayStop> sinEl = stops.stream().map(p -> p.sinPaquete(deliveryId)).toList();
+        if (sinEl.equals(stops)) {
+            throw new PackageNotInWorkdayException(deliveryId);
+        }
+        List<WorkdayStop> quedan = sinEl.stream().filter(p -> !p.packages().isEmpty()).toList();
+        if (quedan.isEmpty()) {
+            throw new LastPackageException();
+        }
+        return quedan.size() == stops.size() ? conPlan(route, quedan) : conParadas(quedan);
+    }
+
+    /**
+     * Las mismas paradas en otro orden, que las trae todas una vez. El trazo que había deja de
+     * valer, salvo que el orden sea el que ya tenían.
+     */
+    public Workday enOrden(List<UUID> stopIds) {
+        exigirBorrador();
+        Map<UUID, WorkdayStop> porId =
+                stops.stream()
+                        .collect(
+                                Collectors.toMap(
+                                        parada -> Objects.requireNonNull(parada.id()),
+                                        Function.identity()));
+        if (stopIds.size() != stops.size() || !porId.keySet().equals(new HashSet<>(stopIds))) {
+            throw new InvalidStopOrderException();
+        }
+        List<WorkdayStop> enOrden =
+                stopIds.stream().map(id -> Objects.requireNonNull(porId.get(id))).toList();
+        return enOrden.equals(stops) ? this : conParadas(enOrden);
     }
 
     /** Con esas paradas en ese orden, y sin trazo hasta calcularlo con {@link #conTrazo}. */
