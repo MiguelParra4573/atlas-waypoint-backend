@@ -9,10 +9,15 @@ import java.util.UUID;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+/**
+ * Puerto de salida de las entregas sueltas. Ninguna lista trae los paquetes de una jornada: esos
+ * van por {@link WorkdayStore}.
+ */
 public interface DeliveryStore {
 
     Mono<Delivery> guardar(Delivery delivery);
 
+    /** También encuentra paquetes: quien cambia una entrega los rechaza. */
     Mono<Delivery> buscarPorId(UUID id);
 
     /** Una página de las entregas que cumplen el filtro, en el orden que este pide. */
@@ -27,6 +32,11 @@ public interface DeliveryStore {
     Flux<Delivery> delVehiculo(UUID vehicleId);
 
     Flux<Delivery> activasDelVehiculo(UUID vehicleId);
+
+    /**
+     * Si el vehículo lleva algo {@code IN_TRANSIT} o {@code DELAYED}; aquí sí cuentan los paquetes.
+     */
+    Mono<Boolean> tieneEnCurso(UUID vehicleId);
 
     /**
      * Anota cuándo el vehículo estuvo por primera vez en el origen, con un UPDATE condicional: solo

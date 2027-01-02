@@ -58,12 +58,17 @@ public class DeliveryStoreAdapter implements DeliveryStore {
 
     @Override
     public Flux<Delivery> delVehiculo(UUID vehicleId) {
-        return entregas.findByVehicleId(vehicleId);
+        return entregas.findByVehicleIdAndPackageCodeIsNull(vehicleId);
     }
 
     @Override
     public Flux<Delivery> activasDelVehiculo(UUID vehicleId) {
         return entregas.findActivasPorVehiculo(vehicleId);
+    }
+
+    @Override
+    public Mono<Boolean> tieneEnCurso(UUID vehicleId) {
+        return entregas.existeEnCurso(vehicleId);
     }
 
     @Override

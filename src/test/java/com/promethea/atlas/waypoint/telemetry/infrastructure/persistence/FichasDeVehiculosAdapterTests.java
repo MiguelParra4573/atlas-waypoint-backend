@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.telemetry.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.PaquetesDePrueba;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
 import com.promethea.atlas.waypoint.telemetry.application.ExencionDeFicha;
 import java.time.LocalDate;
@@ -92,6 +93,21 @@ class FichasDeVehiculosAdapterTests {
                             assertThat(f.conductor().driverId()).isEqualTo(conductor);
                             assertThat(f.conductor().fullName()).isEqualTo("Ana Pérez");
                         })
+                .verifyComplete();
+    }
+
+    @Test
+    void unPaqueteDeSuJornadaNoEsLaEntregaActiva() {
+        PaquetesDePrueba.guardar(
+                db,
+                vehiculo,
+                LocalDate.of(2026, 12, 15),
+                "IN_PROGRESS",
+                "IN_TRANSIT",
+                "2026-12-15T23:00:00Z");
+
+        StepVerifier.create(adaptador.buscar(vehiculo))
+                .assertNext(f -> assertThat(f.entrega()).isNull())
                 .verifyComplete();
     }
 

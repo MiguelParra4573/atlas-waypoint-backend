@@ -3,9 +3,14 @@ package com.promethea.atlas.waypoint.alert.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.promethea.atlas.waypoint.DatabaseCleaner;
+import com.promethea.atlas.waypoint.PaquetesDePrueba;
 import com.promethea.atlas.waypoint.TestcontainersConfiguration;
+import com.promethea.atlas.waypoint.alert.application.PosicionEvaluada;
+import com.promethea.atlas.waypoint.alert.domain.PuntoGeo;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRepository;
 import com.promethea.atlas.waypoint.fleet.infrastructure.persistence.VehicleRows;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +25,9 @@ import reactor.test.StepVerifier;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class EntregasVigiladasAdapterTests {
+
+    private static final LocalDate HOY = LocalDate.of(2026, 12, 15);
+    private static final OffsetDateTime MEDIODIA = OffsetDateTime.parse("2026-12-15T17:00:00Z");
 
     @Autowired EntregasVigiladasAdapter adaptador;
 
@@ -104,10 +112,72 @@ class EntregasVigiladasAdapterTests {
     }
 
     @Test
-    void puntosActivosTraeSoloLosActivosConSuRadio() {
-        punto("Apagado", -13.0, -77.0, 250, false);
+    void unPaqueteEnCursoNoEsLaEntregaVigilada() {
+        PaquetesDePrueba.guardar(
+                db, vehicleId, HOY, "IN_PROGRESS", "IN_TRANSIT", "2026-12-15T06:00:00Z");
 
-        StepVerifier.create(adaptador.puntosActivos())
+        StepVerifier.create(adaptador.activaDe(vehicleId)).verifyComplete();
+    }
+
+    /** Su ubicación solo evita LONG_STOP al vehículo que la visita, y solo ese día. */
+    @Test
+    void laParadaDeUnaJornadaSoloCubreASuVehiculoEseDia() {
+        PaquetesDePrueba.guardar(
+                db, vehicleId, HOY, "IN_PROGRESS", "IN_TRANSIT", "2026-12-15T23:00:00Z");
+        var parada = PaquetesDePrueba.LUGAR;
+        // 21:00 en Quito del día 15: en UTC ya es 16.
+        var noche = OffsetDateTime.parse("2026-12-16T02:00:00Z");
+
+        StepVerifier.create(adaptador.puntosCercanos(en(vehicleId, noche, parada)))
+                .assertNext(punto -> assertThat(punto.centro()).isEqualTo(parada))
+                .verifyComplete();
+        StepVerifier.create(adaptador.puntosCercanos(en(UUID.randomUUID(), noche, parada)))
+                .verifyComplete();
+        StepVerifier.create(adaptador.puntosCercanos(en(vehicleId, noche.plusDays(1), parada)))
+                .verifyComplete();
+    }
+
+    @Test
+    void unBorradorNoCubreAlVehiculo() {
+        PaquetesDePrueba.guardar(db, vehicleId, HOY, "DRAFT", "PENDING", "2026-12-15T23:00:00Z");
+
+        StepVerifier.create(
+                        adaptador.puntosCercanos(en(vehicleId, MEDIODIA, PaquetesDePrueba.LUGAR)))
+                .verifyComplete();
+    }
+
+    private static PosicionEvaluada en(UUID vehiculo, OffsetDateTime ts, PuntoGeo punto) {
+        return new PosicionEvaluada(vehiculo, ts, punto.lat(), punto.lon(), 0d);
+    }
+
+    /** El radio máximo es de 5 km: un punto así, visto casi desde su borde, tiene que entrar. */
+    @Test
+    void puntosCercanosAlcanzaElBordeDelRadioMaximo() {
+        punto("Al este", -12.0, -76.5, 5000, true);
+        punto("Al norte", -11.5, -77.0, 5000, true);
+
+        StepVerifier.create(
+                        adaptador.puntosCercanos(
+                                en(vehicleId, MEDIODIA, new PuntoGeo(-12.0, -76.5459))))
+                .assertNext(
+                        punto -> assertThat(punto.cubre(new PuntoGeo(-12.0, -76.5459))).isTrue())
+                .verifyComplete();
+        StepVerifier.create(
+                        adaptador.puntosCercanos(
+                                en(vehicleId, MEDIODIA, new PuntoGeo(-11.5449, -77.0))))
+                .assertNext(
+                        punto -> assertThat(punto.cubre(new PuntoGeo(-11.5449, -77.0))).isTrue())
+                .verifyComplete();
+    }
+
+    @Test
+    void puntosCercanosTraeSoloLosActivosDeLaZonaConSuRadio() {
+        punto("Apagado", -12.0, -77.0, 250, false);
+        punto("Lejos", -13.0, -77.0, 250, true);
+
+        StepVerifier.create(
+                        adaptador.puntosCercanos(
+                                en(vehicleId, MEDIODIA, new PuntoGeo(-12.01, -77.01))))
                 .assertNext(
                         activo -> {
                             assertThat(activo.radioM()).isEqualTo(100);

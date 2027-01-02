@@ -15,6 +15,7 @@ public class OngoingDeliveriesAdapter implements OngoingDeliveries {
         this.deliveryRepository = deliveryRepository;
     }
 
+    /** Cuenta también los paquetes: un vehículo en plena jornada no puede salir de servicio. */
     @Override
     public Mono<Boolean> tieneEntregasEnTransito(UUID vehicleId) {
         return deliveryRepository

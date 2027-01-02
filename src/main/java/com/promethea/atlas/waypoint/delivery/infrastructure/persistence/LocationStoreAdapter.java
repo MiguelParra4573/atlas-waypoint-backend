@@ -45,7 +45,7 @@ public class LocationStoreAdapter implements LocationStore {
 
     @Override
     public Mono<Location> buscarActivoPorCoordenadas(String name, BigDecimal lat, BigDecimal lon) {
-        return puntos.findFirstByNameAndLatAndLonAndActiveTrue(name, lat, lon);
+        return puntos.findFirstByNameAndLatAndLonAndActiveTrueAndReusableTrue(name, lat, lon);
     }
 
     @Override
@@ -61,7 +61,10 @@ public class LocationStoreAdapter implements LocationStore {
                                 ex instanceof DataIntegrityViolationException
                                         && (ex.getMessage().contains("fk_delivery_origin")
                                                 || ex.getMessage()
-                                                        .contains("fk_delivery_destination")),
+                                                        .contains("fk_delivery_destination")
+                                                || ex.getMessage().contains("fk_workday_origin")
+                                                || ex.getMessage()
+                                                        .contains("fk_workday_stop_location")),
                         ex -> new LocationInUseException(id));
     }
 }

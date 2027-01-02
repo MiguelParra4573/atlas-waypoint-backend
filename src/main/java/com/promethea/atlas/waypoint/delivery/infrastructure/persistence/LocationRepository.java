@@ -13,22 +13,25 @@ import reactor.core.publisher.Mono;
 @Repository
 public interface LocationRepository extends ReactiveCrudRepository<Location, UUID> {
 
-    /** Con {@code activo} nulo trae todos; el listado por defecto pide solo activos (G-WPT-028). */
+    /**
+     * Con {@code activo} nulo trae todos; el listado por defecto pide solo activos (G-WPT-028). Las
+     * ubicaciones que creó un paquete no se listan nunca.
+     */
     @Query(
             """
             SELECT * FROM location
-            WHERE (CAST(:activo AS boolean) IS NULL OR active = CAST(:activo AS boolean))
+            WHERE reusable AND (CAST(:activo AS boolean) IS NULL OR active = CAST(:activo AS boolean))
             ORDER BY name LIMIT :size OFFSET :offset
             """)
     Flux<Location> findPagina(@Nullable Boolean activo, int size, long offset);
 
-    Mono<Location> findFirstByNameAndLatAndLonAndActiveTrue(
+    Mono<Location> findFirstByNameAndLatAndLonAndActiveTrueAndReusableTrue(
             String name, BigDecimal lat, BigDecimal lon);
 
     @Query(
             """
             SELECT count(*) FROM location
-            WHERE (CAST(:activo AS boolean) IS NULL OR active = CAST(:activo AS boolean))
+            WHERE reusable AND (CAST(:activo AS boolean) IS NULL OR active = CAST(:activo AS boolean))
             """)
     Mono<Long> contarPorActivo(@Nullable Boolean activo);
 }

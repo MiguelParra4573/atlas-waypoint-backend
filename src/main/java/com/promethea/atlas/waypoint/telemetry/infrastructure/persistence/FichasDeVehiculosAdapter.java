@@ -15,7 +15,8 @@ import reactor.core.publisher.Mono;
 
 /**
  * Una consulta que junta {@code vehicle} con su entrega activa y su conductor actual. Los dos
- * {@code LEFT JOIN} evitan que un vehículo sin entrega o sin conductor desaparezca (criterio 6).
+ * {@code LEFT JOIN} evitan que un vehículo sin entrega o sin conductor desaparezca (criterio 6). La
+ * entrega activa es una suelta: los paquetes se ven en su jornada.
  */
 @Component
 public class FichasDeVehiculosAdapter implements FichasDeVehiculos {
@@ -38,6 +39,7 @@ public class FichasDeVehiculosAdapter implements FichasDeVehiculos {
                         FROM vehicle v
                         JOIN vehicle_type t ON t.code = v.type
                         LEFT JOIN delivery d ON d.vehicle_id = v.id
+                            AND d.package_code IS NULL
                             AND d.status IN ('PENDING', 'IN_TRANSIT', 'DELAYED')
                         LEFT JOIN driver_assignment a ON a.vehicle_id = v.id AND a.ended_at IS NULL
                         LEFT JOIN driver r ON r.id = a.driver_id

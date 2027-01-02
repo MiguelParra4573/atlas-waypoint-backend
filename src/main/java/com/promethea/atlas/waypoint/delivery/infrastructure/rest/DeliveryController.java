@@ -189,7 +189,9 @@ public class DeliveryController {
     @ApiResponse(responseCode = "404", description = "Entrega no encontrada")
     @ApiResponse(
             responseCode = "409",
-            description = "Vehículo fuera del radio del destino o estado que no admite confirmar")
+            description =
+                    "Vehículo fuera del radio del destino, estado que no admite confirmar o"
+                            + " paquete de una jornada")
     public ResponseEntity<Mono<DeliveryResponse>> confirmar(@PathVariable UUID id) {
         return ResponseEntity.ok(cicloDeEntrega.confirmar(id).map(DeliveryResponse::desde));
     }
@@ -204,7 +206,9 @@ public class DeliveryController {
     @ApiResponse(responseCode = "200", description = "Entrega cerrada como NOT_DELIVERED")
     @ApiResponse(responseCode = "403", description = "Sin permiso para confirmar entregas")
     @ApiResponse(responseCode = "404", description = "Entrega no encontrada")
-    @ApiResponse(responseCode = "409", description = "El estado no admite cerrar la entrega")
+    @ApiResponse(
+            responseCode = "409",
+            description = "El estado no admite cerrar la entrega, o es un paquete de una jornada")
     @ApiResponse(responseCode = "422", description = "Motivo ausente o no válido")
     public ResponseEntity<Mono<DeliveryResponse>> noEntregar(
             @PathVariable UUID id,

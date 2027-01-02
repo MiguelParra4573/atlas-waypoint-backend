@@ -54,7 +54,7 @@ public class LongStopRule implements AlertRule {
             return ventanas.reiniciar(posicion.vehicleId(), AlertType.LONG_STOP)
                     .then(Mono.<Candidata>empty());
         }
-        return entregas.puntosActivos()
+        return entregas.puntosCercanos(posicion)
                 .any(punto -> punto.cubre(posicion.punto()))
                 .filter(enUnPunto -> !enUnPunto)
                 .flatMap(sinPunto -> ventanas.inicioDeParada(posicion.vehicleId(), posicion.ts()))
