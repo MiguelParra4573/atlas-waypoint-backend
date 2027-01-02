@@ -64,7 +64,7 @@ public class WorkdayService {
      * gana: aquí sale como conflicto.
      */
     public Mono<JornadaDetallada> trazar(UUID id, int version) {
-        return leer(id).doOnNext(jornada -> exigirVersion(jornada, version))
+        return leer(id, version)
                 .doOnNext(Workday::exigirBorrador)
                 .flatMap(
                         jornada ->
@@ -107,7 +107,7 @@ public class WorkdayService {
                                         .toList());
     }
 
-    private Mono<JornadaDetallada> detallar(Workday jornada) {
+    Mono<JornadaDetallada> detallar(Workday jornada) {
         return detallar(List.of(jornada)).map(lista -> lista.get(0));
     }
 
@@ -116,10 +116,10 @@ public class WorkdayService {
                 .switchIfEmpty(Mono.error(() -> new WorkdayNotFoundException(id)));
     }
 
-    private static void exigirVersion(Workday jornada, int version) {
-        if (jornada.version() != version) {
-            throw new WorkdayChangedException();
-        }
+    /** La jornada que se va a cambiar, si sigue en la versión que leyó quien pide el cambio. */
+    Mono<Workday> leer(UUID id, int version) {
+        return leer(id).filter(jornada -> jornada.version() == version)
+                .switchIfEmpty(Mono.error(WorkdayChangedException::new));
     }
 
     private Mono<Map<UUID, VehiculoConConductor>> porId(Collection<UUID> ids) {
