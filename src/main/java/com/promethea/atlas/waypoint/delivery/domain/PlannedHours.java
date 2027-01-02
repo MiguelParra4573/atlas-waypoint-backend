@@ -1,6 +1,9 @@
 package com.promethea.atlas.waypoint.delivery.domain;
 
+import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Objects;
 
 /**
  * Las horas con que se planificó una jornada. Se copian del horario laboral al crearla: cambiar el
@@ -24,5 +27,25 @@ public record PlannedHours(
         if (serviceMinutes < 0 || breakMinutes < 0) {
             throw new IllegalArgumentException("Los minutos no pueden ser negativos");
         }
+    }
+
+    /** Las del horario en una fecha, que tiene que ser laborable. */
+    public static PlannedHours de(WorkSchedule horario, LocalDate fecha) {
+        WorkdayHours dia = horario.para(fecha);
+        Integer pausa = horario.breakMinutes();
+        return new PlannedHours(
+                Objects.requireNonNull(dia.departureAt(), "Día no laborable"),
+                Objects.requireNonNull(dia.returnLimitAt(), "Día no laborable"),
+                horario.serviceMinutes(),
+                pausa == null ? 0 : pausa);
+    }
+
+    /**
+     * Minutos que ese regreso se pasa de la hora límite; cero si cabe. Un minuto empezado cuenta
+     * entero, para que pasarse por segundos no parezca que cabe.
+     */
+    public int minutosDeExceso(OffsetDateTime regreso) {
+        long segundos = Duration.between(returnLimitAt, regreso).toSeconds();
+        return segundos <= 0 ? 0 : Math.toIntExact((segundos + 59) / 60);
     }
 }

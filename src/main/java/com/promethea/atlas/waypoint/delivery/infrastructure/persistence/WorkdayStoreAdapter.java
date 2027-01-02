@@ -1,10 +1,14 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 
+import com.promethea.atlas.waypoint.delivery.application.FiltroDeJornadas;
+import com.promethea.atlas.waypoint.delivery.application.ResumenDeJornada;
 import com.promethea.atlas.waypoint.delivery.application.WorkdayStore;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import com.promethea.atlas.waypoint.delivery.domain.PackageCodeInUseException;
+import com.promethea.atlas.waypoint.delivery.domain.PlannedHours;
 import com.promethea.atlas.waypoint.delivery.domain.Workday;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayAlreadyExistsException;
+import com.promethea.atlas.waypoint.delivery.domain.WorkdayChangedException;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayPackage;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayStatus;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayStop;
@@ -56,20 +60,35 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                         ex ->
                                 new WorkdayAlreadyExistsException(
                                         jornada.vehicleId(), jornada.date()))
-                .flatMap(
-                        fila ->
-                                Flux.fromIterable(jornada.stops())
-                                        .index()
-                                        .concatMap(
-                                                parada ->
-                                                        insertar(
-                                                                parada.getT2(),
-                                                                parada.getT1().intValue() + 1,
-                                                                fila))
-                                        .then(Mono.defer(() -> buscarPorId(fila.id()))));
+                .flatMap(fila -> guardarParadas(jornada, fila));
     }
 
-    private Mono<Void> insertar(WorkdayStop parada, int position, WorkdayRow jornada) {
+    @Override
+    @Transactional
+    public Mono<Workday> guardarPlan(Workday jornada) {
+        WorkdayRow fila =
+                WorkdayRow.de(jornada, Objects.requireNonNull(jornada.origin().id(), "sin origen"));
+        return jornadas.actualizarTrazoSiEstaba(
+                        Objects.requireNonNull(fila.id(), "sin guardar"),
+                        fila.version(),
+                        fila.returnPolyline(),
+                        fila.distanceM(),
+                        fila.durationS(),
+                        fila.plannedReturnAt())
+                .filter(filas -> filas > 0)
+                .switchIfEmpty(Mono.error(WorkdayChangedException::new))
+                .flatMap(filas -> guardarParadas(jornada, fila));
+    }
+
+    /** La parada que ya tiene id se actualiza; el orden se comprueba al confirmar. */
+    private Mono<Workday> guardarParadas(Workday jornada, WorkdayRow fila) {
+        return Flux.fromIterable(jornada.stops())
+                .index()
+                .concatMap(parada -> guardar(parada.getT2(), parada.getT1().intValue() + 1, fila))
+                .then(Mono.defer(() -> buscarPorId(fila.id())));
+    }
+
+    private Mono<Void> guardar(WorkdayStop parada, int position, WorkdayRow jornada) {
         return conId(parada.location())
                 .flatMap(
                         ubicacion ->
@@ -79,6 +98,7 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                 .flatMapMany(
                         fila ->
                                 Flux.fromIterable(parada.packages())
+                                        .filter(paquete -> paquete.deliveryId() == null)
                                         .concatMap(paquete -> insertar(paquete, jornada, fila)))
                 .then();
     }
@@ -146,6 +166,38 @@ public class WorkdayStoreAdapter implements WorkdayStore {
     }
 
     @Override
+    public Flux<ResumenDeJornada> listar(FiltroDeJornadas filtro) {
+        WorkdayStatus estado = filtro.status();
+        return jornadas.listar(
+                        filtro.desde(),
+                        filtro.hasta(),
+                        filtro.vehicleId(),
+                        estado == null ? null : estado.name())
+                .map(WorkdayStoreAdapter::resumen);
+    }
+
+    private static ResumenDeJornada resumen(WorkdayRepository.FilaDeLista fila) {
+        return new ResumenDeJornada(
+                fila.id(),
+                fila.version(),
+                fila.workDate(),
+                fila.vehicleId(),
+                fila.centerId(),
+                fila.centerName(),
+                fila.status(),
+                new PlannedHours(
+                        fila.departureAt(),
+                        fila.returnLimitAt(),
+                        fila.serviceMinutes(),
+                        fila.breakMinutes()),
+                fila.stopCount(),
+                fila.packageCount(),
+                fila.totalKg(),
+                fila.distanceM(),
+                fila.plannedReturnAt());
+    }
+
+    @Override
     public Flux<UltimoIntento> ultimosIntentos(Collection<String> codigos) {
         // Un IN vacío no es SQL válido.
         return codigos.isEmpty() ? Flux.empty() : paquetes.ultimosIntentos(codigos);
@@ -173,6 +225,8 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                 jornada.id(),
                 jornada.vehicleId(),
                 jornada.workDate(),
+                jornada.centerId(),
+                jornada.centerName(),
                 jornada.status(),
                 Math.toIntExact(
                         filas.stream().mapToLong(WorkdayRepository.ParadaVigente::cargoKg).sum()),

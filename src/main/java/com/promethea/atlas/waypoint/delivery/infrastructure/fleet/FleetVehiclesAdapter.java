@@ -3,7 +3,9 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.fleet;
 import com.promethea.atlas.waypoint.delivery.application.FleetVehicles;
 import com.promethea.atlas.waypoint.fleet.application.VehicleAvailability;
 import com.promethea.atlas.waypoint.fleet.application.VehicleService;
+import com.promethea.atlas.waypoint.fleet.application.VehiculoConConductor;
 import com.promethea.atlas.waypoint.fleet.application.VehiculoElegible;
+import java.util.Collection;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -26,5 +28,10 @@ public class FleetVehiclesAdapter implements FleetVehicles {
     @Override
     public Flux<VehiculoElegible> elegibles() {
         return flota.elegibles();
+    }
+
+    @Override
+    public Flux<VehiculoConConductor> conConductor(Collection<UUID> vehicleIds) {
+        return flota.conConductor(vehicleIds);
     }
 }

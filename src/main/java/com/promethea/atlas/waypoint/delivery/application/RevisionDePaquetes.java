@@ -71,11 +71,24 @@ public class RevisionDePaquetes {
             return Mono.error(() -> new PackageListTooLargeException(FILAS_MAXIMAS));
         }
         return centroActivo(centerId)
-                .then(Mono.defer(() -> horarios.vigente(centerId)))
-                .flatMap(horario -> revisar(leer(pegadas, horario)));
+                .zipWhen(centro -> horarios.vigente(centerId))
+                .flatMap(
+                        t -> {
+                            List<FilaEnRevision> filas = leer(pegadas, t.getT2());
+                            return completar(centerId, filas)
+                                    .map(
+                                            cargas ->
+                                                    new Revision(
+                                                            t.getT1(),
+                                                            t.getT2(),
+                                                            filas.stream()
+                                                                    .map(FilaEnRevision::resultado)
+                                                                    .toList(),
+                                                            cargas));
+                        });
     }
 
-    private Mono<Void> centroActivo(UUID id) {
+    private Mono<DistributionCenter> centroActivo(UUID id) {
         return centros.buscarPorId(id)
                 .filter(DistributionCenter::active)
                 .switchIfEmpty(
@@ -84,8 +97,7 @@ public class RevisionDePaquetes {
                                         new InvalidDeliveryOriginException(
                                                 "centerId",
                                                 "El centro de distribución elegido no existe o está"
-                                                        + " dado de baja.")))
-                .then();
+                                                        + " dado de baja.")));
     }
 
     private List<FilaEnRevision> leer(List<FilaPegada> pegadas, WorkSchedule horario) {
@@ -93,19 +105,14 @@ public class RevisionDePaquetes {
         return pegadas.stream().map(pegada -> new FilaEnRevision(pegada, hoy, horario)).toList();
     }
 
-    private Mono<Revision> revisar(List<FilaEnRevision> filas) {
+    private Mono<List<Revision.CargaDelDia>> completar(UUID centerId, List<FilaEnRevision> filas) {
         return vehiculos
                 .elegibles()
                 .collectMap(vehiculo -> Placas.normalizar(vehiculo.plate()))
                 .doOnNext(porPlaca -> filas.forEach(fila -> revisarVehiculo(fila, porPlaca)))
                 .then(Mono.defer(() -> revisarCodigos(filas)))
                 .then(Mono.defer(() -> ubicar(filas)))
-                .then(Mono.defer(() -> cargas(filas)))
-                .map(
-                        cargas ->
-                                new Revision(
-                                        filas.stream().map(FilaEnRevision::resultado).toList(),
-                                        cargas));
+                .then(Mono.defer(() -> cargas(centerId, filas)));
     }
 
     private static void revisarVehiculo(
@@ -190,7 +197,7 @@ public class RevisionDePaquetes {
 
     private record VehiculoYDia(UUID vehiculo, LocalDate fecha) {}
 
-    private Mono<List<Revision.CargaDelDia>> cargas(List<FilaEnRevision> filas) {
+    private Mono<List<Revision.CargaDelDia>> cargas(UUID centerId, List<FilaEnRevision> filas) {
         Map<VehiculoYDia, List<FilaEnRevision>> porDia = new LinkedHashMap<>();
         for (FilaEnRevision fila : filas) {
             VehiculoElegible vehiculo = fila.vehiculo;
@@ -211,6 +218,7 @@ public class RevisionDePaquetes {
                                         .map(
                                                 dia ->
                                                         carga(
+                                                                centerId,
                                                                 dia.getValue(),
                                                                 existentes.get(dia.getKey())))
                                         .toList());
@@ -218,13 +226,15 @@ public class RevisionDePaquetes {
 
     /** Las filas son de un mismo vehículo y día: hay al menos una. */
     private static Revision.CargaDelDia carga(
-            List<FilaEnRevision> filas, @Nullable JornadaVigente existente) {
+            UUID centerId, List<FilaEnRevision> filas, @Nullable JornadaVigente existente) {
         VehiculoElegible vehiculo = Objects.requireNonNull(filas.get(0).vehiculo);
         JornadaVigente borrador = null;
-        if (existente != null && existente.status() == WorkdayStatus.DRAFT) {
+        if (existente != null
+                && existente.status() == WorkdayStatus.DRAFT
+                && existente.centerId().equals(centerId)) {
             borrador = existente;
         } else if (existente != null) {
-            String motivo = yaNoAdmite(existente.status());
+            String motivo = yaNoAdmite(existente);
             filas.forEach(fila -> fila.error("plate", motivo));
         }
         revisarParadas(filas, borrador);
@@ -246,15 +256,19 @@ public class RevisionDePaquetes {
                 existente == null ? null : existente.id());
     }
 
-    private static String yaNoAdmite(WorkdayStatus estado) {
-        return switch (estado) {
+    private static String yaNoAdmite(JornadaVigente existente) {
+        return switch (existente.status()) {
+            case DRAFT ->
+                    "El vehículo ya tiene una ruta en borrador ese día desde "
+                            + existente.centerName()
+                            + ".";
             case CONFIRMED ->
                     "El vehículo ya tiene una jornada confirmada ese día: reábrela para sumar"
                             + " paquetes.";
             case IN_PROGRESS -> "El vehículo ya salió en su jornada de ese día.";
             case CLOSED -> "La jornada de ese vehículo y día ya está cerrada.";
-            case DRAFT, CANCELLED ->
-                    throw new IllegalStateException("Estado que sí admite paquetes: " + estado);
+            case CANCELLED ->
+                    throw new IllegalStateException("Una jornada cancelada no está vigente");
         };
     }
 

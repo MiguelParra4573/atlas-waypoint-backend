@@ -87,6 +87,18 @@ class AccionAuditadaTests {
         assertThat(a.referencia()).isEqualTo("custom");
     }
 
+    @Test
+    void cargarJornadasYTrazarlasTienenSuAccion() {
+        AccionAuditada carga = AccionAuditada.derivar("POST", "/workdays/bulk").orElseThrow();
+        AccionAuditada trazo =
+                AccionAuditada.derivar("POST", "/workdays/" + ID + "/route").orElseThrow();
+
+        assertThat(carga.accion()).isEqualTo("CARGA_MASIVA");
+        assertThat(carga.referencia()).isEqualTo("bulk");
+        assertThat(trazo.accion()).isEqualTo("TRAZAR_RUTA");
+        assertThat(trazo.entityId()).isEqualTo(UUID.fromString(ID));
+    }
+
     @ParameterizedTest
     @CsvSource({
         "GET,/vehicles",

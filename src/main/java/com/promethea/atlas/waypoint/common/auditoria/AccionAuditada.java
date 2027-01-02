@@ -20,6 +20,12 @@ public record AccionAuditada(
      */
     public static final String ATRIBUTO = AccionAuditada.class.getName() + ".accion";
 
+    /**
+     * Atributo con los id ({@code List<UUID>}) de lo que guardó una petición sobre varias entidades
+     * a la vez. Van en el detalle de su única fila.
+     */
+    public static final String ATRIBUTO_ENTIDADES = AccionAuditada.class.getName() + ".entidades";
+
     public static final String CAMBIAR_ROL = "CAMBIAR_ROL";
 
     private static final Set<String> RAICES =
@@ -44,6 +50,9 @@ public record AccionAuditada(
 
     /** Van por POST porque llevan un cuerpo, pero no guardan nada. */
     private static final Set<String> SOLO_CONSULTAN = Set.of("workdays/preview");
+
+    /** Su {@code POST /x/bulk} carga varias de una vez. */
+    private static final Set<String> CON_CARGA_MASIVA = Set.of("holidays", "workdays");
 
     private static final Set<String> ESCRITURAS = Set.of("POST", "PUT", "PATCH", "DELETE");
 
@@ -84,9 +93,9 @@ public record AccionAuditada(
             }
         }
         String sufijo = segmentos.length > posicion + 1 ? segmentos[posicion + 1] : null;
-        // La carga de feriados no es el alta de uno: se distingue en la consulta de auditoría.
+        // Una carga no es el alta de uno: se distingue en la consulta de auditoría.
         String accion =
-                "holidays".equals(segmentos[0]) && "bulk".equals(referencia)
+                CON_CARGA_MASIVA.contains(segmentos[0]) && "bulk".equals(referencia)
                         ? "CARGA_MASIVA"
                         : accion(metodo, sufijo);
         return Optional.of(new AccionAuditada(accion, segmentos[0], id, referencia));
@@ -127,6 +136,7 @@ public record AccionAuditada(
             case "sessions" -> "CERRAR_SESION";
             case "permissions" -> "CAMBIAR_PERMISOS";
             case "token" -> "GENERAR_TOKEN";
+            case "route" -> "TRAZAR_RUTA";
             default ->
                     metodo.equals("DELETE") ? "BAJA" : s.toUpperCase(Locale.ROOT).replace('-', '_');
         };

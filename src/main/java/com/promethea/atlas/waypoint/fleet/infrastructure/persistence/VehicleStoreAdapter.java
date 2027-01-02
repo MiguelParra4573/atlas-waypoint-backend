@@ -3,10 +3,12 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.application.FiltroDeVehiculos;
 import com.promethea.atlas.waypoint.fleet.application.VehicleStore;
+import com.promethea.atlas.waypoint.fleet.application.VehiculoConConductor;
 import com.promethea.atlas.waypoint.fleet.application.VehiculoElegible;
 import com.promethea.atlas.waypoint.fleet.domain.DuplicatePlateException;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import java.util.Collection;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
@@ -93,6 +95,24 @@ public class VehicleStoreAdapter implements VehicleStore {
                                         fila.status().name(),
                                         fila.capacityKg(),
                                         fila.status().puedeRecibirEntregas()));
+    }
+
+    @Override
+    public Flux<VehiculoConConductor> listarConConductor(Collection<UUID> ids) {
+        // Un IN vacío no es SQL válido.
+        if (ids.isEmpty()) {
+            return Flux.empty();
+        }
+        return vehicleRepository
+                .findConConductor(ids)
+                .map(
+                        fila ->
+                                new VehiculoConConductor(
+                                        fila.id(),
+                                        fila.plate(),
+                                        fila.capacityKg(),
+                                        fila.status().puedeRecibirEntregas(),
+                                        fila.driverName()));
     }
 
     @Override

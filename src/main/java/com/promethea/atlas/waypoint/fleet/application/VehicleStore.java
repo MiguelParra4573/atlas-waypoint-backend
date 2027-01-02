@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.fleet.application;
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.fleet.domain.Vehicle;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
+import java.util.Collection;
 import java.util.UUID;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -24,6 +25,9 @@ public interface VehicleStore {
 
     /** La flota operativa por placa, con el nombre de su tipo, en una sola consulta. */
     Flux<VehiculoElegible> listarElegibles();
+
+    /** Esos vehículos, en cualquier estado, con su conductor vigente, en una sola consulta. */
+    Flux<VehiculoConConductor> listarConConductor(Collection<UUID> ids);
 
     /** Toda la flota operativa (sin retirados), por placa y sin paginar. */
     Flux<Vehicle> listarOperativos();

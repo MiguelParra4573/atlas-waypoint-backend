@@ -1,6 +1,8 @@
 package com.promethea.atlas.waypoint.delivery.application;
 
 import com.promethea.atlas.waypoint.common.ValidacionMultipleException.ErrorDeCampo;
+import com.promethea.atlas.waypoint.delivery.domain.DistributionCenter;
+import com.promethea.atlas.waypoint.delivery.domain.WorkSchedule;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -11,10 +13,16 @@ import org.jspecify.annotations.Nullable;
 /**
  * Lo que dio revisar una lista.
  *
+ * @param centro de donde sale todo
+ * @param horario el que rige en el centro: con él se revisaron las fechas
  * @param filas una por fila pegada, en el mismo orden
  * @param cargas el peso de cada vehículo y día, en el orden en que aparecen en la lista
  */
-public record Revision(List<Fila> filas, List<CargaDelDia> cargas) {
+public record Revision(
+        DistributionCenter centro,
+        WorkSchedule horario,
+        List<Fila> filas,
+        List<CargaDelDia> cargas) {
 
     public enum Estado {
         OK,

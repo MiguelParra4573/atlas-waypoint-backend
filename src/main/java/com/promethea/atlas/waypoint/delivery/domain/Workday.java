@@ -1,7 +1,9 @@
 package com.promethea.atlas.waypoint.delivery.domain;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -63,6 +65,97 @@ public record Workday(
                 false,
                 null,
                 stops);
+    }
+
+    /**
+     * Suma un paquete a la parada de su ubicación. Si no la hay, abre una al final y el trazo que
+     * había deja de valer.
+     */
+    public Workday conPaquete(Location ubicacion, WorkdayPackage paquete) {
+        List<WorkdayStop> nuevas = new ArrayList<>(stops);
+        for (int i = 0; i < nuevas.size(); i++) {
+            if (nuevas.get(i).location().mismoPunto(ubicacion)) {
+                nuevas.set(i, nuevas.get(i).conPaquete(paquete));
+                return conPlan(route, nuevas);
+            }
+        }
+        nuevas.add(WorkdayStop.nueva(ubicacion, null, List.of(paquete)));
+        return conParadas(nuevas);
+    }
+
+    /** Con esas paradas en ese orden, y sin trazo hasta calcularlo con {@link #conTrazo}. */
+    public Workday conParadas(List<WorkdayStop> enOrden) {
+        return conPlan(null, enOrden.stream().map(parada -> parada.conTramo(null)).toList());
+    }
+
+    /**
+     * Con el trazo de sus paradas en el orden que tienen, y las horas previstas que salen de él. Si
+     * el trazado no tiene regreso, porque falló o no hay paradas, queda sin trazo.
+     *
+     * <p>A cada parada se llega después del manejo hasta ella y de la atención en las anteriores.
+     * La pausa se suma justo antes del regreso: no se sabe a qué hora la toman, y así cuenta en la
+     * hora de vuelta sin retrasar la llegada prevista a ninguna parada.
+     */
+    public Workday conTrazo(Trazado trazado) {
+        Tramo regreso = trazado.regreso();
+        if (regreso == null) {
+            return conParadas(stops);
+        }
+        if (trazado.aParadas().size() != stops.size()) {
+            throw new IllegalArgumentException("El trazado no es el de estas paradas");
+        }
+        List<WorkdayStop> trazadas = new ArrayList<>();
+        OffsetDateTime hora = hours.departureAt();
+        for (int i = 0; i < stops.size(); i++) {
+            Tramo tramo = trazado.aParadas().get(i);
+            hora = hora.plusSeconds(tramo.segundos());
+            trazadas.add(stops.get(i).conTramo(new PlannedLeg(tramo.polilinea(), hora)));
+            hora = hora.plusMinutes(hours.serviceMinutes());
+        }
+        OffsetDateTime vuelta =
+                hora.plusMinutes(hours.breakMinutes()).plusSeconds(regreso.segundos());
+        int duracion = Math.toIntExact(Duration.between(hours.departureAt(), vuelta).toSeconds());
+        return conPlan(
+                new PlannedRoute(regreso.polilinea(), trazado.metros(), duracion, vuelta),
+                trazadas);
+    }
+
+    /** Minutos que el regreso previsto se pasa de la hora límite; cero si cabe o falta el trazo. */
+    public int overtimeMinutes() {
+        return route == null ? 0 : hours.minutosDeExceso(route.plannedReturnAt());
+    }
+
+    public int totalKg() {
+        return stops.stream()
+                .flatMap(parada -> parada.packages().stream())
+                .mapToInt(WorkdayPackage::cargoKg)
+                .sum();
+    }
+
+    /** El plan solo se cambia en borrador (G-WPT-058). */
+    public void exigirBorrador() {
+        if (status != WorkdayStatus.DRAFT) {
+            throw new WorkdayNotEditableException();
+        }
+    }
+
+    private Workday conPlan(@Nullable PlannedRoute ruta, List<WorkdayStop> paradas) {
+        exigirBorrador();
+        return new Workday(
+                id,
+                version,
+                vehicleId,
+                date,
+                centerId,
+                origin,
+                status,
+                hours,
+                ruta,
+                loadedAt,
+                departedAt,
+                departureEstimated,
+                closedAt,
+                paradas);
     }
 
     public Workday confirmada() {

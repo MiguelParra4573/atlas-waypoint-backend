@@ -41,6 +41,11 @@ public record Location(
                 <= radiusM;
     }
 
+    /** Si es la misma ubicación: las dos guardan seis decimales. */
+    public boolean mismoPunto(Location otra) {
+        return lat.compareTo(otra.lat) == 0 && lon.compareTo(otra.lon) == 0;
+    }
+
     public Location desactivada() {
         return new Location(id, name, lat, lon, radiusM, false, reusable);
     }
