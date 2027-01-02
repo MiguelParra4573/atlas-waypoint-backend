@@ -173,6 +173,8 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                 jornada.id(),
                 jornada.vehicleId(),
                 jornada.workDate(),
+                jornada.centerId(),
+                jornada.centerName(),
                 jornada.status(),
                 Math.toIntExact(
                         filas.stream().mapToLong(WorkdayRepository.ParadaVigente::cargoKg).sum()),

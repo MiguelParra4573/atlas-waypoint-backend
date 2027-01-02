@@ -585,6 +585,13 @@ class RevisionDePaquetesTests {
     private static JornadaVigente jornada(
             UUID vehiculo, WorkdayStatus estado, int kilos, List<Coordenada> paradas) {
         return new JornadaVigente(
-                UUID.randomUUID(), vehiculo, LocalDate.parse(LUNES), estado, kilos, paradas);
+                UUID.randomUUID(),
+                vehiculo,
+                LocalDate.parse(LUNES),
+                CENTRO,
+                "Norte",
+                estado,
+                kilos,
+                paradas);
     }
 }

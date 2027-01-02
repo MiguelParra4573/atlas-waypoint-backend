@@ -39,6 +39,8 @@ public interface WorkdayStore {
             UUID id,
             UUID vehicleId,
             LocalDate date,
+            UUID centerId,
+            String centerName,
             WorkdayStatus status,
             int totalKg,
             List<Coordenada> paradas) {}

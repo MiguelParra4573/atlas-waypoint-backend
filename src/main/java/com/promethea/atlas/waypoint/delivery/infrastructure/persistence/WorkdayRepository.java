@@ -22,6 +22,8 @@ interface WorkdayRepository extends ReactiveCrudRepository<WorkdayRow, UUID> {
             UUID id,
             UUID vehicleId,
             LocalDate workDate,
+            UUID centerId,
+            String centerName,
             WorkdayStatus status,
             @Nullable BigDecimal lat,
             @Nullable BigDecimal lon,
@@ -29,15 +31,16 @@ interface WorkdayRepository extends ReactiveCrudRepository<WorkdayRow, UUID> {
 
     @Query(
             """
-            SELECT w.id, w.vehicle_id, w.work_date, w.status, l.lat, l.lon,
-                   COALESCE(SUM(d.cargo_kg), 0) AS cargo_kg
+            SELECT w.id, w.vehicle_id, w.work_date, w.center_id, c.name AS center_name, w.status,
+                   l.lat, l.lon, COALESCE(SUM(d.cargo_kg), 0) AS cargo_kg
             FROM workday w
+            JOIN distribution_center c ON c.id = w.center_id
             LEFT JOIN workday_stop s ON s.workday_id = w.id
             LEFT JOIN location l ON l.id = s.location_id
             LEFT JOIN delivery d ON d.workday_id = w.id AND d.workday_stop_id = s.id
             WHERE w.status <> 'CANCELLED'
               AND w.vehicle_id IN (:vehiculos) AND w.work_date IN (:fechas)
-            GROUP BY w.id, s.id, l.id
+            GROUP BY w.id, c.id, s.id, l.id
             """)
     Flux<ParadaVigente> vigentes(Collection<UUID> vehiculos, Collection<LocalDate> fechas);
 
