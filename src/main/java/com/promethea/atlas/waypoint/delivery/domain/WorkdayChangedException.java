@@ -6,6 +6,6 @@ import com.promethea.atlas.waypoint.common.ConflictException;
 public class WorkdayChangedException extends ConflictException {
 
     public WorkdayChangedException() {
-        super("La jornada cambió mientras tanto. Vuelve a cargarla y repite el cambio.");
+        super("La ruta cambió mientras tanto. Vuelve a cargarla y repite el cambio.");
     }
 }

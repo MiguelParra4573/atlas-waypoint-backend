@@ -52,7 +52,7 @@ class WorkdayTests {
 
         assertThatThrownBy(enCurso::cancelada)
                 .isInstanceOf(InvalidWorkdayTransitionException.class)
-                .hasMessage("La jornada está en curso y no puede pasar a cancelada.");
+                .hasMessage("La ruta está en curso y no puede pasar a cancelada.");
     }
 
     @Test

@@ -6,6 +6,6 @@ import java.util.UUID;
 public class WorkdayNotFoundException extends NotFoundException {
 
     public WorkdayNotFoundException(UUID id) {
-        super("Esta jornada no existe.", id);
+        super("Esta ruta no existe.", id);
     }
 }

@@ -8,6 +8,6 @@ import java.util.UUID;
 public class WorkdayAlreadyExistsException extends ConflictException {
 
     public WorkdayAlreadyExistsException(UUID vehicleId, LocalDate fecha) {
-        super("El vehículo ya tiene una jornada para el " + fecha + ".", vehicleId);
+        super("El vehículo ya tiene una ruta para el " + fecha + ".", vehicleId);
     }
 }

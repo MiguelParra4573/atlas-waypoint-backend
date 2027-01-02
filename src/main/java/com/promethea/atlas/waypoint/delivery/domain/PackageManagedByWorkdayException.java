@@ -8,8 +8,8 @@ public class PackageManagedByWorkdayException extends ConflictException {
 
     public PackageManagedByWorkdayException(UUID id) {
         super(
-                "Esta entrega es un paquete de una jornada. Su vehículo y su resultado se cambian"
-                        + " desde la jornada.",
+                "Esta entrega es un paquete de una ruta. Su vehículo y su resultado se cambian"
+                        + " desde la ruta.",
                 id);
     }
 }
