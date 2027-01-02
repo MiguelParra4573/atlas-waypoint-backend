@@ -16,6 +16,7 @@ import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import com.promethea.atlas.waypoint.fleet.domain.VehicleType;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -289,6 +290,11 @@ public class VehicleService {
     /** Toda la flota operativa por placa, haya o no reportado posición alguna vez. */
     public Flux<VehiculoElegible> elegibles() {
         return vehicleStore.listarElegibles();
+    }
+
+    /** Esos vehículos, dados de baja o no, con quien los conduce ahora. */
+    public Flux<VehiculoConConductor> conConductor(Collection<UUID> ids) {
+        return vehicleStore.listarConConductor(ids);
     }
 
     public Mono<VehicleAvailability> disponibilidad(UUID id) {

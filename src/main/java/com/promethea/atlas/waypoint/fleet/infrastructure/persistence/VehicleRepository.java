@@ -2,6 +2,7 @@ package com.promethea.atlas.waypoint.fleet.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.fleet.domain.VehicleStatus;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.r2dbc.repository.Modifying;
@@ -110,6 +111,24 @@ public interface VehicleRepository
             String typeName,
             VehicleStatus status,
             @Nullable Integer capacityKg) {}
+
+    @Query(
+            """
+            SELECT v.id, v.plate, v.capacity_kg, v.status, d.full_name AS driver_name
+            FROM vehicle v
+            LEFT JOIN driver_assignment a ON a.vehicle_id = v.id AND a.ended_at IS NULL
+            LEFT JOIN driver d ON d.id = a.driver_id
+            WHERE v.id IN (:ids)
+            """)
+    Flux<FilaConConductor> findConConductor(Collection<UUID> ids);
+
+    /** Proyección de un vehículo con su conductor vigente; no es una tabla. */
+    record FilaConConductor(
+            UUID id,
+            String plate,
+            @Nullable Integer capacityKg,
+            VehicleStatus status,
+            @Nullable String driverName) {}
 
     Mono<Boolean> existsByTypeAndStatusNot(String type, VehicleStatus status);
 
