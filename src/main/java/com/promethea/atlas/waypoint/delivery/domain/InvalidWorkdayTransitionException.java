@@ -8,21 +8,21 @@ public class InvalidWorkdayTransitionException extends ConflictException {
     public InvalidWorkdayTransitionException(WorkdayStatus actual, WorkdayStatus destino) {
         super(
                 actual == destino
-                        ? "La ruta ya está " + nombre(actual) + "."
+                        ? "La ruta ya está " + NombresDeEstado.de(actual) + "."
                         : "La ruta está "
-                                + nombre(actual)
-                                + " y no puede pasar a "
-                                + nombre(destino)
+                                + NombresDeEstado.de(actual)
+                                + ": no se puede "
+                                + accion(destino)
                                 + ".");
     }
 
-    private static String nombre(WorkdayStatus estado) {
-        return switch (estado) {
-            case DRAFT -> "en borrador";
-            case CONFIRMED -> "confirmada";
-            case IN_PROGRESS -> "en curso";
-            case CLOSED -> "cerrada";
-            case CANCELLED -> "cancelada";
+    private static String accion(WorkdayStatus destino) {
+        return switch (destino) {
+            case DRAFT -> "reabrir";
+            case CONFIRMED -> "confirmar";
+            case IN_PROGRESS -> "iniciar";
+            case CLOSED -> "cerrar";
+            case CANCELLED -> "cancelar";
         };
     }
 }

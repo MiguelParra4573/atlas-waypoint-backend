@@ -14,4 +14,14 @@ final class NombresDeEstado {
             case NOT_DELIVERED -> "no entregada";
         };
     }
+
+    static String de(WorkdayStatus estado) {
+        return switch (estado) {
+            case DRAFT -> "en borrador";
+            case CONFIRMED -> "confirmada";
+            case IN_PROGRESS -> "en curso";
+            case CLOSED -> "cerrada";
+            case CANCELLED -> "cancelada";
+        };
+    }
 }

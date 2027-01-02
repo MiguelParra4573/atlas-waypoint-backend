@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -66,4 +67,18 @@ public interface WorkdayStore {
      * transacción.
      */
     Mono<Boolean> transicionar(Workday nueva, WorkdayStatus previo);
+
+    /**
+     * Guarda el vehículo solo si la jornada sigue en el estado y la versión que trae, y sube la
+     * versión. Devuelve {@code false}, sin escribir, si otro cambio se adelantó. Falla con {@code
+     * WorkdayAlreadyExistsException} si ese vehículo ya tiene una ese día. Tampoco toca sus
+     * paquetes.
+     */
+    Mono<Boolean> cambiarVehiculo(Workday nueva);
+
+    /** Pone ese vehículo a todos los paquetes de la jornada; nulo, se lo quita. */
+    Mono<Void> asignarPaquetes(UUID jornada, @Nullable UUID vehiculo);
+
+    /** Deja los paquetes de la jornada sin jornada ni vehículo, con su código y su intento. */
+    Mono<Void> soltarPaquetes(UUID jornada);
 }

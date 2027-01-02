@@ -181,6 +181,78 @@ public record Workday(
         }
     }
 
+    /**
+     * Lo que impide confirmar, con los datos del vehículo en este momento. Pasarse de la hora
+     * límite no impide: lo decide el despachador.
+     *
+     * @param capacidadKg nulo si el vehículo no tiene límite
+     */
+    public void exigirConfirmable(
+            LocalDate hoy, boolean vehiculoOperativo, @Nullable Integer capacidadKg) {
+        if (date.isBefore(hoy)) {
+            throw new WorkdayNotConfirmableException(
+                    "La fecha de la ruta ya pasó: no se puede confirmar.");
+        }
+        if (stops.stream().allMatch(parada -> parada.packages().isEmpty())) {
+            throw new WorkdayNotConfirmableException(
+                    "La ruta no tiene paquetes. Agrega al menos uno antes de confirmarla.");
+        }
+        if (!vehiculoOperativo) {
+            throw new WorkdayNotConfirmableException(
+                    "El vehículo no está operativo. Elige otro antes de confirmar la ruta.");
+        }
+        int exceso = excesoKg(capacidadKg);
+        if (exceso > 0) {
+            throw new WorkdayNotConfirmableException(
+                    "La carga supera en "
+                            + exceso
+                            + " kg la capacidad del vehículo. Quita paquetes o elige otro"
+                            + " vehículo.");
+        }
+        if (route == null) {
+            throw new WorkdayNotConfirmableException(
+                    "Falta el recorrido por las calles. Vuelve a calcularlo antes de confirmar la"
+                            + " ruta.");
+        }
+    }
+
+    /** Con otro vehículo, que pueda llevarla. Solo antes de salir. */
+    public Workday enVehiculo(UUID otro, boolean operativo, @Nullable Integer capacidadKg) {
+        if (status != WorkdayStatus.DRAFT && status != WorkdayStatus.CONFIRMED) {
+            throw new WorkdayVehicleNotChangeableException(status);
+        }
+        if (!operativo) {
+            throw new InvalidWorkdayVehicleException(
+                    "Este vehículo no está operativo. Elige otro.");
+        }
+        int exceso = excesoKg(capacidadKg);
+        if (exceso > 0) {
+            throw new InvalidWorkdayVehicleException(
+                    "La carga de la ruta supera en "
+                            + exceso
+                            + " kg la capacidad de este vehículo. Elige otro.");
+        }
+        return new Workday(
+                id,
+                version,
+                otro,
+                date,
+                centerId,
+                origin,
+                status,
+                hours,
+                route,
+                loadedAt,
+                departedAt,
+                departureEstimated,
+                closedAt,
+                stops);
+    }
+
+    private int excesoKg(@Nullable Integer capacidadKg) {
+        return capacidadKg == null ? 0 : Math.max(0, totalKg() - capacidadKg);
+    }
+
     private Workday conPlan(@Nullable PlannedRoute ruta, List<WorkdayStop> paradas) {
         exigirBorrador();
         return new Workday(

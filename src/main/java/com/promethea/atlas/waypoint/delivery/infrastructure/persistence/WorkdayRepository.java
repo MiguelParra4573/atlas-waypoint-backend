@@ -125,4 +125,16 @@ interface WorkdayRepository extends ReactiveCrudRepository<WorkdayRow, UUID> {
             @Nullable OffsetDateTime salida,
             boolean estimada,
             @Nullable OffsetDateTime cierre);
+
+    /**
+     * Devuelve las filas afectadas: 0 si la jornada ya no está en {@code estado} y {@code version}.
+     */
+    @Modifying
+    @Query(
+            """
+            UPDATE workday
+            SET vehicle_id = :vehiculo, version = version + 1, updated_at = now()
+            WHERE id = :id AND status = :estado AND version = :version
+            """)
+    Mono<Integer> actualizarVehiculoSiEstaba(UUID id, String estado, int version, UUID vehiculo);
 }
