@@ -7,18 +7,23 @@ databaseChangeLog:
       author: miguel
       comment: >-
         reusable falso es una ubicación creada por un paquete: no sale en /locations ni en los
-        selectores. Las que ya había siguen visibles. El índice sirve a LONG_STOP, que busca los
+        selectores. Las que ya había siguen visibles. El nombre crece a 200 porque ahí va la
+        dirección escrita del paquete. El índice sirve a LONG_STOP, que busca los
         puntos cercanos a una posición.
       changes:
         - sql:
             sql: |
-              ALTER TABLE location ADD COLUMN reusable boolean NOT NULL DEFAULT true;
+              ALTER TABLE location
+                ADD COLUMN reusable boolean NOT NULL DEFAULT true,
+                ALTER COLUMN name TYPE varchar(200);
               CREATE INDEX ix_location_lat_lon ON location (lat, lon) WHERE active;
       rollback:
         - sql:
             sql: |
               DROP INDEX ix_location_lat_lon;
-              ALTER TABLE location DROP COLUMN reusable;
+              ALTER TABLE location
+                DROP COLUMN reusable,
+                ALTER COLUMN name TYPE varchar(120) USING left(name, 120);
   - changeSet:
       id: 035-02-jornada
       author: miguel
