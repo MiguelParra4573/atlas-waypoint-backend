@@ -3,6 +3,7 @@ package com.promethea.atlas.waypoint.delivery.domain;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,5 +31,14 @@ public record WorkdayStop(
     public static WorkdayStop nueva(
             Location location, @Nullable PlannedLeg leg, List<WorkdayPackage> packages) {
         return new WorkdayStop(null, location, leg, null, null, packages);
+    }
+
+    WorkdayStop conTramo(@Nullable PlannedLeg tramo) {
+        return new WorkdayStop(id, location, tramo, arrivedAt, departedAt, packages);
+    }
+
+    WorkdayStop conPaquete(WorkdayPackage paquete) {
+        List<WorkdayPackage> todos = Stream.concat(packages.stream(), Stream.of(paquete)).toList();
+        return new WorkdayStop(id, location, leg, arrivedAt, departedAt, todos);
     }
 }
