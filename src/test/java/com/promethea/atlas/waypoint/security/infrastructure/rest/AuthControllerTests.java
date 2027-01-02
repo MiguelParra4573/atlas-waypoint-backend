@@ -340,6 +340,16 @@ class AuthControllerTests {
     }
 
     @Test
+    void unaClaveDeMasDe72BytesDa422YNo500() {
+        cambiarClave(accessDe(login()), CLAVE, "Aa1456" + "ñ".repeat(34))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("newPassword");
+    }
+
+    @Test
     void cambiarLaClaveSinTokenDa401() {
         client.mutate()
                 .defaultHeaders(h -> h.remove("Authorization"))

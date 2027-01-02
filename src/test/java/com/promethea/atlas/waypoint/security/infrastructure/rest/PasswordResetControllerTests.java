@@ -79,6 +79,15 @@ class PasswordResetControllerTests {
         assertThat(guardado().mustChangePassword()).isFalse();
         assertThat(buzon.tipos()).containsExactly("restablecer", "cambio");
         assertThat(acciones()).containsExactly("SOLICITAR_RECUPERACION", "RECUPERAR_CONTRASENA");
+        // La solicitud va sin autor: cualquiera puede escribir el correo de otro.
+        assertThat(
+                        base.sql("SELECT action FROM audit_log WHERE actor_id = :id")
+                                .bind("id", id)
+                                .mapValue(String.class)
+                                .all()
+                                .collectList()
+                                .block())
+                .containsExactly("RECUPERAR_CONTRASENA");
     }
 
     @Test
@@ -193,6 +202,13 @@ class PasswordResetControllerTests {
         String token = pedirEnlace();
 
         confirmar(token, "corta").expectStatus().isEqualTo(422);
+        // 40 caracteres, pero 74 bytes: BCrypt admite 72.
+        confirmar(token, "Aa1456" + "ñ".repeat(34))
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("newPassword");
 
         confirmar(token, NUEVA).expectStatus().isNoContent();
     }

@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -92,6 +93,9 @@ public class RecuperacionDeAcceso {
                                         .flatMap(
                                                 enlace ->
                                                         auditar(
+                                                                        // Cualquiera puede escribir
+                                                                        // un correo ajeno.
+                                                                        null,
                                                                         usuario,
                                                                         "SOLICITAR_RECUPERACION",
                                                                         "/auth/password-reset",
@@ -177,6 +181,7 @@ public class RecuperacionDeAcceso {
                                                 Mono.defer(
                                                         () ->
                                                                 auditar(
+                                                                        id,
                                                                         usuario,
                                                                         "RECUPERAR_CONTRASENA",
                                                                         "/auth/password-reset/confirm",
@@ -205,9 +210,10 @@ public class RecuperacionDeAcceso {
                         });
     }
 
-    private Mono<Void> auditar(AppUser usuario, String accion, String ruta, int estado) {
+    private Mono<Void> auditar(
+            @Nullable UUID autor, AppUser usuario, String accion, String ruta, int estado) {
         return auditoria.registrar(
-                usuario.id(),
+                autor,
                 new AccionAuditada(accion, "users", usuario.id(), null),
                 "POST",
                 ruta,
