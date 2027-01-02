@@ -2,6 +2,8 @@ package com.promethea.atlas.waypoint.telemetry.application;
 
 import com.promethea.atlas.waypoint.common.PageParams;
 import com.promethea.atlas.waypoint.common.PagedResult;
+import com.promethea.atlas.waypoint.kpi.application.KilometrosRecorridos;
+import com.promethea.atlas.waypoint.telemetry.domain.CortesDeSenal;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.RangoDeRecorrido;
 import com.promethea.atlas.waypoint.telemetry.domain.SimplificadorDeRecorrido;
@@ -27,6 +29,7 @@ public class DetalleDeVehiculoService {
     private final ConsultaDePosiciones posiciones;
     private final AlertasPorVehiculo alertas;
     private final LimitesDePosiciones limites;
+    private final KilometrosRecorridos kilometros;
     private final DetalleProperties propiedades;
     private final Clock reloj;
 
@@ -35,12 +38,14 @@ public class DetalleDeVehiculoService {
             ConsultaDePosiciones posiciones,
             AlertasPorVehiculo alertas,
             LimitesDePosiciones limites,
+            KilometrosRecorridos kilometros,
             DetalleProperties propiedades,
             Clock reloj) {
         this.fichas = fichas;
         this.posiciones = posiciones;
         this.alertas = alertas;
         this.limites = limites;
+        this.kilometros = kilometros;
         this.propiedades = propiedades;
         this.reloj = reloj;
     }
@@ -93,7 +98,7 @@ public class DetalleDeVehiculoService {
                                                                                 rango,
                                                                                 Integer.MAX_VALUE)
                                                                         .collectList()))
-                                        .map(puntos -> reducir(rango, puntos)));
+                                        .map(puntos -> armar(vehicleId, rango, puntos)));
     }
 
     /** Las alertas del vehículo en esos estados, todas. */
@@ -119,7 +124,8 @@ public class DetalleDeVehiculoService {
                 .switchIfEmpty(Mono.error(() -> new VehiculoInexistenteException(vehicleId)));
     }
 
-    private RecorridoDeVehiculo reducir(RangoDeRecorrido rango, List<Position> puntos) {
+    private RecorridoDeVehiculo armar(
+            UUID vehicleId, RangoDeRecorrido rango, List<Position> puntos) {
         Integer tope = propiedades.limiteDePuntos();
         List<Position> salida =
                 tope == null
@@ -127,6 +133,31 @@ public class DetalleDeVehiculoService {
                         : SimplificadorDeRecorrido.reducir(
                                 puntos, tope, propiedades.toleranciaMetros());
         return new RecorridoDeVehiculo(
-                rango.desde(), rango.hasta(), salida, puntos.size(), salida.size() < puntos.size());
+                rango.desde(),
+                rango.hasta(),
+                salida,
+                puntos.size(),
+                salida.size() < puntos.size(),
+                distanciaKm(vehicleId, puntos),
+                CortesDeSenal.de(puntos));
+    }
+
+    /** Suma tramo por tramo: lo que se movió durante un corte no se sabe por dónde fue. */
+    private double distanciaKm(UUID vehicleId, List<Position> puntos) {
+        double km = 0;
+        for (List<Position> tramo : CortesDeSenal.tramos(puntos)) {
+            km +=
+                    kilometros.deUnVehiculo(
+                            vehicleId,
+                            tramo.stream()
+                                    .map(
+                                            p ->
+                                                    new KilometrosRecorridos.Lectura(
+                                                            p.ts(),
+                                                            p.lat().doubleValue(),
+                                                            p.lon().doubleValue()))
+                                    .toList());
+        }
+        return Math.round(km * 10) / 10d;
     }
 }

@@ -123,6 +123,10 @@ class VehicleDetailControllerTests {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.points")
+                .isEmpty()
+                .jsonPath("$.distanceKm")
+                .isEqualTo(0.0)
+                .jsonPath("$.gaps")
                 .isEmpty();
         get("/vehicles/" + vehiculo + "/detail", token)
                 .expectStatus()
@@ -303,6 +307,66 @@ class VehicleDetailControllerTests {
                         token)
                 .expectStatus()
                 .isEqualTo(422);
+    }
+
+    private void guardarEn(String ts, String lat) {
+        posiciones
+                .save(
+                        Position.deTelemetria(
+                                vehiculo,
+                                OffsetDateTime.parse(ts),
+                                new BigDecimal(lat),
+                                new BigDecimal("-74.070000"),
+                                new BigDecimal("30.0"),
+                                (short) 0))
+                .block();
+    }
+
+    @Test
+    void unDiaLocalCompletoTraeDistanciaYCortesSinTocarLoDemas() {
+        guardarEn("2026-12-15T00:00:00-05:00", "4.000000");
+        guardarEn("2026-12-15T00:01:00-05:00", "4.010000");
+        guardarEn("2026-12-15T23:59:00-05:00", "4.050000");
+
+        String dia =
+                "/vehicles/"
+                        + vehiculo
+                        + "/track?from=2026-12-15T00:00:00-05:00&to=2026-12-16T00:00:00-05:00";
+
+        TrackGap corte =
+                get(dia, token)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(TrackResponse.class)
+                        .returnResult()
+                        .getResponseBody()
+                        .gaps()
+                        .getFirst();
+        assertThat(corte.from().toInstant())
+                .isEqualTo(OffsetDateTime.parse("2026-12-15T00:01:00-05:00").toInstant());
+        assertThat(corte.to().toInstant())
+                .isEqualTo(OffsetDateTime.parse("2026-12-15T23:59:00-05:00").toInstant());
+
+        get(dia, token)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.from")
+                .exists()
+                .jsonPath("$.to")
+                .exists()
+                .jsonPath("$.points.length()")
+                .isEqualTo(3)
+                .jsonPath("$.points[0].speedKmh")
+                .isEqualTo(30.0)
+                .jsonPath("$.truncated")
+                .isEqualTo(false)
+                .jsonPath("$.originalPoints")
+                .isEqualTo(3)
+                .jsonPath("$.distanceKm")
+                .isEqualTo(1.1)
+                .jsonPath("$.gaps.length()")
+                .isEqualTo(1);
     }
 
     @Test

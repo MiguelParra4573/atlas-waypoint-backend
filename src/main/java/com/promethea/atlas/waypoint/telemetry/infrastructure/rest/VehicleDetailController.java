@@ -53,7 +53,10 @@ public class VehicleDetailController {
                             + " las últimas 2 horas. Sin telemetría en el rango, 200 con la lista"
                             + " vacía. El rango máximo es 24 h (422 si lo excede); si hay más"
                             + " puntos que el tope se reducen con Douglas-Peucker y la respuesta"
-                            + " trae truncated=true y originalPoints.")
+                            + " trae truncated=true y originalPoints. distanceKm son los"
+                            + " kilómetros del rango con un decimal, calculados antes de reducir."
+                            + " gaps lista los cortes de señal (más de 2 minutos entre lecturas),"
+                            + " que no suman distancia y cuyos puntos de borde no se reducen.")
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "401", description = "No autorizado: falta token")
     @ApiResponse(responseCode = "403", description = "Prohibido: falta permiso VER_OPERACION")

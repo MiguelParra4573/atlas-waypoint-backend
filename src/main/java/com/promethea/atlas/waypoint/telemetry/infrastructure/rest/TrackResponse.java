@@ -10,13 +10,17 @@ import java.util.List;
  *
  * @param truncated {@code true} si {@code points} es una versión reducida del recorrido
  * @param originalPoints cuántos puntos tenía el rango antes de reducir
+ * @param distanceKm kilómetros del rango, con un decimal, sin contar los cortes de señal
+ * @param gaps cortes de señal: lecturas seguidas separadas por más de 2 minutos
  */
 public record TrackResponse(
         OffsetDateTime from,
         OffsetDateTime to,
         List<TrackPoint> points,
         boolean truncated,
-        int originalPoints) {
+        int originalPoints,
+        double distanceKm,
+        List<TrackGap> gaps) {
 
     public static TrackResponse desde(RecorridoDeVehiculo recorrido) {
         return new TrackResponse(
@@ -24,6 +28,8 @@ public record TrackResponse(
                 recorrido.hasta(),
                 recorrido.puntos().stream().map(TrackPoint::desde).toList(),
                 recorrido.reducido(),
-                recorrido.puntosOriginales());
+                recorrido.puntosOriginales(),
+                recorrido.distanciaKm(),
+                recorrido.cortes().stream().map(TrackGap::desde).toList());
     }
 }
