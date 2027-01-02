@@ -41,4 +41,10 @@ public record WorkdayStop(
         List<WorkdayPackage> todos = Stream.concat(packages.stream(), Stream.of(paquete)).toList();
         return new WorkdayStop(id, location, leg, arrivedAt, departedAt, todos);
     }
+
+    WorkdayStop sinPaquete(UUID deliveryId) {
+        List<WorkdayPackage> quedan =
+                packages.stream().filter(p -> !deliveryId.equals(p.deliveryId())).toList();
+        return new WorkdayStop(id, location, leg, arrivedAt, departedAt, quedan);
+    }
 }

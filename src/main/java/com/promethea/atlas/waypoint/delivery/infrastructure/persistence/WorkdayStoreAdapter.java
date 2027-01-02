@@ -17,6 +17,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -77,7 +78,44 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                         fila.plannedReturnAt())
                 .filter(filas -> filas > 0)
                 .switchIfEmpty(Mono.error(WorkdayChangedException::new))
-                .flatMap(filas -> guardarParadas(jornada, fila));
+                .flatMap(
+                        filas ->
+                                borrarLoQueNoTrae(jornada, fila.id())
+                                        .then(Mono.defer(() -> guardarParadas(jornada, fila))));
+    }
+
+    /** Solo después de comprobar la versión: así, lo que falta es lo que se quitó. */
+    private Mono<Void> borrarLoQueNoTrae(Workday jornada, UUID id) {
+        Set<UUID> conParada =
+                jornada.stops().stream().map(WorkdayStop::id).collect(Collectors.toSet());
+        Set<UUID> conPaquete =
+                jornada.stops().stream()
+                        .flatMap(parada -> parada.packages().stream())
+                        .map(WorkdayPackage::deliveryId)
+                        .collect(Collectors.toSet());
+        Mono<Void> susPaquetes =
+                paquetes.findByWorkdayIdOrderByPackageCode(id)
+                        .filter(fila -> !conPaquete.contains(fila.id()))
+                        .collectList()
+                        .filter(sobran -> !sobran.isEmpty())
+                        .flatMap(paquetes::deleteAll);
+        Mono<Void> susParadas =
+                paradas.findByWorkdayIdOrderByPosition(id)
+                        .filter(fila -> !conParada.contains(fila.id()))
+                        .collectList()
+                        .filter(sobran -> !sobran.isEmpty())
+                        .flatMap(
+                                sobran ->
+                                        paradas.deleteAll(sobran)
+                                                .then(
+                                                        puntos.borrarSinUso(
+                                                                sobran.stream()
+                                                                        .map(
+                                                                                WorkdayStopRow
+                                                                                        ::locationId)
+                                                                        .toList()))
+                                                .then());
+        return susPaquetes.then(susParadas);
     }
 
     /** La parada que ya tiene id se actualiza; el orden se comprueba al confirmar. */

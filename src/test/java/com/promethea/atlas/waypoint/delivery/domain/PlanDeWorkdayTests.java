@@ -139,6 +139,70 @@ class PlanDeWorkdayTests {
     }
 
     @Test
+    void quitarElUltimoPaqueteDeUnaParadaQuitaLaParadaYElTrazo() {
+        Workday trazada = guardada(conDosParadas(null)).conTrazo(trazado(1, 1, 1));
+        UUID primero = trazada.stops().get(0).packages().get(0).deliveryId();
+
+        Workday sinPrimera = trazada.sinPaquete(primero);
+
+        assertThat(sinPrimera.stops()).singleElement().matches(p -> p.leg() == null);
+        assertThat(sinPrimera.route()).isNull();
+        UUID unico = sinPrimera.stops().get(0).packages().get(0).deliveryId();
+        assertThatThrownBy(() -> sinPrimera.sinPaquete(unico))
+                .isInstanceOf(LastPackageException.class);
+        assertThatThrownBy(() -> sinPrimera.sinPaquete(primero))
+                .isInstanceOf(PackageNotInWorkdayException.class);
+    }
+
+    @Test
+    void reordenarQuitaElTrazoSalvoQueSeaElMismoOrden() {
+        Workday trazada = guardada(conDosParadas(null)).conTrazo(trazado(1, 1, 1));
+        UUID a = trazada.stops().get(0).id();
+        UUID b = trazada.stops().get(1).id();
+
+        assertThat(trazada.enOrden(List.of(a, b))).isSameAs(trazada);
+        Workday alReves = trazada.enOrden(List.of(b, a));
+        assertThat(alReves.stops()).extracting(WorkdayStop::id).containsExactly(b, a);
+        assertThat(alReves.route()).isNull();
+        for (List<UUID> malo : List.of(List.of(a), List.of(a, a), List.of(a, b, a))) {
+            assertThatThrownBy(() -> trazada.enOrden(malo))
+                    .isInstanceOf(InvalidStopOrderException.class);
+        }
+    }
+
+    /** Con los id que da la base. */
+    private static Workday guardada(Workday jornada) {
+        return jornada.conParadas(
+                jornada.stops().stream()
+                        .map(
+                                parada ->
+                                        new WorkdayStop(
+                                                UUID.randomUUID(),
+                                                parada.location(),
+                                                null,
+                                                null,
+                                                null,
+                                                parada.packages().stream()
+                                                        .map(PlanDeWorkdayTests::conId)
+                                                        .toList()))
+                        .toList());
+    }
+
+    private static WorkdayPackage conId(WorkdayPackage p) {
+        return new WorkdayPackage(
+                UUID.randomUUID(),
+                p.code(),
+                p.attempt(),
+                p.recipient(),
+                p.cargoKg(),
+                p.windowStart(),
+                p.windowEnd(),
+                p.status(),
+                p.failureReason(),
+                p.loaded());
+    }
+
+    @Test
     void sinTrazadoQuedaSinRutaYSinExceso() {
         Workday jornada =
                 conDosParadas(null)

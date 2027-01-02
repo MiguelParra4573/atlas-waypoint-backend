@@ -24,10 +24,10 @@ public interface WorkdayStore {
 
     /**
      * Guarda el plan de un borrador que ya existe, en una transacción: el orden de sus paradas, el
-     * trazo y las paradas y paquetes que aún no tienen id. Lo que ya estaba guardado de un paquete
-     * no cambia, y no quita paradas ni paquetes. Sube la versión; falla con {@code
-     * WorkdayChangedException}, sin escribir, si la jornada ya no está en borrador o no sigue en la
-     * versión que trae.
+     * trazo y las paradas y paquetes que aún no tienen id. Borra las paradas y los paquetes
+     * guardados que la jornada ya no trae; el código de uno borrado queda libre. Lo que ya estaba
+     * guardado de un paquete no cambia. Sube la versión; falla con {@code WorkdayChangedException},
+     * sin escribir, si la jornada ya no está en borrador o no sigue en la versión que trae.
      */
     Mono<Workday> guardarPlan(Workday jornada);
 
