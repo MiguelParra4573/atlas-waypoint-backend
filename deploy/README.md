@@ -67,7 +67,7 @@ Un solo VPS con Docker. Caddy publica 80/443 y saca los certificados HTTPS solo;
 
 ## Motor de rutas OSRM (opcional)
 
-Rutas y tablas de tiempos en carro sobre el mapa de Quito, con OSRM 26.11.0 (algoritmo MLD, tablas de hasta 100 puntos). Está en el profile `rutas`: un `up` normal no lo levanta, y el backend todavía no lo usa.
+Rutas y tablas de tiempos en carro sobre el mapa de Quito, con OSRM 26.11.0 (algoritmo MLD, tablas de hasta 100 puntos). Está en el profile `rutas`: un `up` normal no lo levanta, y sin él las jornadas se guardan sin trazo y no se pueden confirmar.
 
 1. Genera el recorte `quito.osm.pbf` con [`datos-mapa/recortar.py`](datos-mapa/README.md) y déjalo en `deploy/osrm/` (la carpeta no se versiona).
 2. Prepara los datos; repítelo al cambiar de mapa o de versión de OSRM. Con el recorte de 19 MB la extracción llega a unos 600 MB de memoria:

@@ -189,7 +189,7 @@ services:
     restart: unless-stopped
     networks: [interna]
 
-  # Opcional: motor de rutas (OSRM) con el mapa de Quito. El backend todavia no lo usa. Antes hay que
+  # Opcional: motor de rutas (OSRM) con el mapa de Quito. Sin el, las rutas quedan sin trazo. Antes hay que
   # preparar los datos en deploy/osrm (ver README). Solo se alcanza por la red interna.
   osrm:
     profiles: [rutas]
