@@ -11,6 +11,9 @@ import static org.mockito.Mockito.when;
 
 import com.promethea.atlas.waypoint.alert.application.LimiteEnPunto;
 import com.promethea.atlas.waypoint.alert.application.LimiteVigente;
+import com.promethea.atlas.waypoint.kpi.application.KilometrosRecorridos;
+import com.promethea.atlas.waypoint.kpi.application.KpisProperties;
+import com.promethea.atlas.waypoint.telemetry.domain.CorteDeSenal;
 import com.promethea.atlas.waypoint.telemetry.domain.Position;
 import com.promethea.atlas.waypoint.telemetry.domain.RangoDeRecorrido;
 import com.promethea.atlas.waypoint.telemetry.domain.RangoInvalidoException;
@@ -43,6 +46,8 @@ class DetalleDeVehiculoServiceTests {
     private final FichaDeVehiculo ficha =
             new FichaDeVehiculo(
                     id, "ABC123", "VAN", "Furgoneta", new BigDecimal("1000"), "IDLE", null, null);
+    private final KilometrosRecorridos kilometros =
+            new KilometrosRecorridos(new KpisProperties(ZoneOffset.UTC, Duration.ofDays(31), 200));
     private DetalleDeVehiculoService service;
 
     @BeforeEach
@@ -55,6 +60,7 @@ class DetalleDeVehiculoServiceTests {
                         posiciones,
                         alertas,
                         new LimitesDePosiciones(limites),
+                        kilometros,
                         propiedades,
                         reloj);
         when(fichas.buscar(id)).thenReturn(Mono.just(ficha));
@@ -179,6 +185,7 @@ class DetalleDeVehiculoServiceTests {
                         posiciones,
                         alertas,
                         new LimitesDePosiciones(limites),
+                        kilometros,
                         propiedades,
                         reloj);
         List<Position> recta = new java.util.ArrayList<>();
@@ -215,6 +222,55 @@ class DetalleDeVehiculoServiceTests {
                         r -> {
                             assertThat(r.reducido()).isFalse();
                             assertThat(r.puntosOriginales()).isEqualTo(1);
+                        })
+                .verifyComplete();
+    }
+
+    private Position lectura(int segundos, String lat) {
+        return Position.deTelemetria(
+                id,
+                AHORA.minusHours(1).plusSeconds(segundos),
+                new BigDecimal(lat),
+                new BigDecimal("-74.0"),
+                null,
+                null);
+    }
+
+    @Test
+    void sinPuntosNiDistanciaNiCortes() {
+        when(posiciones.recorrido(any(), any(), anyInt())).thenReturn(Flux.empty());
+
+        StepVerifier.create(service.recorrido(id, null, null))
+                .assertNext(
+                        r -> {
+                            assertThat(r.distanciaKm()).isZero();
+                            assertThat(r.cortes()).isEmpty();
+                        })
+                .verifyComplete();
+    }
+
+    @Test
+    void laDistanciaNoSumaElCorteNiElSaltoDeGps() {
+        // 0.01° de latitud son 1.11 km. El tercer punto llega tras un corte y el último es un
+        // salto imposible en un minuto.
+        when(posiciones.recorrido(any(), any(), anyInt()))
+                .thenReturn(
+                        Flux.just(
+                                lectura(0, "4.00"),
+                                lectura(60, "4.01"),
+                                lectura(600, "4.05"),
+                                lectura(660, "4.06"),
+                                lectura(720, "5.00")));
+
+        StepVerifier.create(service.recorrido(id, null, null))
+                .assertNext(
+                        r -> {
+                            assertThat(r.distanciaKm()).isEqualTo(2.2);
+                            assertThat(r.cortes())
+                                    .containsExactly(
+                                            new CorteDeSenal(
+                                                    AHORA.minusHours(1).plusSeconds(60),
+                                                    AHORA.minusHours(1).plusSeconds(600)));
                         })
                 .verifyComplete();
     }

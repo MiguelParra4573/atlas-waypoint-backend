@@ -8,7 +8,8 @@ import java.util.List;
 
 /**
  * Reduce un recorrido con Douglas-Peucker (G-WPT-041): descarta los puntos que se desvían de la
- * recta entre sus vecinos menos que la tolerancia, y conserva siempre el primero y el último.
+ * recta entre sus vecinos menos que la tolerancia, y conserva siempre el primero, el último y los
+ * dos de cada corte de señal ({@link CortesDeSenal}), para que la línea se pueda partir ahí.
  * Trabaja en metros sobre una proyección equirrectangular local, suficiente para un recorrido de
  * unas horas de un vehículo. Es iterativo: un recorrido de decenas de miles de puntos no desborda
  * la pila.
@@ -22,7 +23,7 @@ public final class SimplificadorDeRecorrido {
     /**
      * Devuelve los puntos tal cual si caben en {@code maximo}. Si no, aplica Douglas-Peucker con
      * {@code toleranciaMetros} y, mientras siga habiendo más de {@code maximo}, duplica la
-     * tolerancia: el resultado nunca supera el tope (a lo sumo queda el primero y el último).
+     * tolerancia. Solo supera el tope si los puntos que no se pueden descartar ya son más que él.
      */
     public static List<Position> reducir(
             List<Position> puntos, int maximo, double toleranciaMetros) {
@@ -35,14 +36,32 @@ public final class SimplificadorDeRecorrido {
         double[] x = new double[puntos.size()];
         double[] y = new double[puntos.size()];
         proyectar(puntos, x, y);
+        boolean[] obligatorios = obligatorios(puntos);
+        int minimo = 0;
+        for (boolean obligatorio : obligatorios) {
+            minimo += obligatorio ? 1 : 0;
+        }
         double tolerancia = Math.max(toleranciaMetros, 0.1d);
         while (true) {
-            List<Position> reducidos = douglasPeucker(puntos, x, y, tolerancia);
-            if (reducidos.size() <= maximo) {
+            List<Position> reducidos = douglasPeucker(puntos, x, y, obligatorios, tolerancia);
+            if (reducidos.size() <= Math.max(maximo, minimo)) {
                 return reducidos;
             }
             tolerancia *= 2;
         }
+    }
+
+    private static boolean[] obligatorios(List<Position> puntos) {
+        boolean[] obligatorios = new boolean[puntos.size()];
+        obligatorios[0] = true;
+        obligatorios[puntos.size() - 1] = true;
+        for (int i = 1; i < puntos.size(); i++) {
+            if (CortesDeSenal.hayCorte(puntos.get(i - 1), puntos.get(i))) {
+                obligatorios[i - 1] = true;
+                obligatorios[i] = true;
+            }
+        }
+        return obligatorios;
     }
 
     private static void proyectar(List<Position> puntos, double[] x, double[] y) {
@@ -59,13 +78,21 @@ public final class SimplificadorDeRecorrido {
     }
 
     private static List<Position> douglasPeucker(
-            List<Position> puntos, double[] x, double[] y, double tolerancia) {
+            List<Position> puntos,
+            double[] x,
+            double[] y,
+            boolean[] obligatorios,
+            double tolerancia) {
         int n = puntos.size();
-        boolean[] conservar = new boolean[n];
-        conservar[0] = true;
-        conservar[n - 1] = true;
+        boolean[] conservar = obligatorios.clone();
         Deque<int[]> pendientes = new ArrayDeque<>();
-        pendientes.push(new int[] {0, n - 1});
+        int anterior = 0;
+        for (int i = 1; i < n; i++) {
+            if (obligatorios[i]) {
+                pendientes.push(new int[] {anterior, i});
+                anterior = i;
+            }
+        }
         while (!pendientes.isEmpty()) {
             int[] tramo = pendientes.pop();
             int inicio = tramo[0];
