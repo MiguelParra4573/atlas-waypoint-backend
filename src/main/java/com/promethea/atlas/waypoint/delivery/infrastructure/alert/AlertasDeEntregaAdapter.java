@@ -10,7 +10,7 @@ import reactor.core.publisher.Mono;
 /**
  * Adaptador de {@link AlertasDeEntrega} hacia el módulo alert, por su {@code application}. La
  * alerta {@code DELIVERY_DELAYED} la abre la regla de P14 al llegar posiciones, no este aviso, así
- * que {@code retrasada} no hace nada; {@code entregada} cierra las alertas abiertas de la entrega.
+ * que {@code retrasada} no hace nada; {@code cerrada} cierra las alertas abiertas de la entrega.
  */
 @Component
 public class AlertasDeEntregaAdapter implements AlertasDeEntrega {
@@ -27,7 +27,7 @@ public class AlertasDeEntregaAdapter implements AlertasDeEntrega {
     }
 
     @Override
-    public Mono<Void> entregada(Delivery entrega) {
+    public Mono<Void> cerrada(Delivery entrega) {
         return alertas.resolverPorEntrega(Objects.requireNonNull(entrega.id()));
     }
 }

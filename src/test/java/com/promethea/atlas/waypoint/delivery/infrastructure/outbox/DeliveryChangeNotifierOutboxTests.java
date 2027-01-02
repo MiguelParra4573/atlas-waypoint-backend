@@ -9,7 +9,12 @@ import static org.mockito.Mockito.when;
 import com.promethea.atlas.waypoint.common.outbox.OutboxMensaje;
 import com.promethea.atlas.waypoint.common.outbox.OutboxStore;
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
+import com.promethea.atlas.waypoint.delivery.domain.FailureReason;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,6 +54,7 @@ class DeliveryChangeNotifierOutboxTests {
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -72,7 +78,7 @@ class DeliveryChangeNotifierOutboxTests {
         assertThat(mensaje.messageKey()).isEqualTo(vehiculo.toString());
 
         JsonNode nodo = json.readTree(mensaje.payload());
-        assertThat(nodo.get("schemaVersion").asInt()).isEqualTo(1);
+        assertThat(nodo.get("schemaVersion").asInt()).isEqualTo(2);
         assertThat(nodo.get("id").stringValue()).isEqualTo(id.toString());
         assertThat(nodo.get("vehicleId").stringValue()).isEqualTo(vehiculo.toString());
         assertThat(nodo.get("status").stringValue()).isEqualTo("IN_TRANSIT");
@@ -80,8 +86,43 @@ class DeliveryChangeNotifierOutboxTests {
                 .isEqualTo(entrega.originLocationId().toString());
         assertThat(nodo.get("cargoKg").asInt()).isEqualTo(500);
         assertThat(nodo.get("actualArrivalAt").isNull()).isTrue();
+        assertThat(nodo.get("failureReason").isNull()).isTrue();
         assertThat(OffsetDateTime.parse(nodo.get("plannedEnd").stringValue()))
                 .isEqualTo(T0.plusHours(2));
+    }
+
+    @Test
+    void laNoEntregadaLlevaSuMotivoYCumpleElContrato() throws Exception {
+        Delivery entrega =
+                guardada(UUID.randomUUID(), vehiculo)
+                        .enTransito(T0.plusMinutes(5))
+                        .noEntregada(FailureReason.REJECTED);
+
+        JsonNode mensaje = json.readTree(registrada(entrega).payload());
+        JsonNode contrato =
+                json.readTree(
+                        Files.readString(
+                                Path.of("contracts/events/delivery/deliveries.events.v2.json")));
+
+        assertThat(mensaje.get("status").stringValue()).isEqualTo("NOT_DELIVERED");
+        assertThat(mensaje.get("failureReason").stringValue()).isEqualTo("REJECTED");
+        assertThat(mensaje.propertyNames())
+                .containsExactlyInAnyOrderElementsOf(contrato.get("properties").propertyNames());
+        assertThat(contrato.get("required").valueStream().map(JsonNode::stringValue))
+                .containsExactlyInAnyOrderElementsOf(mensaje.propertyNames());
+        assertThat(contrato.get("properties").get("status").get("enum").valueStream())
+                .extracting(JsonNode::stringValue)
+                .containsExactlyInAnyOrderElementsOf(
+                        Arrays.stream(DeliveryStatus.values()).map(Enum::name).toList());
+        assertThat(
+                        contrato.get("properties")
+                                .get("failureReason")
+                                .get("enum")
+                                .valueStream()
+                                .filter(valor -> !valor.isNull()))
+                .extracting(JsonNode::stringValue)
+                .containsExactlyElementsOf(
+                        Arrays.stream(FailureReason.values()).map(Enum::name).toList());
     }
 
     @Test

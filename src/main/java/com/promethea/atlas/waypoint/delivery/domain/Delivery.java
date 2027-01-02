@@ -27,6 +27,7 @@ public record Delivery(
         OffsetDateTime plannedEnd,
         @Nullable Integer cargoKg,
         DeliveryStatus status,
+        @Nullable FailureReason failureReason,
         @Nullable OffsetDateTime actualDepartureAt,
         @Nullable OffsetDateTime actualArrivalAt,
         @Nullable OffsetDateTime originArrivedAt,
@@ -41,6 +42,9 @@ public record Delivery(
         }
         if (originLocationId.equals(destinationLocationId)) {
             throw new SameDeliveryLocationException();
+        }
+        if ((status == DeliveryStatus.NOT_DELIVERED) != (failureReason != null)) {
+            throw new IllegalArgumentException("Solo una entrega no entregada lleva motivo");
         }
     }
 
@@ -57,6 +61,7 @@ public record Delivery(
                 plannedEnd,
                 kilos,
                 status,
+                failureReason,
                 actualDepartureAt,
                 actualArrivalAt,
                 originArrivedAt,
@@ -99,6 +104,7 @@ public record Delivery(
                 null,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -113,6 +119,7 @@ public record Delivery(
                 plannedEnd,
                 cargoKg,
                 status,
+                failureReason,
                 actualDepartureAt,
                 actualArrivalAt,
                 vehicle.equals(vehicleId) ? originArrivedAt : null,
@@ -133,6 +140,7 @@ public record Delivery(
                 plannedEnd,
                 cargoKg,
                 DeliveryStatus.IN_TRANSIT,
+                failureReason,
                 salida,
                 actualArrivalAt,
                 originArrivedAt,
@@ -152,6 +160,7 @@ public record Delivery(
                 plannedEnd,
                 cargoKg,
                 DeliveryStatus.DELIVERED,
+                failureReason,
                 actualDepartureAt,
                 llegada,
                 originArrivedAt,
@@ -171,6 +180,28 @@ public record Delivery(
                 plannedEnd,
                 cargoKg,
                 DeliveryStatus.DELAYED,
+                failureReason,
+                actualDepartureAt,
+                actualArrivalAt,
+                originArrivedAt,
+                createdAt,
+                createdBy,
+                updatedBy,
+                updatedAt);
+    }
+
+    /** No hubo entrega: estado final, sin hora de llegada. */
+    public Delivery noEntregada(FailureReason motivo) {
+        return new Delivery(
+                id,
+                vehicleId,
+                originLocationId,
+                destinationLocationId,
+                plannedStart,
+                plannedEnd,
+                cargoKg,
+                DeliveryStatus.NOT_DELIVERED,
+                motivo,
                 actualDepartureAt,
                 actualArrivalAt,
                 originArrivedAt,

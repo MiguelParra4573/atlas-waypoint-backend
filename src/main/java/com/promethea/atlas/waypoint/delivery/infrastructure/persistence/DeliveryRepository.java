@@ -53,14 +53,15 @@ public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUI
     Flux<Delivery> findVencidasSinEntregar(OffsetDateTime momento);
 
     /**
-     * Escribe el estado y las horas reales solo si la fila sigue en uno de {@code previos};
-     * devuelve las filas afectadas (0 si otra transición se adelantó).
+     * Escribe el estado, su motivo y las horas reales solo si la fila sigue en uno de {@code
+     * previos}; devuelve las filas afectadas (0 si otra transición se adelantó).
      */
     @Modifying
     @Query(
             """
             UPDATE delivery
             SET status = :estado,
+                failure_reason = :motivo,
                 actual_departure_at = :salida,
                 actual_arrival_at = :llegada,
                 updated_at = now()
@@ -69,6 +70,7 @@ public interface DeliveryRepository extends ReactiveCrudRepository<Delivery, UUI
     Mono<Integer> actualizarEstadoSiEstaba(
             UUID id,
             String estado,
+            @Nullable String motivo,
             @Nullable OffsetDateTime salida,
             @Nullable OffsetDateTime llegada,
             List<String> previos);

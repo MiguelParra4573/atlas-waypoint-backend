@@ -55,11 +55,33 @@ public class PlaceStoreAdapter implements PlaceStore {
                 .bind("texto", texto)
                 .map(fila -> Objects.requireNonNull(fila.get("normalizado", String.class)))
                 .one()
-                .map(
-                        normalizado ->
-                                normalizado.isEmpty()
-                                        ? List.of()
-                                        : List.of(normalizado.split(" ")));
+                .map(PlaceStoreAdapter::separar);
+    }
+
+    @Override
+    public Mono<List<List<String>>> palabrasDeCada(List<String> textos) {
+        return db.sql(
+                        "SELECT place_normalize(texto) AS normalizado"
+                                + " FROM unnest(:textos) WITH ORDINALITY AS t (texto, orden)"
+                                + " ORDER BY orden")
+                .bind("textos", textos.toArray(String[]::new))
+                .map(fila -> separar(PlaceStoreAdapter.texto(fila, "normalizado")))
+                .all()
+                .collectList();
+    }
+
+    @Override
+    public Mono<Map<String, String>> sectores() {
+        return db.sql(
+                        "SELECT sector, place_normalize(sector) AS normalizado"
+                                + " FROM (SELECT DISTINCT sector FROM place) s")
+                .map(fila -> Map.entry(texto(fila, "sector"), texto(fila, "normalizado")))
+                .all()
+                .collectMap(Map.Entry::getKey, Map.Entry::getValue);
+    }
+
+    private static List<String> separar(String normalizado) {
+        return normalizado.isEmpty() ? List.of() : List.of(normalizado.split(" "));
     }
 
     @Override

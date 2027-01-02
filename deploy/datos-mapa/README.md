@@ -30,6 +30,9 @@ Con el mismo extracto salen archivos idénticos. Con uno nuevo hay que cambiar l
 a la vía transitable más cercana (tope 25 m), que haya calzada en el sentido de la marcha, que el
 circuito cierre, que no salga de su zona, que cada semáforo esté sobre su ruta, y que cada polígono pase la misma validación del backend.
 
+El mismo `quito.osm.pbf` alimenta el motor de rutas OSRM: cómo prepararlo y servirlo está en
+[`../README.md`](../README.md#motor-de-rutas-osrm-opcional).
+
 ## `lugares.csv.gz`
 
 CSV en UTF-8 con cabecera: `name, kind, sector, lat, lon, min_lat, min_lon, max_lat, max_lon, rank`.

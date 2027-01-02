@@ -211,12 +211,36 @@ class CambiosDelNegocioConsumerTests {
         assertThat(datos.get("status")).isEqualTo("DELAYED");
         assertThat(datos.get("cargoKg")).isEqualTo(500);
         assertThat(datos).containsKey("actualArrivalAt");
+        // Un mensaje de la versión 1 no trae motivo.
+        assertThat(datos).containsEntry("failureReason", null);
         assertThat(List.copyOf(datos.keySet()))
                 .containsExactlyElementsOf(
                         java.util.stream.Stream.concat(
                                         java.util.stream.Stream.of("schemaVersion"),
                                         CambiosDelNegocioConsumer.CAMPOS_ENTREGA.stream())
                                 .toList());
+    }
+
+    @Test
+    void laEntregaDeLaVersionDosLlevaElMotivoDeLaNoEntrega() {
+        when(empuje.entrega(any(), any())).thenReturn(Mono.empty());
+        String mensaje =
+                """
+                {"schemaVersion":2,"eventType":"DELIVERY_STATUS_CHANGED","id":"%s","vehicleId":"%s",
+                 "status":"NOT_DELIVERED","originLocationId":"%s","destinationLocationId":"%s",
+                 "plannedStart":"2026-12-15T08:00:00Z","plannedEnd":"2026-12-15T10:00:00Z",
+                 "cargoKg":500,"actualArrivalAt":null,"failureReason":"DAMAGED"}
+                """
+                        .formatted(
+                                UUID.randomUUID(), vehicleId, UUID.randomUUID(), UUID.randomUUID());
+
+        StepVerifier.create(consumidor.entrega(registro("deliveries.events", mensaje, "e1")))
+                .verifyComplete();
+
+        Map<String, Object> datos = datosEmpujadosDeEntrega();
+        assertThat(datos.get("schemaVersion")).isEqualTo(1);
+        assertThat(datos.get("status")).isEqualTo("NOT_DELIVERED");
+        assertThat(datos.get("failureReason")).isEqualTo("DAMAGED");
     }
 
     @Test

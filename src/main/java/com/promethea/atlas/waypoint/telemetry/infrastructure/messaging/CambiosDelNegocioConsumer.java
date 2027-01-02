@@ -44,8 +44,11 @@ public class CambiosDelNegocioConsumer {
      */
     static final Set<Integer> VERSIONES_ALERTA = Set.of(2, 3, 4, 5);
 
-    /** Versiones del mensaje de {@code deliveries.events} que entiende este consumidor. */
-    static final Set<Integer> VERSIONES_ENTREGA = Set.of(1);
+    /**
+     * Versiones del mensaje de {@code deliveries.events} que entiende este consumidor. La 2 añade
+     * el estado {@code NOT_DELIVERED} y su motivo ({@code failureReason}), que en la 1 sale nulo.
+     */
+    static final Set<Integer> VERSIONES_ENTREGA = Set.of(1, 2);
 
     /** Versión del {@code data} que se emite por SSE. */
     static final int VERSION_SSE = 1;
@@ -82,7 +85,8 @@ public class CambiosDelNegocioConsumer {
                     "plannedStart",
                     "plannedEnd",
                     "cargoKg",
-                    "actualArrivalAt");
+                    "actualArrivalAt",
+                    "failureReason");
 
     private static final String CABECERA_EVENT_ID = "eventId";
     private static final TypeReference<Map<String, Object>> MAPA = new TypeReference<>() {};

@@ -24,6 +24,7 @@ class AccionAuditadaTests {
         "PUT,/vehicles/" + ID + "/geofences/" + ID + ",ASIGNAR",
         "DELETE,/vehicles/" + ID + "/geofences/" + ID + ",DESASIGNAR",
         "POST,/deliveries/" + ID + "/confirm,CONFIRMAR",
+        "POST,/deliveries/" + ID + "/fail,REGISTRAR_NO_ENTREGA",
         "PUT,/users/" + ID + "/role,CAMBIAR_ROL",
         "POST,/users,CREAR",
         "PUT,/users/" + ID + ",EDITAR",

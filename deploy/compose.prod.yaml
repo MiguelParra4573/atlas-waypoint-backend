@@ -179,6 +179,21 @@ services:
     restart: unless-stopped
     networks: [interna]
 
+  # Opcional: motor de rutas (OSRM) con el mapa de Quito. El backend todavia no lo usa. Antes hay que
+  # preparar los datos en deploy/osrm (ver README). Solo se alcanza por la red interna.
+  osrm:
+    profiles: [rutas]
+    image: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
+    restart: unless-stopped
+    command: [osrm-routed, --algorithm, mld, --max-table-size, "100", /data/quito.osrm]
+    volumes:
+      - ./osrm:/data
+    networks: [interna]
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
   # Pasarela de GPS de hardware: traduce los protocolos de los equipos y reenvia JSON a
   # POST /ingesta/traccar. Da de alta solo cualquier IMEI de 15 digitos y el backend descarta los que
   # no estan registrados. Su web (8082) no sale a internet: solo se alcanza por tunel SSH.

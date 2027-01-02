@@ -25,6 +25,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
@@ -362,6 +364,111 @@ class DeliveryControllerTests {
         confirmar(entrega, tokens.con(EnumSet.of(Permission.VER_OPERACION)))
                 .expectStatus()
                 .isForbidden();
+    }
+
+    @Test
+    void noEntregarFueraDelRadioCierraLiberaElVehiculoYLaAlertaYEmiteElEvento() {
+        UUID vehiculo = vehiculo("ENT001", VehicleStatus.ACTIVE);
+        UUID entrega = enTransito(vehiculo);
+        posicion(vehiculo, 4.800000);
+        db.sql(
+                        """
+                        INSERT INTO alert (vehicle_id, delivery_id, type, severity, status)
+                        VALUES (:v, :d, 'DELIVERY_DELAYED', 'MEDIUM', 'ACTIVE')
+                        """)
+                .bind("v", vehiculo)
+                .bind("d", entrega)
+                .fetch()
+                .rowsUpdated()
+                .block();
+
+        noEntregar(entrega, "WRONG_ADDRESS")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.status")
+                .isEqualTo("NOT_DELIVERED")
+                .jsonPath("$.failureReason")
+                .isEqualTo("WRONG_ADDRESS")
+                .jsonPath("$.actualArrivalAt")
+                .isEmpty();
+
+        assertThat(texto("SELECT status AS v FROM vehicle")).isEqualTo("IDLE");
+        assertThat(texto("SELECT status AS v FROM alert")).isEqualTo("RESOLVED");
+        assertThat(
+                        texto(
+                                "SELECT payload::text AS v FROM outbox WHERE aggregate_type ="
+                                        + " 'DELIVERY'"))
+                .contains("NOT_DELIVERED", "WRONG_ADDRESS");
+        client.get()
+                .uri("/deliveries?status=NOT_DELIVERED")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.total")
+                .isEqualTo(1)
+                .jsonPath("$.items[0].failureReason")
+                .isEqualTo("WRONG_ADDRESS");
+
+        noEntregar(entrega, "WRONG_ADDRESS").expectStatus().isEqualTo(HttpStatus.CONFLICT);
+        confirmar(entrega, tokens.conTodos()).expectStatus().isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"reason\":null}",
+                "{\"reason\":\"NOT_LOADED\"}",
+                "{\"reason\":\"X\"}"
+            })
+    void noEntregarSinUnMotivoDeclarableDevuelve422EnReason(String cuerpo) {
+        UUID entrega = enTransito(vehiculo("ENT001", VehicleStatus.ACTIVE));
+
+        client.post()
+                .uri("/deliveries/{id}/fail", entrega)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(cuerpo)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("reason");
+
+        assertThat(entregas.findById(entrega).block().status())
+                .isEqualTo(DeliveryStatus.IN_TRANSIT);
+    }
+
+    @Test
+    void noEntregarSinCuerpoDevuelve422EnReason() {
+        client.post()
+                .uri("/deliveries/{id}/fail", UUID.randomUUID())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.field")
+                .isEqualTo("reason");
+    }
+
+    @Test
+    void noEntregarUnaPendienteDevuelve409() {
+        noEntregar(entregaGuardada(), "NO_TIME").expectStatus().isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private WebTestClient.ResponseSpec noEntregar(UUID entrega, String motivo) {
+        return client.post()
+                .uri("/deliveries/{id}/fail", entrega)
+                .headers(
+                        c -> c.setBearerAuth(tokens.con(EnumSet.of(Permission.CONFIRMAR_ENTREGAS))))
+                .bodyValue(Map.of("reason", motivo))
+                .exchange();
+    }
+
+    private String texto(String sql) {
+        return db.sql(sql).map(fila -> fila.get("v", String.class)).one().block();
     }
 
     private WebTestClient.ResponseSpec confirmar(UUID entrega, String token) {
