@@ -202,6 +202,47 @@ class PlanDeWorkdayTests {
                 p.loaded());
     }
 
+    /** Cada motivo, en el orden en que se dicen. */
+    @Test
+    void loQueImpideConfirmar() {
+        Workday sinTrazo = conDosParadas(null);
+        Workday trazada = sinTrazo.conTrazo(trazado(1, 1, 30_000));
+        int kilos = trazada.totalKg();
+
+        trazada.exigirConfirmable(LUNES, true, kilos);
+        trazada.exigirConfirmable(LUNES.minusDays(7), true, null);
+        assertThat(trazada.overtimeMinutes()).as("pasarse de hora no impide").isPositive();
+        noConfirma(trazada, LUNES.plusDays(1), false, 1, "La fecha de la ruta ya pasó");
+        noConfirma(trazada.conParadas(List.of()), LUNES, false, 1, "no tiene paquetes");
+        noConfirma(trazada, LUNES, false, 1, "no está operativo");
+        noConfirma(sinTrazo, LUNES, true, kilos - 7, "supera en 7 kg");
+        noConfirma(sinTrazo, LUNES, true, kilos, "Falta el recorrido");
+    }
+
+    private static void noConfirma(
+            Workday jornada, LocalDate hoy, boolean operativo, int capacidad, String motivo) {
+        assertThatThrownBy(() -> jornada.exigirConfirmable(hoy, operativo, capacidad))
+                .isInstanceOf(WorkdayNotConfirmableException.class)
+                .hasMessageContaining(motivo);
+    }
+
+    @Test
+    void cambiaDeVehiculoSoloAntesDeSalirYSiCabe() {
+        Workday confirmada = conDosParadas(null).confirmada();
+        UUID otro = UUID.randomUUID();
+
+        Workday movida = confirmada.enVehiculo(otro, true, null);
+        assertThat(movida.vehicleId()).isEqualTo(otro);
+        assertThat(movida.status()).isEqualTo(WorkdayStatus.CONFIRMED);
+        assertThatThrownBy(() -> confirmada.enVehiculo(otro, false, null))
+                .isInstanceOf(InvalidWorkdayVehicleException.class);
+        assertThatThrownBy(() -> confirmada.enVehiculo(otro, true, 1))
+                .isInstanceOf(InvalidWorkdayVehicleException.class);
+        Workday enCurso = confirmada.iniciada(a("09:00"), false);
+        assertThatThrownBy(() -> enCurso.enVehiculo(otro, true, null))
+                .isInstanceOf(WorkdayVehicleNotChangeableException.class);
+    }
+
     @Test
     void sinTrazadoQuedaSinRutaYSinExceso() {
         Workday jornada =

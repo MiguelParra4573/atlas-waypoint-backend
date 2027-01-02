@@ -3,16 +3,37 @@ package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 import com.promethea.atlas.waypoint.delivery.application.WorkdayStore;
 import java.util.Collection;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /** Los paquetes de las jornadas: las filas de {@code delivery} con jornada o con código. */
 @Repository
 interface PackageRepository extends ReactiveCrudRepository<PackageRow, UUID> {
 
     Flux<PackageRow> findByWorkdayIdOrderByPackageCode(UUID workdayId);
+
+    @Modifying
+    @Query(
+            """
+            UPDATE delivery SET vehicle_id = :vehiculo, updated_at = now()
+            WHERE workday_id = :jornada
+            """)
+    Mono<Integer> asignar(UUID jornada, @Nullable UUID vehiculo);
+
+    @Modifying
+    @Query(
+            """
+            UPDATE delivery
+            SET workday_id = NULL, workday_stop_id = NULL, vehicle_id = NULL, loaded = false,
+                updated_at = now()
+            WHERE workday_id = :jornada
+            """)
+    Mono<Integer> soltar(UUID jornada);
 
     @Query(
             """

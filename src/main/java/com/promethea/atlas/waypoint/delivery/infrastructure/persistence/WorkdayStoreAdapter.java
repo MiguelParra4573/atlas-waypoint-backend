@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,11 +57,7 @@ public class WorkdayStoreAdapter implements WorkdayStore {
     public Mono<Workday> crear(Workday jornada) {
         return conId(jornada.origin())
                 .flatMap(origen -> jornadas.save(WorkdayRow.de(jornada, origen)))
-                .onErrorMap(
-                        viola("uq_workday_vehicle_date"),
-                        ex ->
-                                new WorkdayAlreadyExistsException(
-                                        jornada.vehicleId(), jornada.date()))
+                .onErrorMap(viola("uq_workday_vehicle_date"), ex -> yaTieneUna(jornada))
                 .flatMap(fila -> guardarParadas(jornada, fila));
     }
 
@@ -282,6 +279,31 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                         nueva.departureEstimated(),
                         nueva.closedAt())
                 .map(filas -> filas > 0);
+    }
+
+    @Override
+    public Mono<Boolean> cambiarVehiculo(Workday nueva) {
+        return jornadas.actualizarVehiculoSiEstaba(
+                        Objects.requireNonNull(nueva.id()),
+                        nueva.status().name(),
+                        nueva.version(),
+                        nueva.vehicleId())
+                .onErrorMap(viola("uq_workday_vehicle_date"), ex -> yaTieneUna(nueva))
+                .map(filas -> filas > 0);
+    }
+
+    private static WorkdayAlreadyExistsException yaTieneUna(Workday jornada) {
+        return new WorkdayAlreadyExistsException(jornada.vehicleId(), jornada.date());
+    }
+
+    @Override
+    public Mono<Void> asignarPaquetes(UUID jornada, @Nullable UUID vehiculo) {
+        return paquetes.asignar(jornada, vehiculo).then();
+    }
+
+    @Override
+    public Mono<Void> soltarPaquetes(UUID jornada) {
+        return paquetes.soltar(jornada).then();
     }
 
     private static Predicate<Throwable> viola(String restriccion) {
