@@ -11,6 +11,7 @@ final class NombresDeEstado {
             case IN_TRANSIT -> "en tránsito";
             case DELIVERED -> "entregada";
             case DELAYED -> "retrasada";
+            case NOT_DELIVERED -> "no entregada";
         };
     }
 }

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MiguelParra4573/atlas-waypoint-backend/contracts/events/delivery/deliveries.events.v2.json",
+  "title": "EntregaEvento v2",
+  "description": "Una entrega que cambió de estado, en el topic deliveries.events. La escribe el outbox transaccional (T01) en la misma transacción que el cambio y la publica el relé con clave vehicleId (o el id de la entrega si no tiene vehículo) y cabecera eventId. Entrega al menos una vez: el consumidor deduplica por eventId. El stream SSE la consume y emite el evento delivery con estos campos, sin eventType. La versión 2 añade el estado NOT_DELIVERED y failureReason, que solo va con ese estado. Un cambio de forma sube schemaVersion y crea un archivo nuevo; este no se edita.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "eventType", "id", "vehicleId", "status", "originLocationId", "destinationLocationId", "plannedStart", "plannedEnd", "cargoKg", "actualArrivalAt", "failureReason"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "eventType": { "const": "DELIVERY_STATUS_CHANGED" },
+    "id": { "type": "string", "format": "uuid" },
+    "vehicleId": { "type": ["string", "null"], "format": "uuid" },
+    "status": { "enum": ["PENDING", "IN_TRANSIT", "DELAYED", "DELIVERED", "NOT_DELIVERED"] },
+    "originLocationId": { "type": "string", "format": "uuid" },
+    "destinationLocationId": { "type": "string", "format": "uuid" },
+    "plannedStart": { "type": "string", "format": "date-time" },
+    "plannedEnd": { "type": "string", "format": "date-time" },
+    "cargoKg": { "type": ["integer", "null"] },
+    "actualArrivalAt": { "type": ["string", "null"], "format": "date-time" },
+    "failureReason": { "enum": ["RECIPIENT_ABSENT", "WRONG_ADDRESS", "REJECTED", "DAMAGED", "NO_TIME", "NOT_LOADED", null] }
+  }
+}

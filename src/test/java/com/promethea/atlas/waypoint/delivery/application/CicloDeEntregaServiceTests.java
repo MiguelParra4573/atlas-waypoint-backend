@@ -13,6 +13,7 @@ import com.promethea.atlas.waypoint.delivery.domain.Delivery;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotConfirmableException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryOutsideDestinationException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
+import com.promethea.atlas.waypoint.delivery.domain.FailureReason;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -73,7 +74,7 @@ class CicloDeEntregaServiceTests {
         when(entregas.transicionar(any(), any())).thenReturn(Mono.just(true));
         when(entregas.registrarLlegadaAlOrigen(any(), any(), any())).thenReturn(Mono.just(true));
         when(alertas.retrasada(any())).thenReturn(Mono.empty());
-        when(alertas.entregada(any())).thenReturn(Mono.empty());
+        when(alertas.cerrada(any())).thenReturn(Mono.empty());
         when(puntos.buscarPorId(origen.id())).thenReturn(Mono.just(origen));
         when(puntos.buscarPorId(destino.id())).thenReturn(Mono.just(destino));
     }
@@ -380,7 +381,7 @@ class CicloDeEntregaServiceTests {
                         })
                 .verifyComplete();
 
-        verify(alertas).entregada(any());
+        verify(alertas).cerrada(any());
     }
 
     @Test
@@ -479,6 +480,58 @@ class CicloDeEntregaServiceTests {
         verify(entregas, never()).transicionar(any(), any());
     }
 
+    @Test
+    void noEntregarCierraSinMirarLaPosicionLiberaElVehiculoYCierraLaAlerta() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO).retrasada();
+        cuandoSeBusca(entrega);
+
+        StepVerifier.create(service.noEntregar(entrega.id(), FailureReason.WRONG_ADDRESS))
+                .assertNext(
+                        e -> {
+                            assertThat(e.status()).isEqualTo(DeliveryStatus.NOT_DELIVERED);
+                            assertThat(e.failureReason()).isEqualTo(FailureReason.WRONG_ADDRESS);
+                            assertThat(e.actualArrivalAt()).isNull();
+                        })
+                .verifyComplete();
+
+        verify(posiciones, never()).de(any());
+        verify(notificador).cambio(any());
+        verify(alertas).cerrada(any());
+        verify(vehiculos).liberarSiActivo(vehiculo);
+    }
+
+    @Test
+    void noEntregarConOtraEntregaEnCursoNoLiberaElVehiculo() {
+        Delivery entrega = pendiente(INICIO).enTransito(INICIO);
+        cuandoSeBusca(entrega);
+        when(entregas.activasDelVehiculo(vehiculo))
+                .thenReturn(Flux.just(pendiente(INICIO).enTransito(INICIO)));
+
+        StepVerifier.create(service.noEntregar(entrega.id(), FailureReason.REJECTED))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        verify(vehiculos, never()).liberarSiActivo(any());
+    }
+
+    @Test
+    void noEntregarLoQueNoEstaEnCursoFalla() {
+        Delivery pendiente = pendiente(INICIO);
+        Delivery noEntregada =
+                pendiente(INICIO).enTransito(INICIO).noEntregada(FailureReason.DAMAGED);
+        cuandoSeBusca(pendiente);
+        cuandoSeBusca(noEntregada);
+
+        StepVerifier.create(service.noEntregar(pendiente.id(), FailureReason.NO_TIME))
+                .expectError(DeliveryNotConfirmableException.class)
+                .verify();
+        StepVerifier.create(service.noEntregar(noEntregada.id(), FailureReason.NO_TIME))
+                .expectError(DeliveryNotConfirmableException.class)
+                .verify();
+
+        verify(entregas, never()).transicionar(any(), any());
+    }
+
     private List<Delivery> transicionadas(int veces) {
         var captor = ArgumentCaptor.forClass(Delivery.class);
         verify(entregas, times(veces)).transicionar(captor.capture(), any());
@@ -509,6 +562,7 @@ class CicloDeEntregaServiceTests {
                 e.plannedEnd(),
                 e.cargoKg(),
                 e.status(),
+                e.failureReason(),
                 e.actualDepartureAt(),
                 e.actualArrivalAt(),
                 INICIO,
@@ -547,6 +601,7 @@ class CicloDeEntregaServiceTests {
                 base.plannedEnd(),
                 base.cargoKg(),
                 base.status(),
+                null,
                 null,
                 null,
                 null,

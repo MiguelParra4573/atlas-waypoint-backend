@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
 
 import com.promethea.atlas.waypoint.delivery.domain.Delivery;
+import com.promethea.atlas.waypoint.delivery.domain.FailureReason;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -15,9 +16,11 @@ public record DeliveryResponse(
         OffsetDateTime plannedEnd,
         @Nullable Integer cargoKg,
         String status,
-        @Nullable OffsetDateTime actualArrivalAt) {
+        @Nullable OffsetDateTime actualArrivalAt,
+        @Nullable String failureReason) {
 
     public static DeliveryResponse desde(Delivery entrega) {
+        FailureReason motivo = entrega.failureReason();
         return new DeliveryResponse(
                 Objects.requireNonNull(entrega.id()),
                 entrega.vehicleId(),
@@ -27,6 +30,7 @@ public record DeliveryResponse(
                 entrega.plannedEnd(),
                 entrega.cargoKg(),
                 entrega.status().name(),
-                entrega.actualArrivalAt());
+                entrega.actualArrivalAt(),
+                motivo == null ? null : motivo.name());
     }
 }

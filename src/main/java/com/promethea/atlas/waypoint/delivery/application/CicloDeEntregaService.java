@@ -5,11 +5,13 @@ import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotConfirmableExcept
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryNotFoundException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryOutsideDestinationException;
 import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
+import com.promethea.atlas.waypoint.delivery.domain.FailureReason;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -17,10 +19,11 @@ import reactor.core.publisher.Mono;
 /**
  * Caso de uso de P13: mueve la entrega por su máquina de estados. PENDING pasa a IN_TRANSIT al
  * salir del origen después de haber estado en él, IN_TRANSIT a DELAYED al vencer la ventana, y la
- * confirmación del despachador la lleva a DELIVERED, y solo ella (G-WPT-025). Cada transición es un
- * UPDATE condicional al estado previo: si otra se adelantó, no se escribe nada (409 al confirmar,
- * se omite en el resto). {@link #alLlegarPosicion} lo llama la ingesta de telemetría con cada
- * posición aceptada (G-WPT-019) y {@link #marcarVencidas} el barrido programado (G-WPT-024).
+ * confirmación del despachador la lleva a DELIVERED, y solo ella (G-WPT-025); si en cambio registra
+ * que no se entregó, a NOT_DELIVERED. Cada transición es un UPDATE condicional al estado previo: si
+ * otra se adelantó, no se escribe nada (409 si la pidió una persona, se omite en el resto). {@link
+ * #alLlegarPosicion} lo llama la ingesta de telemetría con cada posición aceptada (G-WPT-019) y
+ * {@link #marcarVencidas} el barrido programado (G-WPT-024).
  */
 @Service
 public class CicloDeEntregaService {
@@ -136,17 +139,41 @@ public class CicloDeEntregaService {
                                                     () ->
                                                             new DeliveryOutsideDestinationException(
                                                                     deliveryId)))
-                                    .flatMap(destino -> entregar(entrega));
+                                    .flatMap(
+                                            destino ->
+                                                    cerrar(
+                                                            entrega.entregada(
+                                                                    OffsetDateTime.now(reloj)),
+                                                            DeliveryNotConfirmableException::new));
                         });
     }
 
-    /** Escribe DELIVERED solo si la entrega sigue en curso; si no, otra confirmación ganó. */
-    private Mono<Delivery> entregar(Delivery entrega) {
-        UUID id = Objects.requireNonNull(entrega.id());
-        Delivery entregada = entrega.entregada(OffsetDateTime.now(reloj));
-        return cambios.transicionar(entregada, EN_CURSO)
+    /**
+     * Registra que la entrega en curso no se pudo hacer. No exige estar cerca del destino: un
+     * motivo como la dirección equivocada se descubre fuera de su radio.
+     */
+    public Mono<Delivery> noEntregar(UUID deliveryId, FailureReason motivo) {
+        return entregas.buscarPorId(deliveryId)
+                .switchIfEmpty(Mono.error(() -> new DeliveryNotFoundException(deliveryId)))
+                .flatMap(
+                        entrega ->
+                                entrega.status().enCurso()
+                                        ? cerrar(
+                                                entrega.noEntregada(motivo),
+                                                DeliveryNotConfirmableException::alNoEntregar)
+                                        : Mono.error(
+                                                DeliveryNotConfirmableException.alNoEntregar(
+                                                        deliveryId, entrega.status())));
+    }
+
+    /** Escribe el estado final solo si la entrega sigue en curso; si no, otra petición ganó. */
+    private Mono<Delivery> cerrar(
+            Delivery cerrada,
+            BiFunction<UUID, DeliveryStatus, DeliveryNotConfirmableException> rechazo) {
+        UUID id = Objects.requireNonNull(cerrada.id());
+        return cambios.transicionar(cerrada, EN_CURSO)
                 .filter(cambio -> cambio)
-                .map(cambio -> entregada)
+                .map(cambio -> cerrada)
                 .switchIfEmpty(
                         Mono.defer(
                                 () ->
@@ -154,7 +181,7 @@ public class CicloDeEntregaService {
                                                 .flatMap(
                                                         actual ->
                                                                 Mono.<Delivery>error(
-                                                                        new DeliveryNotConfirmableException(
+                                                                        rechazo.apply(
                                                                                 id,
                                                                                 actual
                                                                                         .status())))));
