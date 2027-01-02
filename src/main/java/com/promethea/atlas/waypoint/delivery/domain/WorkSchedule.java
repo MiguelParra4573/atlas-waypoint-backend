@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -91,14 +92,17 @@ public record WorkSchedule(
         return new WorkSchedule(null, lunesAViernes, 60, 60, null, 120, 5);
     }
 
+    /** La entrada y la salida de esa fecha; vacío si no es laborable. */
+    public Optional<Day> dia(LocalDate fecha) {
+        return days.stream().filter(dia -> dia.dayOfWeek() == fecha.getDayOfWeek()).findFirst();
+    }
+
     /**
      * Las horas de la jornada en una fecha local. El vehículo sale al terminar la carga y regresa
      * antes del fin de la jornada: el margen de cierre se descuenta antes del cierre.
      */
     public WorkdayHours para(LocalDate fecha) {
-        return days.stream()
-                .filter(dia -> dia.dayOfWeek() == fecha.getDayOfWeek())
-                .findFirst()
+        return dia(fecha)
                 .map(dia -> jornada(fecha, dia))
                 .orElseGet(() -> new WorkdayHours(fecha, false, null, null, 0));
     }

@@ -1,8 +1,14 @@
 package com.promethea.atlas.waypoint.delivery.application;
 
+import com.promethea.atlas.waypoint.delivery.domain.DeliveryStatus;
 import com.promethea.atlas.waypoint.delivery.domain.Workday;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayStatus;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /** Puerto de salida de las jornadas, con sus paradas y paquetes. */
@@ -17,6 +23,27 @@ public interface WorkdayStore {
     Mono<Workday> crear(Workday jornada);
 
     Mono<Workday> buscarPorId(UUID id);
+
+    /** El último intento de cada código que ya existe, en una sola consulta. */
+    Flux<UltimoIntento> ultimosIntentos(Collection<String> codigos);
+
+    /**
+     * Las jornadas sin cancelar de esos vehículos en esas fechas, con su peso y sus paradas, en una
+     * sola consulta.
+     */
+    Flux<JornadaVigente> vigentes(Collection<UUID> vehiculos, Collection<LocalDate> fechas);
+
+    record UltimoIntento(String packageCode, DeliveryStatus status) {}
+
+    record JornadaVigente(
+            UUID id,
+            UUID vehicleId,
+            LocalDate date,
+            WorkdayStatus status,
+            int totalKg,
+            List<Coordenada> paradas) {}
+
+    record Coordenada(BigDecimal lat, BigDecimal lon) {}
 
     /**
      * Guarda el estado, la salida y el cierre solo si la jornada sigue en {@code previo} y en la

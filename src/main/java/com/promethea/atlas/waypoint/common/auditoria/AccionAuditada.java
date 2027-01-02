@@ -37,9 +37,13 @@ public record AccionAuditada(
                     "distribution-centers",
                     "delivery-window-templates",
                     "work-schedules",
+                    "workdays",
                     "gps-devices",
                     "vehicle-types",
                     "alerts");
+
+    /** Van por POST porque llevan un cuerpo, pero no guardan nada. */
+    private static final Set<String> SOLO_CONSULTAN = Set.of("workdays/preview");
 
     private static final Set<String> ESCRITURAS = Set.of("POST", "PUT", "PATCH", "DELETE");
 
@@ -50,8 +54,9 @@ public record AccionAuditada(
         if (!ESCRITURAS.contains(metodo)) {
             return Optional.empty();
         }
-        String[] segmentos = ruta.replaceAll("^/+|/+$", "").split("/", -1);
-        if (segmentos.length == 0 || !RAICES.contains(segmentos[0])) {
+        String limpia = ruta.replaceAll("^/+|/+$", "");
+        String[] segmentos = limpia.split("/", -1);
+        if (SOLO_CONSULTAN.contains(limpia) || !RAICES.contains(segmentos[0])) {
             return Optional.empty();
         }
         // POST /alerts/acknowledge actúa sobre la colección: la acción va donde iría la entidad.

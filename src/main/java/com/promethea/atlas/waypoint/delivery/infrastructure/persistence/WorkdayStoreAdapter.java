@@ -8,6 +8,8 @@ import com.promethea.atlas.waypoint.delivery.domain.WorkdayAlreadyExistsExceptio
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayPackage;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayStatus;
 import com.promethea.atlas.waypoint.delivery.domain.WorkdayStop;
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -141,6 +143,40 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                                                                                 parada.id(),
                                                                                 List.of())))
                                                 .toList()));
+    }
+
+    @Override
+    public Flux<UltimoIntento> ultimosIntentos(Collection<String> codigos) {
+        // Un IN vacío no es SQL válido.
+        return codigos.isEmpty() ? Flux.empty() : paquetes.ultimosIntentos(codigos);
+    }
+
+    @Override
+    public Flux<JornadaVigente> vigentes(Collection<UUID> vehiculos, Collection<LocalDate> fechas) {
+        if (vehiculos.isEmpty() || fechas.isEmpty()) {
+            return Flux.empty();
+        }
+        return jornadas.vigentes(vehiculos, fechas)
+                .collect(Collectors.groupingBy(WorkdayRepository.ParadaVigente::id))
+                .flatMapIterable(Map::values)
+                .map(WorkdayStoreAdapter::vigente);
+    }
+
+    private static JornadaVigente vigente(List<WorkdayRepository.ParadaVigente> filas) {
+        WorkdayRepository.ParadaVigente jornada = filas.get(0);
+        List<Coordenada> paradas =
+                filas.stream()
+                        .filter(fila -> fila.lat() != null)
+                        .map(fila -> new Coordenada(fila.lat(), fila.lon()))
+                        .toList();
+        return new JornadaVigente(
+                jornada.id(),
+                jornada.vehicleId(),
+                jornada.workDate(),
+                jornada.status(),
+                Math.toIntExact(
+                        filas.stream().mapToLong(WorkdayRepository.ParadaVigente::cargoKg).sum()),
+                paradas);
     }
 
     @Override

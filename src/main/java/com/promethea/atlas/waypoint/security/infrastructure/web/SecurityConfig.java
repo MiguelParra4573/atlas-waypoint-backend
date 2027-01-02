@@ -144,6 +144,8 @@ public class SecurityConfig {
                 .pathMatchers(HttpMethod.GET, "/places")
                 .hasAnyAuthority(
                         Permission.GESTIONAR_GEOCERCAS.name(), Permission.GESTIONAR_ENTREGAS.name())
+                .pathMatchers(HttpMethod.POST, "/workdays/preview")
+                .hasAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers(HttpMethod.POST, "/deliveries/{id}/confirm", "/deliveries/{id}/fail")
                 .hasAuthority(Permission.CONFIRMAR_ENTREGAS.name())
                 .pathMatchers("/deliveries/**")
