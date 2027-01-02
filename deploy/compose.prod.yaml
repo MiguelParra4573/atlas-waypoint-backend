@@ -147,6 +147,8 @@ services:
       WAYPOINT_TRACCAR_SECRETO: ${WAYPOINT_TRACCAR_SECRETO:?define WAYPOINT_TRACCAR_SECRETO en deploy/.env}
       WAYPOINT_GPS_PHONE_URL_BASE: https://api.${DOMINIO}
       WAYPOINT_GPS_GATEWAY_HOST: ${DOMINIO}
+      # Solo responde si se levanta el servicio osrm (profile rutas).
+      WAYPOINT_RUTAS_URL: http://osrm:5000
       WAYPOINT_GPS_MARCAS_ABIERTAS: ${WAYPOINT_GPS_MARCAS_ABIERTAS:-teltonika,concox,sinotrack}
       JAVA_OPTS: ${BACKEND_JAVA_OPTS:--XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError}
     networks: [interna]
