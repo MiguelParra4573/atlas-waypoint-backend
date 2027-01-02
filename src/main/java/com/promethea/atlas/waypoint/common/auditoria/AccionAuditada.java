@@ -97,7 +97,10 @@ public record AccionAuditada(
         String accion =
                 CON_CARGA_MASIVA.contains(segmentos[0]) && "bulk".equals(referencia)
                         ? "CARGA_MASIVA"
-                        : accion(metodo, sufijo);
+                        // Una ruta siempre tiene vehículo: no se asigna, se cambia.
+                        : "workdays".equals(segmentos[0]) && "vehicle".equals(sufijo)
+                                ? "CAMBIAR_VEHICULO"
+                                : accion(metodo, sufijo);
         return Optional.of(new AccionAuditada(accion, segmentos[0], id, referencia));
     }
 
@@ -126,6 +129,8 @@ public record AccionAuditada(
             case "assign" -> "ASIGNAR";
             case "unassign", "release" -> "DESASIGNAR";
             case "confirm" -> "CONFIRMAR";
+            case "reopen" -> "REABRIR";
+            case "cancel" -> "CANCELAR";
             case "fail" -> "REGISTRAR_NO_ENTREGA";
             case "acknowledge" -> "RECONOCER";
             case "resolve" -> "RESOLVER";

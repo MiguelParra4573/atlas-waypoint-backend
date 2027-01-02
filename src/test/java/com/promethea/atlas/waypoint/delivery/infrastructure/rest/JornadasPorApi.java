@@ -27,6 +27,7 @@ import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTest
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -236,5 +237,26 @@ abstract class JornadasPorApi {
             Thread.onSpinWait();
         }
         assertThat(contar("audit_log WHERE " + donde)).isEqualTo(esperadas);
+    }
+
+    static final String CAMBIO =
+            "La ruta cambió mientras tanto. Vuelve a cargarla y repite el cambio.";
+
+    static WorkdayResponse jornada(WebTestClient.ResponseSpec respuesta) {
+        return respuesta
+                .expectStatus()
+                .isOk()
+                .expectBody(WorkdayResponse.class)
+                .returnResult()
+                .getResponseBody();
+    }
+
+    static void conflicto(WebTestClient.ResponseSpec respuesta, String mensaje) {
+        respuesta
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo(mensaje);
     }
 }

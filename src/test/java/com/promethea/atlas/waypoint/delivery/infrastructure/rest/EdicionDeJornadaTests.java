@@ -47,27 +47,6 @@ class EdicionDeJornadaTests extends JornadasPorApi {
                 .exchange();
     }
 
-    private static WorkdayResponse jornada(WebTestClient.ResponseSpec respuesta) {
-        return respuesta
-                .expectStatus()
-                .isOk()
-                .expectBody(WorkdayResponse.class)
-                .returnResult()
-                .getResponseBody();
-    }
-
-    private static void conflicto(WebTestClient.ResponseSpec respuesta, String mensaje) {
-        respuesta
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo(mensaje);
-    }
-
-    private static final String CAMBIO =
-            "La ruta cambió mientras tanto. Vuelve a cargarla y repite el cambio.";
-
     private static List<UUID> paradas(WorkdayResponse jornada) {
         return jornada.stops().stream().map(WorkdayResponse.Stop::id).toList();
     }

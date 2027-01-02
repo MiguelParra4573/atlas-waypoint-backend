@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.common.FiltroInvalidoException;
 import com.promethea.atlas.waypoint.common.ParametrosDeFiltro;
 import com.promethea.atlas.waypoint.common.auditoria.AccionAuditada;
 import com.promethea.atlas.waypoint.delivery.application.CargaDePaquetes;
+import com.promethea.atlas.waypoint.delivery.application.CicloDeJornada;
 import com.promethea.atlas.waypoint.delivery.application.EdicionDeJornada;
 import com.promethea.atlas.waypoint.delivery.application.FiltroDeJornadas;
 import com.promethea.atlas.waypoint.delivery.application.RevisionDePaquetes;
@@ -39,16 +40,19 @@ public class WorkdayController {
     private final CargaDePaquetes carga;
     private final WorkdayService jornadas;
     private final EdicionDeJornada edicion;
+    private final CicloDeJornada ciclo;
 
     public WorkdayController(
             RevisionDePaquetes revision,
             CargaDePaquetes carga,
             WorkdayService jornadas,
-            EdicionDeJornada edicion) {
+            EdicionDeJornada edicion,
+            CicloDeJornada ciclo) {
         this.revision = revision;
         this.carga = carga;
         this.jornadas = jornadas;
         this.edicion = edicion;
+        this.ciclo = ciclo;
     }
 
     @PostMapping("/preview")
@@ -189,6 +193,69 @@ public class WorkdayController {
     public Mono<WorkdayResponse> quitar(
             @PathVariable UUID id, @PathVariable UUID deliveryId, @RequestParam int version) {
         return edicion.quitar(id, version, deliveryId).map(WorkdayResponse::desde);
+    }
+
+    @PostMapping("/{id}/confirm")
+    @Operation(
+            summary = "Confirma un borrador: queda listo para salir",
+            description =
+                    "Sus paquetes quedan asignados al vehículo. Pasarse de la hora límite no impide"
+                            + " confirmar.")
+    @ApiResponse(responseCode = "200", description = "La jornada confirmada")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe")
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "La jornada cambió o no está en borrador; o tiene exceso de peso, le falta el"
+                            + " trazo, no lleva paquetes, su fecha pasó o su vehículo no está"
+                            + " operativo")
+    public Mono<WorkdayResponse> confirmar(
+            @PathVariable UUID id, @Valid @RequestBody WorkdayVersionRequest request) {
+        return ciclo.confirmar(id, request.version()).map(WorkdayResponse::desde);
+    }
+
+    @PostMapping("/{id}/reopen")
+    @Operation(
+            summary = "Vuelve a borrador una jornada confirmada que no ha salido",
+            description = "Sus paquetes siguen en ella, sin vehículo hasta confirmarla otra vez.")
+    @ApiResponse(responseCode = "200", description = "La jornada en borrador")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe")
+    @ApiResponse(responseCode = "409", description = "La jornada cambió o no está confirmada")
+    public Mono<WorkdayResponse> reabrir(
+            @PathVariable UUID id, @Valid @RequestBody WorkdayVersionRequest request) {
+        return ciclo.reabrir(id, request.version()).map(WorkdayResponse::desde);
+    }
+
+    @PostMapping("/{id}/cancel")
+    @Operation(
+            summary = "Cancela una jornada que no ha salido",
+            description =
+                    "Sus paquetes quedan libres, sin jornada ni vehículo, y el vehículo puede tener"
+                            + " otra jornada ese día. La cancelada conserva sus paradas, vacías.")
+    @ApiResponse(responseCode = "200", description = "La jornada cancelada")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe")
+    @ApiResponse(responseCode = "409", description = "La jornada cambió, ya salió o ya se canceló")
+    public Mono<WorkdayResponse> cancelar(
+            @PathVariable UUID id, @Valid @RequestBody WorkdayVersionRequest request) {
+        return ciclo.cancelar(id, request.version()).map(WorkdayResponse::desde);
+    }
+
+    @PutMapping("/{id}/vehicle")
+    @Operation(
+            summary = "Pasa una jornada que no ha salido a otro vehículo",
+            description = "Si está confirmada, sus paquetes pasan con ella.")
+    @ApiResponse(responseCode = "200", description = "La jornada con su vehículo nuevo")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe")
+    @ApiResponse(
+            responseCode = "409",
+            description = "La jornada cambió o ya salió, o el vehículo ya tiene una ese día")
+    @ApiResponse(
+            responseCode = "422",
+            description = "El vehículo no existe, no está operativo o no tiene capacidad")
+    public Mono<WorkdayResponse> cambiarVehiculo(
+            @PathVariable UUID id, @Valid @RequestBody WorkdayVehicleRequest request) {
+        return ciclo.cambiarVehiculo(id, request.version(), request.vehicleId())
+                .map(WorkdayResponse::desde);
     }
 
     private static LocalDate dia(String parametro, @Nullable String valor, String siFalta) {
