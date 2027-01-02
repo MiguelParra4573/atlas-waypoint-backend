@@ -94,6 +94,13 @@ public class CalendarioDeFeriados {
                 .flatMap(Mono::justOrEmpty);
     }
 
+    /** Las fechas entre las dos, incluidas, que son feriado; una suspensión no cuenta. */
+    public Flux<LocalDate> feriadosEntre(LocalDate desde, LocalDate hasta) {
+        return store.entre(desde, hasta)
+                .filter(feriado -> feriado.clase() == ClaseDeFeriado.FERIADO)
+                .map(Feriado::fecha);
+    }
+
     /** Descarta la caché: la siguiente lectura va a la base. */
     public void invalidar() {
         cache.clear();
