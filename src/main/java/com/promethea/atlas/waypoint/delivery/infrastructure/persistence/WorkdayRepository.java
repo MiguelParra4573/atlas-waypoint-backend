@@ -44,6 +44,64 @@ interface WorkdayRepository extends ReactiveCrudRepository<WorkdayRow, UUID> {
             """)
     Flux<ParadaVigente> vigentes(Collection<UUID> vehiculos, Collection<LocalDate> fechas);
 
+    /** Una jornada de la lista, con las columnas sueltas. */
+    record FilaDeLista(
+            UUID id,
+            int version,
+            LocalDate workDate,
+            UUID vehicleId,
+            UUID centerId,
+            String centerName,
+            WorkdayStatus status,
+            OffsetDateTime departureAt,
+            OffsetDateTime returnLimitAt,
+            int serviceMinutes,
+            int breakMinutes,
+            @Nullable Integer distanceM,
+            @Nullable OffsetDateTime plannedReturnAt,
+            int stopCount,
+            int packageCount,
+            int totalKg) {}
+
+    @Query(
+            """
+            SELECT w.id, w.version, w.work_date, w.vehicle_id, w.center_id, c.name AS center_name,
+                   w.status, w.departure_at, w.return_limit_at, w.service_minutes, w.break_minutes,
+                   w.distance_m, w.planned_return_at, p.package_count, p.total_kg,
+                   (SELECT count(*) FROM workday_stop s WHERE s.workday_id = w.id) AS stop_count
+            FROM workday w
+            JOIN distribution_center c ON c.id = w.center_id
+            CROSS JOIN LATERAL (
+              SELECT count(*) AS package_count, COALESCE(SUM(d.cargo_kg), 0) AS total_kg
+              FROM delivery d WHERE d.workday_id = w.id) p
+            WHERE w.work_date BETWEEN :desde AND :hasta
+              AND (CAST(:vehiculo AS uuid) IS NULL OR w.vehicle_id = CAST(:vehiculo AS uuid))
+              AND (CAST(:estado AS varchar) IS NULL OR w.status = CAST(:estado AS varchar))
+            """)
+    Flux<FilaDeLista> listar(
+            LocalDate desde, LocalDate hasta, @Nullable UUID vehiculo, @Nullable String estado);
+
+    /** Devuelve las filas afectadas: 0 si no es un borrador o ya no está en {@code version}. */
+    @Modifying
+    @Query(
+            """
+            UPDATE workday
+            SET return_polyline = :regreso,
+                distance_m = :metros,
+                duration_s = :segundos,
+                planned_return_at = :vuelta,
+                version = version + 1,
+                updated_at = now()
+            WHERE id = :id AND status = 'DRAFT' AND version = :version
+            """)
+    Mono<Integer> actualizarTrazoSiEstaba(
+            UUID id,
+            int version,
+            @Nullable String regreso,
+            @Nullable Integer metros,
+            @Nullable Integer segundos,
+            @Nullable OffsetDateTime vuelta);
+
     /**
      * Devuelve las filas afectadas: 0 si la jornada ya no está en {@code previo} y {@code version}.
      */

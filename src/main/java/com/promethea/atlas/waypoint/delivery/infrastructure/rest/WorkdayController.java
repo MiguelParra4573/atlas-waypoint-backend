@@ -1,13 +1,31 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.rest;
 
+import com.promethea.atlas.waypoint.common.FiltroInvalidoException;
+import com.promethea.atlas.waypoint.common.ParametrosDeFiltro;
+import com.promethea.atlas.waypoint.common.auditoria.AccionAuditada;
+import com.promethea.atlas.waypoint.delivery.application.CargaDePaquetes;
+import com.promethea.atlas.waypoint.delivery.application.FiltroDeJornadas;
 import com.promethea.atlas.waypoint.delivery.application.RevisionDePaquetes;
+import com.promethea.atlas.waypoint.delivery.application.WorkdayService;
+import com.promethea.atlas.waypoint.delivery.domain.Workday;
+import com.promethea.atlas.waypoint.delivery.domain.WorkdayStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 @RestController
@@ -15,9 +33,14 @@ import reactor.core.publisher.Mono;
 public class WorkdayController {
 
     private final RevisionDePaquetes revision;
+    private final CargaDePaquetes carga;
+    private final WorkdayService jornadas;
 
-    public WorkdayController(RevisionDePaquetes revision) {
+    public WorkdayController(
+            RevisionDePaquetes revision, CargaDePaquetes carga, WorkdayService jornadas) {
         this.revision = revision;
+        this.carga = carga;
+        this.jornadas = jornadas;
     }
 
     @PostMapping("/preview")
@@ -32,5 +55,86 @@ public class WorkdayController {
     public Mono<WorkdayPreviewResponse> revisar(@Valid @RequestBody WorkdayPreviewRequest request) {
         return revision.revisar(request.centerId(), request.filas())
                 .map(WorkdayPreviewResponse::desde);
+    }
+
+    @PostMapping("/bulk")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(
+            summary = "Guarda una lista revisada como jornadas en borrador",
+            description =
+                    "Una jornada por vehículo y día, con el orden sugerido y el trazo. Si el"
+                        + " vehículo ya tiene un borrador ese día desde el mismo centro, le suma"
+                        + " los paquetes. Se guarda todo o nada. Si el motor de rutas no responde,"
+                        + " la jornada queda en el orden de la lista y sin trazo.")
+    @ApiResponse(responseCode = "201", description = "Jornadas creadas o ampliadas")
+    @ApiResponse(responseCode = "409", description = "Otra petición se adelantó: no se guarda nada")
+    @ApiResponse(responseCode = "413", description = "La lista pesa demasiado")
+    @ApiResponse(responseCode = "422", description = "Alguna fila con error o sin ubicar")
+    public Mono<WorkdayBulkResponse> guardar(
+            @Valid @RequestBody WorkdayPreviewRequest request, ServerWebExchange exchange) {
+        return carga.guardar(request.centerId(), request.filas())
+                .doOnNext(
+                        guardadas ->
+                                exchange.getAttributes()
+                                        .put(
+                                                AccionAuditada.ATRIBUTO_ENTIDADES,
+                                                guardadas.stream().map(Workday::id).toList()))
+                .flatMap(jornadas::detallar)
+                .map(WorkdayBulkResponse::desde);
+    }
+
+    @GetMapping
+    @Operation(
+            summary = "Lista las jornadas de un rango de días",
+            description =
+                    "Por fecha y placa, sin paginar. from y to (AAAA-MM-DD, incluidos) son"
+                            + " obligatorios, con 31 días como máximo.")
+    @ApiResponse(responseCode = "200", description = "Resumen de cada jornada")
+    @ApiResponse(responseCode = "422", description = "Falta una fecha o un filtro no es válido")
+    public Mono<List<WorkdaySummaryResponse>> listar(
+            @Nullable @RequestParam(required = false) String from,
+            @Nullable @RequestParam(required = false) String to,
+            @Nullable @RequestParam(required = false) String vehicleId,
+            @Nullable @RequestParam(required = false) String status) {
+        return Mono.fromCallable(
+                        () ->
+                                new FiltroDeJornadas(
+                                        dia("from", from, "Indica la fecha inicial."),
+                                        dia("to", to, "Indica la fecha final."),
+                                        ParametrosDeFiltro.uuid("vehicleId", vehicleId),
+                                        ParametrosDeFiltro.opcion(
+                                                WorkdayStatus.class, "status", status)))
+                .flatMap(jornadas::listar)
+                .map(lista -> lista.stream().map(WorkdaySummaryResponse::desde).toList());
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Una jornada con sus paradas, su trazo y sus paquetes")
+    @ApiResponse(responseCode = "200", description = "Jornada encontrada")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe")
+    public Mono<WorkdayResponse> buscar(@PathVariable UUID id) {
+        return jornadas.buscar(id).map(WorkdayResponse::desde);
+    }
+
+    @PostMapping("/{id}/route")
+    @Operation(
+            summary = "Reintenta el trazo de un borrador que se quedó sin él",
+            description =
+                    "No cambia el orden de las paradas. Si el motor de rutas sigue sin responder,"
+                            + " la jornada vuelve igual, con route.status MISSING.")
+    @ApiResponse(responseCode = "200", description = "La jornada, con trazo o todavía sin él")
+    @ApiResponse(responseCode = "404", description = "La jornada no existe")
+    @ApiResponse(responseCode = "409", description = "La jornada cambió o no está en borrador")
+    public Mono<WorkdayResponse> trazar(
+            @PathVariable UUID id, @Valid @RequestBody WorkdayVersionRequest request) {
+        return jornadas.trazar(id, request.version()).map(WorkdayResponse::desde);
+    }
+
+    private static LocalDate dia(String parametro, @Nullable String valor, String siFalta) {
+        LocalDate fecha = ParametrosDeFiltro.fecha(parametro, valor);
+        if (fecha == null) {
+            throw new FiltroInvalidoException(parametro, siFalta);
+        }
+        return fecha;
     }
 }

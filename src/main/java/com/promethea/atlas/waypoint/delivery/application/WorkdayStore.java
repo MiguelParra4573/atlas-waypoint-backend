@@ -22,7 +22,19 @@ public interface WorkdayStore {
      */
     Mono<Workday> crear(Workday jornada);
 
+    /**
+     * Guarda el plan de un borrador que ya existe, en una transacción: el orden de sus paradas, el
+     * trazo y las paradas y paquetes que aún no tienen id. Lo que ya estaba guardado de un paquete
+     * no cambia, y no quita paradas ni paquetes. Sube la versión; falla con {@code
+     * WorkdayChangedException}, sin escribir, si la jornada ya no está en borrador o no sigue en la
+     * versión que trae.
+     */
+    Mono<Workday> guardarPlan(Workday jornada);
+
     Mono<Workday> buscarPorId(UUID id);
+
+    /** Las jornadas del filtro, sin orden, en una sola consulta. */
+    Flux<ResumenDeJornada> listar(FiltroDeJornadas filtro);
 
     /** El último intento de cada código que ya existe, en una sola consulta. */
     Flux<UltimoIntento> ultimosIntentos(Collection<String> codigos);

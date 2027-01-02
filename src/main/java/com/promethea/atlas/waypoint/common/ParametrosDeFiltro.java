@@ -1,5 +1,6 @@
 package com.promethea.atlas.waypoint.common;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
@@ -71,6 +72,22 @@ public final class ParametrosDeFiltro {
                     throw new FiltroInvalidoException(
                             parametro, "El valor del filtro no es válido.");
         };
+    }
+
+    /** Un día {@code AAAA-MM-DD}. */
+    public static @Nullable LocalDate fecha(String parametro, @Nullable String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        try {
+            LocalDate fecha = LocalDate.parse(valor.strip());
+            if (fecha.getYear() >= 1 && fecha.getYear() <= 9999) {
+                return fecha;
+            }
+        } catch (DateTimeParseException e) {
+            // Cae al error de abajo.
+        }
+        throw new FiltroInvalidoException(parametro, "La fecha del filtro no es válida.");
     }
 
     /** Un instante ISO 8601 con zona, por ejemplo {@code 2026-12-01T00:00:00-05:00}. */

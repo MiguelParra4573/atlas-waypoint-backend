@@ -8,8 +8,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * La lista pegada. Los datos de cada fila llegan como texto (un número también vale) y no se
- * validan aquí: cada error va en su fila. El tope de filas es del servicio.
+ * La lista pegada, para revisarla o para guardarla. Los datos de cada fila llegan como texto (un
+ * número también vale) y no se validan aquí: cada error va en su fila. El tope de filas es del
+ * servicio.
  */
 public record WorkdayPreviewRequest(
         @NotNull(message = "elige el centro de distribución") UUID centerId,
