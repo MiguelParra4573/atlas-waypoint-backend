@@ -4,6 +4,7 @@ import com.promethea.atlas.waypoint.common.ValidacionMultipleException;
 import com.promethea.atlas.waypoint.common.ValidacionMultipleException.ErrorDeCampo;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,6 +43,7 @@ public record WorkSchedule(
     private static final int MAX_PAUSA = 240;
     private static final int MAX_AVISO = 1440;
     private static final int MAX_ATENCION = 240;
+    private static final int DIAS_DE_BUSQUEDA = 14;
 
     public WorkSchedule {
         List<ErrorDeCampo> errores = new ArrayList<>();
@@ -95,6 +98,44 @@ public record WorkSchedule(
     /** La entrada y la salida de esa fecha; vacío si no es laborable. */
     public Optional<Day> dia(LocalDate fecha) {
         return days.stream().filter(dia -> dia.dayOfWeek() == fecha.getDayOfWeek()).findFirst();
+    }
+
+    /**
+     * El día laborable que toca planificar si el aviso está abierto en ese instante: desde {@code
+     * noticeMinutes} antes de la salida del laborable anterior hasta la hora de entrada, sin
+     * incluirla. Vacío fuera de ese tramo, o si no hay día laborable en los próximos 14 días.
+     */
+    public Optional<LocalDate> fechaAvisada(Instant ahora, Set<LocalDate> feriados) {
+        LocalDate hoy = LocalDate.ofInstant(ahora, DeliveryWindowTemplate.ZONA);
+        return hoy.datesUntil(hoy.plusDays(DIAS_DE_BUSQUEDA + 1L))
+                .filter(fecha -> laborable(fecha, feriados))
+                .filter(fecha -> ahora.isBefore(entrada(fecha)))
+                .findFirst()
+                .filter(siguiente -> abierto(ahora, siguiente, feriados));
+    }
+
+    /** Sin un laborable en los 14 días previos, el aviso lleva abierto desde antes. */
+    private boolean abierto(Instant ahora, LocalDate siguiente, Set<LocalDate> feriados) {
+        return Stream.iterate(siguiente.minusDays(1), fecha -> fecha.minusDays(1))
+                .limit(DIAS_DE_BUSQUEDA)
+                .filter(fecha -> laborable(fecha, feriados))
+                .findFirst()
+                .map(anterior -> !ahora.isBefore(inicioDelAviso(anterior)))
+                .orElse(true);
+    }
+
+    private boolean laborable(LocalDate fecha, Set<LocalDate> feriados) {
+        return !feriados.contains(fecha) && dia(fecha).isPresent();
+    }
+
+    private Instant entrada(LocalDate fecha) {
+        return enZona(fecha, dia(fecha).orElseThrow().start()).toInstant();
+    }
+
+    private Instant inicioDelAviso(LocalDate fecha) {
+        return enZona(fecha, dia(fecha).orElseThrow().end())
+                .minusMinutes(noticeMinutes)
+                .toInstant();
     }
 
     /**
