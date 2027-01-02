@@ -93,6 +93,7 @@ class AccionAuditadaTests {
         "POST,/auth/login",
         "POST,/auth/password",
         "POST,/ingest/positions",
+        "POST,/workdays/preview",
         "GET,/audit"
     })
     void noAuditaLoQueNoEsAdministracion(String metodo, String ruta) {

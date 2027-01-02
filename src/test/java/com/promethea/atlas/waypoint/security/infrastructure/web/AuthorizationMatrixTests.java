@@ -187,6 +187,7 @@ class AuthorizationMatrixTests {
                 new Regla(GET, "/delivery-window-templates", VER_OPERACION),
                 new Regla(PUT, "/delivery-window-templates/{id}", GESTIONAR_ENTREGAS),
                 new Regla(PATCH, "/delivery-window-templates/{id}", GESTIONAR_ENTREGAS),
+                new Regla(POST, "/workdays/preview", GESTIONAR_ENTREGAS),
                 new Regla(GET, "/work-schedules", VER_OPERACION),
                 new Regla(PUT, "/work-schedules/default", GESTIONAR_ENTREGAS),
                 new Regla(PUT, "/work-schedules/centers/{centerId}", GESTIONAR_ENTREGAS),
