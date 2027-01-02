@@ -119,9 +119,16 @@ public class SecurityConfig {
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
                 .pathMatchers("/kpi-settings")
                 .hasAnyAuthority(Permission.GESTIONAR_INDICADORES.name())
-                .pathMatchers(HttpMethod.GET, "/distribution-centers", "/delivery-window-templates")
+                .pathMatchers(
+                        HttpMethod.GET,
+                        "/distribution-centers",
+                        "/delivery-window-templates",
+                        "/work-schedules")
                 .hasAnyAuthority(Permission.VER_OPERACION.name())
-                .pathMatchers("/distribution-centers/**", "/delivery-window-templates/**")
+                .pathMatchers(
+                        "/distribution-centers/**",
+                        "/delivery-window-templates/**",
+                        "/work-schedules/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ENTREGAS.name())
                 .pathMatchers("/alert-rules", "/alert-rules/**", "/holidays", "/holidays/**")
                 .hasAnyAuthority(Permission.GESTIONAR_ALERTAS.name())

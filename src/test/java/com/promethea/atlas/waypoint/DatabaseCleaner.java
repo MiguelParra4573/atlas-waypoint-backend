@@ -10,6 +10,8 @@ import org.springframework.r2dbc.core.DatabaseClient;
  * las claves foráneas. {@code TRUNCATE ... CASCADE} evita tener que borrar en el orden correcto a
  * mano.
  *
+ * <p>{@code work_schedule} queda vacío: sin fila general rigen los valores iniciales.
+ *
  * <p>{@code role} y {@code role_permission} no se vacían, porque los siembra Liquibase una sola
  * vez: solo se borran los roles que haya creado una prueba. Una prueba nunca debe dejar cambiado un
  * rol sembrado.
@@ -20,6 +22,7 @@ public class DatabaseCleaner {
             """
             TRUNCATE audit_log, outbox, alert, position, delivery, driver_assignment, vehicle_geofence,
                      route_point, route, geofence, location, distribution_center, delivery_window_template,
+                     work_schedule, work_schedule_day,
                      driver, gps_device, gps_device_signal, vehicle, vehicle_type, app_user, alert_rule_config, holiday,
                      pico_placa_time_range, pico_placa_digit, pico_placa_excluded_type, place
             RESTART IDENTITY CASCADE
