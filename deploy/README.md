@@ -65,6 +65,26 @@ Un solo VPS con Docker. Caddy publica 80/443 y saca los certificados HTTPS solo;
 - Datos en volumenes (`pgdata`, `redisdata`, `kafkadata`, `caddy_data`, `traccardata`): respalda `pgdata` con `pg_dump`.
 - `scripts/*.sql` y `init-topics.sh` son copias de `platform/` del workspace local; si cambian alla, actualizalas aqui.
 
+## Motor de rutas OSRM (opcional)
+
+Rutas y tablas de tiempos en carro sobre el mapa de Quito, con OSRM 26.11.0 (algoritmo MLD, tablas de hasta 100 puntos). Está en el profile `rutas`: un `up` normal no lo levanta, y el backend todavía no lo usa.
+
+1. Genera el recorte `quito.osm.pbf` con [`datos-mapa/recortar.py`](datos-mapa/README.md) y déjalo en `deploy/osrm/` (la carpeta no se versiona).
+2. Prepara los datos; repítelo al cambiar de mapa o de versión de OSRM. Con el recorte de 19 MB la extracción llega a unos 600 MB de memoria:
+   ```bash
+   docker compose -f compose.prod.yaml --profile rutas run --rm osrm osrm-extract -p /opt/car.lua /data/quito.osm.pbf
+   docker compose -f compose.prod.yaml --profile rutas run --rm osrm osrm-partition /data/quito.osrm
+   docker compose -f compose.prod.yaml --profile rutas run --rm osrm osrm-customize /data/quito.osrm
+   ```
+3. Sírvelo (responde en `http://osrm:5000` dentro de la red interna):
+   ```bash
+   docker compose -f compose.prod.yaml --profile rutas up -d osrm
+   ```
+
+El servicio usa unos 95 MB en reposo y llegó a 320 MB con 16 tablas de 100×100 a la vez; tiene un límite de 512 MB. Para apagar todo incluido OSRM, añade `--profile rutas` al `down`.
+
+En local se prepara con `platform/scripts/preparar-rutas.ps1` y se sirve en `127.0.0.1:15360`.
+
 ## GPS de hardware (Traccar)
 
 El servicio `traccar` (imagen `traccar/traccar:6.18.1`, base H2 en el volumen `traccardata`) habla los protocolos de los equipos y reenvia cada posicion en JSON a `POST http://backend:8080/ingesta/traccar` con la cabecera `X-Waypoint-Secreto` (= `WAYPOINT_TRACCAR_SECRETO` del `.env`; el mismo valor lo valida el backend). La configuracion llega por variables de entorno (`CONFIG_USE_ENVIRONMENT_VARIABLES`), que mandan sobre `traccar/traccar.xml`.
