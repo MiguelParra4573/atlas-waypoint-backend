@@ -6,15 +6,78 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.promethea.atlas.waypoint.common.ValidacionMultipleException;
 import com.promethea.atlas.waypoint.common.ValidacionMultipleException.ErrorDeCampo;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class WorkScheduleTests {
 
     private static final LocalDate LUNES = LocalDate.of(2027, 1, 4);
+
+    private static final LocalDate VIERNES = LocalDate.of(2027, 1, 8);
+
+    private static Optional<LocalDate> avisada(
+            WorkSchedule horario, LocalDate fecha, String hora, LocalDate... feriados) {
+        Instant ahora = OffsetDateTime.parse(fecha + "T" + hora + "-05:00").toInstant();
+        return horario.fechaAvisada(ahora, Set.of(feriados));
+    }
+
+    @Test
+    void elAvisoAbreAntesDeLaSalidaDelUltimoDiaLaborable() {
+        var horario = WorkSchedule.inicial();
+
+        assertThat(avisada(horario, LUNES, "15:59:59")).isEmpty();
+        assertThat(avisada(horario, LUNES, "16:00:00")).contains(LUNES.plusDays(1));
+    }
+
+    @Test
+    void elAvisoCierraALaHoraDeEntrada() {
+        var horario = WorkSchedule.inicial();
+
+        assertThat(avisada(horario, LUNES.plusDays(1), "07:59:59")).contains(LUNES.plusDays(1));
+        assertThat(avisada(horario, LUNES.plusDays(1), "08:00:00")).isEmpty();
+    }
+
+    @Test
+    void elFinDeSemanaSigueAbiertoYNombraElLunes() {
+        var horario = WorkSchedule.inicial();
+        LocalDate siguiente = VIERNES.plusDays(3);
+
+        assertThat(avisada(horario, VIERNES, "16:00:00")).contains(siguiente);
+        assertThat(avisada(horario, VIERNES.plusDays(1), "12:00:00")).contains(siguiente);
+        assertThat(avisada(horario, VIERNES.plusDays(2), "23:59:59")).contains(siguiente);
+        assertThat(avisada(horario, siguiente, "07:59:59")).contains(siguiente);
+    }
+
+    @Test
+    void unLunesFeriadoPasaElAvisoAlMartes() {
+        LocalDate lunesFeriado = VIERNES.plusDays(3);
+
+        assertThat(avisada(WorkSchedule.inicial(), VIERNES, "17:00:00", lunesFeriado))
+                .contains(lunesFeriado.plusDays(1));
+        assertThat(avisada(WorkSchedule.inicial(), lunesFeriado, "12:00:00", lunesFeriado))
+                .contains(lunesFeriado.plusDays(1));
+    }
+
+    @Test
+    void unViernesFeriadoAdelantaElAvisoAlJueves() {
+        LocalDate jueves = VIERNES.minusDays(1);
+
+        assertThat(avisada(WorkSchedule.inicial(), jueves, "16:00:00", VIERNES))
+                .contains(VIERNES.plusDays(3));
+    }
+
+    @Test
+    void sinDiaLaborableEnCatorceDiasNoHayAviso() {
+        LocalDate[] feriados = LUNES.datesUntil(LUNES.plusDays(20)).toArray(LocalDate[]::new);
+
+        assertThat(avisada(WorkSchedule.inicial(), LUNES, "17:00:00", feriados)).isEmpty();
+    }
 
     @Test
     void elMargenSeDescuentaAntesDelCierre() {

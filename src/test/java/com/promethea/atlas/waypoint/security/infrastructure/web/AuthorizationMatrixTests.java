@@ -199,6 +199,7 @@ class AuthorizationMatrixTests {
                 new Regla(DELETE, "/workdays/{id}/packages/{deliveryId}", GESTIONAR_ENTREGAS),
                 new Regla(GET, "/workdays", VER_OPERACION),
                 new Regla(GET, "/workdays/{id}", VER_OPERACION),
+                new Regla(GET, "/workday-notices/current", VER_OPERACION),
                 new Regla(GET, "/work-schedules", VER_OPERACION),
                 new Regla(PUT, "/work-schedules/default", GESTIONAR_ENTREGAS),
                 new Regla(PUT, "/work-schedules/centers/{centerId}", GESTIONAR_ENTREGAS),

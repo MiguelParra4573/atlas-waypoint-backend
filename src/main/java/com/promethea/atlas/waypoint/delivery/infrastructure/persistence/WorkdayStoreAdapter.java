@@ -1,6 +1,7 @@
 package com.promethea.atlas.waypoint.delivery.infrastructure.persistence;
 
 import com.promethea.atlas.waypoint.delivery.application.FiltroDeJornadas;
+import com.promethea.atlas.waypoint.delivery.application.PaqueteSinProgramar;
 import com.promethea.atlas.waypoint.delivery.application.ResumenDeJornada;
 import com.promethea.atlas.waypoint.delivery.application.WorkdayStore;
 import com.promethea.atlas.waypoint.delivery.domain.Location;
@@ -201,6 +202,11 @@ public class WorkdayStoreAdapter implements WorkdayStore {
                                                                                 parada.id(),
                                                                                 List.of())))
                                                 .toList()));
+    }
+
+    @Override
+    public Flux<PaqueteSinProgramar> sinProgramar() {
+        return paquetes.sinProgramar();
     }
 
     @Override

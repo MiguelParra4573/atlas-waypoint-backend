@@ -45,6 +45,11 @@ public class DistributionCenterStoreAdapter implements DistributionCenterStore {
     }
 
     @Override
+    public Flux<DistributionCenter> activos() {
+        return centros.findActivos();
+    }
+
+    @Override
     public Mono<Long> contar(@Nullable Boolean activo) {
         return centros.contarPorActivo(activo);
     }
